@@ -24,6 +24,7 @@ import Profile from './views/Profile';
 import Notifications from './views/Notifications';
 import Login from './views/Login';
 import SignUp from './views/SignUp';
+import ConfirmTerms from './views/ConfirmTerms';
 
 // Route-level code splitting for non-critical pages (Phase 5: Bundle Optimization)
 const Settings = lazy(() => import('./views/Settings'));
@@ -503,6 +504,15 @@ export function MainAppContent() {
         }}
         aria-hidden="true"
       />
+    );
+  }
+
+  // Accounts created with Google skip the sign-up form, so they confirm 18+ and the terms here once
+  if (user?.terms_required) {
+    return (
+      <div className="app-shell">
+        <ConfirmTerms />
+      </div>
     );
   }
 

@@ -39,6 +39,7 @@ export const signUpSchema = z
     email: emailSchema,
     password: passwordSchema,
     confirmPassword: z.string().min(1, 'Confirm your password'),
+    acceptedTerms: z.literal(true, { error: 'Confirm you are 18 or older and agree to the Terms and Privacy Policy' }),
   })
   .refine((v) => v.password === v.confirmPassword, {
     path: ['confirmPassword'],

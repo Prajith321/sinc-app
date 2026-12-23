@@ -611,14 +611,14 @@ isOneToOne: false
                   ]
                 },"user_private_details": {
                   Row: {
-                    "created_at": string,"email": string | null,"location_data": Json | null,"phone": string | null,"updated_at": string,"user_id": string
+                    "created_at": string,"email": string | null,"location_data": Json | null,"phone": string | null,"terms_accepted_at": string | null,"terms_required": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email"?: string | null,"location_data"?: Json | null,"phone"?: string | null,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"email"?: string | null,"location_data"?: Json | null,"phone"?: string | null,"terms_accepted_at"?: string | null,"terms_required"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string | null,"location_data"?: Json | null,"phone"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"email"?: string | null,"location_data"?: Json | null,"phone"?: string | null,"terms_accepted_at"?: string | null,"terms_required"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -663,6 +663,9 @@ isOneToOne: false
                            },
 "can_view_user_content":
 { Args: { "_author_id": string,"_viewer_id": string }; Returns: boolean
+                           },
+"confirm_signup_terms":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "contains_blocked_terms":
 { Args: { "p_text": string }; Returns: boolean

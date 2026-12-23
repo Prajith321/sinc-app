@@ -80,7 +80,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           password,
           options: {
             // The database trigger (handle_new_user) creates the profile row from this metadata.
-            data: { full_name: name.trim(), name: name.trim() },
+            // terms_accepted: the form requires the 18+ and terms box; the database records the date.
+            data: { full_name: name.trim(), name: name.trim(), terms_accepted: true },
             emailRedirectTo: env.webUrl ? `${env.webUrl}/login` : Linking.createURL('/sign-in'),
           },
         });

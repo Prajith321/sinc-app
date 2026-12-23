@@ -58,6 +58,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     const root = document.documentElement;
     root.setAttribute('data-theme', effectiveTheme);
+    root.style.colorScheme = effectiveTheme; // the inline script in layout.tsx sets this at load; keep native controls in step
     root.classList.remove('theme-light', 'theme-dark');
     root.classList.add(`theme-${effectiveTheme}`);
 

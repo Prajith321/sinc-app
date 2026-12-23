@@ -44,6 +44,8 @@ export interface UserProfile {
   onboarding_completed?: boolean;
   profile_setup_completed_steps?: number[];
   isNewUser?: boolean;
+  /** True until a member who signed up without the form (Google) confirms 18+ and the terms. */
+  terms_required?: boolean;
   created_at?: string;
   updated_at?: string;
 }

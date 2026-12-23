@@ -21,11 +21,19 @@ test('password policy matches the documented rules', () => {
 test('sign-in only requires presence; sign-up enforces policy and confirmation', () => {
   assert.equal(signInSchema.safeParse({ email: 'a@b.co', password: 'x' }).success, true);
   assert.equal(signInSchema.safeParse({ email: 'not-an-email', password: 'x' }).success, false);
-  const mismatch = signUpSchema.safeParse({ name: 'Ada', email: 'ada@example.com', password: 'Valid1Password', confirmPassword: 'Other1Password' });
+  const mismatch = signUpSchema.safeParse({ name: 'Ada', email: 'ada@example.com', password: 'Valid1Password', confirmPassword: 'Other1Password', acceptedTerms: true });
   assert.equal(mismatch.success, false);
   assert.equal(fieldErrors(mismatch.error).confirmPassword, 'Passwords do not match');
-  assert.equal(signUpSchema.safeParse({ name: 'Ada', email: ' ada@example.com ', password: 'Valid1Password', confirmPassword: 'Valid1Password' }).data?.email, 'ada@example.com');
+  assert.equal(signUpSchema.safeParse({ name: 'Ada', email: ' ada@example.com ', password: 'Valid1Password', confirmPassword: 'Valid1Password', acceptedTerms: true }).data?.email, 'ada@example.com');
   assert.equal(resetPasswordSchema.safeParse({ password: 'Valid1Password', confirmPassword: 'Valid1Password' }).success, true);
+});
+
+test('sign-up requires confirming age 18+ and accepting the terms', () => {
+  const form = { name: 'Ada', email: 'ada@example.com', password: 'Valid1Password', confirmPassword: 'Valid1Password' };
+  const unticked = signUpSchema.safeParse({ ...form, acceptedTerms: false });
+  assert.equal(unticked.success, false);
+  assert.equal(fieldErrors(unticked.error).acceptedTerms, 'Confirm you are 18 or older and agree to the Terms and Privacy Policy');
+  assert.equal(signUpSchema.safeParse({ ...form, acceptedTerms: true }).success, true);
 });
 
 test('post validation trims and bounds content', () => {

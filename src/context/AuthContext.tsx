@@ -21,15 +21,19 @@ export interface AuthContextType {
   consumeAuthEvent: () => AuthEvent | null;
   oauthError: string;
   clearOauthError: () => void;
-  signInWithGoogle: () => Promise<{ success: boolean; error?: string; data?: any }>;
+  signInWithGoogle: (acceptedTerms?: boolean) => Promise<{ success: boolean; error?: string; data?: any }>;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signup: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean; message?: string; user?: any }>;
   forgotPassword: (email: string) => Promise<{ success: boolean }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string; data?: any }>;
   updateProfile: (updatedFields: Partial<UserProfile>) => Promise<void>;
+  confirmTerms: () => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   navigateAuth: (route: string) => void;
 }
+
+// Set when the sign-up box was ticked before leaving for Google, so the member is not asked twice.
+const TERMS_TICKED_KEY = 'sinc_signup_terms_ticked';
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -178,6 +182,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (privData) privateDetails = privData;
         } catch (_) {}
 
+        // Missing column (migration not deployed yet) or a failed read: do not lock the member out.
+        let termsRequired = privateDetails?.terms_required === true;
+        if (termsRequired && sessionStorage.getItem(TERMS_TICKED_KEY) === '1') {
+          const { error: termsError } = await supabase.rpc('confirm_signup_terms');
+          if (!termsError) termsRequired = false;
+        }
+        sessionStorage.removeItem(TERMS_TICKED_KEY);
+
         if (dbProfile) {
           const userAvatar = dbProfile.avatar_url || rawGoogleAvatar || null;
 
@@ -197,7 +209,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             privacy_settings: privateDetails?.privacy_settings || null,
             onboarding_completed: Boolean(dbProfile.onboarding_completed),
             profile_setup_completed_steps: dbProfile.profile_setup_completed_steps || [],
-            isNewUser: false
+            isNewUser: false,
+            terms_required: termsRequired
           };
 
           if (!dbProfile.avatar_url && rawGoogleAvatar) {
@@ -434,7 +447,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (acceptedTerms = false) => {
     setOauthError('');
 
     if (!isSupabaseConfigured) {
@@ -446,6 +459,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       try {
         sessionStorage.setItem('sinc_pending_oauth', '1');
+        if (acceptedTerms) sessionStorage.setItem(TERMS_TICKED_KEY, '1');
+        else sessionStorage.removeItem(TERMS_TICKED_KEY);
         markPendingLogin();
       } catch (e) {}
       const redirectUrl = getOAuthRedirectUrl();
@@ -482,6 +497,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      sessionStorage.removeItem(TERMS_TICKED_KEY); // a tick only counts for the Google sign-up it was made for
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password: password
@@ -523,7 +539,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         options: {
           data: {
             name: trimmedName,
-            username: username
+            username: username,
+            // The form requires the 18+ and terms box; the database records the date.
+            terms_accepted: true
           }
         }
       });
@@ -622,6 +640,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } : null));
   };
 
+  const confirmTerms = async (): Promise<{ success: boolean; error?: string }> => {
+    const { error } = await supabase.rpc('confirm_signup_terms');
+    if (error) {
+      console.error('Confirm terms error:', error.message);
+      return { success: false, error: 'Could not save your confirmation. Check your connection and try again.' };
+    }
+    setUser((prev) => (prev ? { ...prev, terms_required: false } : null));
+    return { success: true };
+  };
+
   const logout = async (): Promise<void> => {
     // 0. Purge all user cached entities from localStorage so the next user on this device never sees them
     try {
@@ -700,6 +728,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         forgotPassword,
         updatePassword,
         updateProfile,
+        confirmTerms,
         logout,
         navigateAuth
       }}
