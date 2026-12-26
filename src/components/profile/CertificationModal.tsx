@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useEffect } from 'react';
 
 export interface CertificationModalProps {
@@ -18,6 +19,7 @@ export default function CertificationModal({ isOpen, onClose, onSave, initialDat
   const [description, setDescription] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
   const [error, setError] = useState('');
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -47,19 +49,21 @@ export default function CertificationModal({ isOpen, onClose, onSave, initialDat
       setSkillsInput('');
     }
     setError('');
+    setFieldError(null);
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!name.trim()) {
-      setError('Certification name is required');
+      setFieldError({ field: 'name', message: 'Certification name is required' });
       return;
     }
 
     if (!doesNotExpire && issueDate && expirationDate && new Date(issueDate) > new Date(expirationDate)) {
-      setError('Expiration date cannot be earlier than issue date');
+      setFieldError({ field: 'end', message: 'Expiration date cannot be earlier than issue date' });
       return;
     }
 
@@ -191,7 +195,7 @@ export default function CertificationModal({ isOpen, onClose, onSave, initialDat
         )}
 
         {/* Scrollable Form */}
-        <form onSubmit={handleSubmit} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Certification Name */}
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
@@ -201,6 +205,8 @@ export default function CertificationModal({ isOpen, onClose, onSave, initialDat
               type="text"
               required
               placeholder="e.g. AWS Certified Solutions Architect - Associate"
+              aria-invalid={fieldError?.field === 'name'}
+              aria-describedby={fieldError?.field === 'name' ? 'CertificationModal-name-error' : undefined}
               value={name}
               onChange={(e) => setName(e.target.value)}
               style={{
@@ -214,6 +220,7 @@ export default function CertificationModal({ isOpen, onClose, onSave, initialDat
                 boxSizing: 'border-box'
               }}
             />
+            <FieldError id="CertificationModal-name-error" message={fieldError?.field === 'name' ? fieldError.message : null} />
           </div>
 
           {/* Issuing Organization */}
@@ -288,6 +295,8 @@ export default function CertificationModal({ isOpen, onClose, onSave, initialDat
               <input
                 type="date"
                 disabled={doesNotExpire}
+                aria-invalid={fieldError?.field === 'end'}
+                aria-describedby={fieldError?.field === 'end' ? 'CertificationModal-end-error' : undefined}
                 value={doesNotExpire ? '' : expirationDate}
                 onChange={(e) => setExpirationDate(e.target.value)}
                 style={{
@@ -303,6 +312,7 @@ export default function CertificationModal({ isOpen, onClose, onSave, initialDat
                   boxSizing: 'border-box'
                 }}
               />
+              <FieldError id="CertificationModal-end-error" message={fieldError?.field === 'end' ? fieldError.message : null} />
             </div>
           </div>
 

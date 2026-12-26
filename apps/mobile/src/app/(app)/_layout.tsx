@@ -1,5 +1,9 @@
 import { Stack } from 'expo-router';
+import { HeaderCancel } from '@/components/HeaderCancel';
 import { textStyle, useTheme } from '@/theme';
+
+/** Screens opened from a link get the tabs underneath, so their back button always leads somewhere. */
+export const unstable_settings = { anchor: '(tabs)' };
 
 export default function AppLayout() {
   const t = useTheme();
@@ -15,7 +19,7 @@ export default function AppLayout() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="compose" options={{ presentation: 'modal', title: 'New post' }} />
+      <Stack.Screen name="compose" options={{ presentation: 'modal', title: 'New post', headerLeft: () => <HeaderCancel /> }} />
       <Stack.Screen name="post/[id]" options={{ title: 'Post' }} />
       <Stack.Screen name="user/[id]" options={{ title: 'Profile' }} />
       <Stack.Screen name="conversation/[id]" options={{ title: 'Messages' }} />
@@ -24,9 +28,9 @@ export default function AppLayout() {
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
-      <Stack.Screen name="story-compose" options={{ presentation: 'modal', title: 'New story' }} />
+      <Stack.Screen name="story-compose" options={{ presentation: 'modal', title: 'New story', headerLeft: () => <HeaderCancel /> }} />
       <Stack.Screen name="stories/[userId]" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }} />
-      <Stack.Screen name="edit-profile" options={{ presentation: 'modal', title: 'Edit profile' }} />
+      <Stack.Screen name="edit-profile" options={{ presentation: 'modal', title: 'Edit profile', headerLeft: () => <HeaderCancel /> }} />
       <Stack.Screen name="people/[userId]" options={{ title: 'People' }} />
       <Stack.Screen name="blocked" options={{ title: 'Blocked accounts' }} />
       <Stack.Screen name="saved" options={{ title: 'Saved posts' }} />

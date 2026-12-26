@@ -12,6 +12,7 @@ import {
   PostInteractionSummary
 } from '../lib/postInteractionService';
 import InAppShareModal from './InAppShareModal';
+import Dialog from './moderation/Dialog';
 import ReportDialog from './moderation/ReportDialog';
 import PostLikersModal from './PostLikersModal';
 import { useToast } from '../context/ToastContext';
@@ -63,6 +64,9 @@ export default function PostCardInteractions({
   const [isLiking, setIsLiking] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage] = useState('');
+  const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
+  const [isDeletingComment, setIsDeletingComment] = useState(false);
+  const closeDeleteComment = useCallback(() => setCommentToDelete(null), []);
 
   // Sync state whenever parent passes an updated batch summary
   useEffect(() => {
@@ -176,20 +180,26 @@ export default function PostCardInteractions({
   };
 
   // 4. DELETE COMMENT
-  const handleDeleteComment = async (commentId: string) => {
-    if (!currentUser?.id || !commentId) return;
+  const handleDeleteComment = async () => {
+    const commentId = commentToDelete;
+    if (!currentUser?.id || !commentId || isDeletingComment) return;
 
+    setIsDeletingComment(true);
     try {
       const ok = await deleteComment(commentId, currentUser.id);
       if (ok) {
         setComments((prev) => prev.filter((c) => c.id !== commentId));
         setCommentCount((prev) => Math.max(0, prev - 1));
+        toast.success('Comment deleted');
       } else {
         toast.error('Unable to delete comment.');
       }
     } catch (err) {
       console.error('[PostCardInteractions] Delete comment error:', err);
       toast.error('Unable to delete comment. Please try again.');
+    } finally {
+      setIsDeletingComment(false);
+      setCommentToDelete(null);
     }
   };
 
@@ -291,6 +301,8 @@ export default function PostCardInteractions({
 
           <button
             type="button"
+            className="post-action-btn"
+            aria-label={`Liked by ${likeCount}`}
             onClick={handleOpenLikers}
             disabled={likeCount === 0}
             title={likeCount > 0 ? 'View who liked this post' : ''}
@@ -311,6 +323,9 @@ export default function PostCardInteractions({
         {/* Comment Button */}
         <button
           type="button"
+          className="post-action-btn"
+          aria-label={`Comments, ${commentCount}`}
+          aria-expanded={showComments}
           onClick={handleToggleComments}
           style={{
             background: 'none',
@@ -335,6 +350,7 @@ export default function PostCardInteractions({
         {/* In-App Share Button */}
         <button
           type="button"
+          className="post-action-btn"
           onClick={handleOpenShare}
           style={{
             background: 'none',
@@ -358,6 +374,8 @@ export default function PostCardInteractions({
         {/* Save Button */}
         <button
           type="button"
+          className="post-action-btn"
+          aria-pressed={isSaved}
           onClick={handleSave}
           disabled={isSaving}
           style={{
@@ -445,11 +463,11 @@ export default function PostCardInteractions({
                     {isAuthor && (
                       <button
                         type="button"
-                        onClick={() => handleDeleteComment(c.id)}
-                        title="Delete comment"
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--sinc-danger)', fontSize: '12px', padding: '2px 4px' }}
+                        className="sinc-inline-action"
+                        onClick={() => setCommentToDelete(c.id)}
+                        aria-label="Delete your comment"
                       >
-                        ✕
+                        Delete
                       </button>
                     )}
                     {!isAuthor && currentUser?.id && (
@@ -527,6 +545,26 @@ export default function PostCardInteractions({
       )}
 
       {/* Who Liked This Post Modal */}
+      <Dialog
+        open={!!commentToDelete}
+        onClose={closeDeleteComment}
+        tone="danger"
+        title="Delete this comment?"
+        description="It will be removed for everyone. You cannot undo this."
+        footer={
+          <>
+            <button type="button" className="sinc-btn sinc-btn-secondary" onClick={closeDeleteComment} disabled={isDeletingComment}>
+              Cancel
+            </button>
+            <button type="button" className="sinc-btn sinc-btn-danger" onClick={handleDeleteComment} disabled={isDeletingComment}>
+              {isDeletingComment ? 'Deleting...' : 'Delete comment'}
+            </button>
+          </>
+        }
+      >
+        {null}
+      </Dialog>
+
       {showLikersModal && (
         <PostLikersModal
           postId={post?.id}

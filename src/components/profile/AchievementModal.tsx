@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useEffect } from 'react';
 
 export interface AchievementModalProps {
@@ -17,6 +18,7 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
   const [imageUrl, setImageUrl] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
   const [error, setError] = useState('');
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -44,14 +46,16 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
       setSkillsInput('');
     }
     setError('');
+    setFieldError(null);
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!title.trim()) {
-      setError('Achievement title is required');
+      setFieldError({ field: 'title', message: 'Achievement title is required' });
       return;
     }
 
@@ -187,7 +191,7 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
         )}
 
         {/* Scrollable Form */}
-        <form onSubmit={handleSubmit} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Achievement Title */}
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
@@ -197,6 +201,8 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
               type="text"
               required
               placeholder="e.g. 1st Place - Global AI Hackathon 2024"
+              aria-invalid={fieldError?.field === 'title'}
+              aria-describedby={fieldError?.field === 'title' ? 'AchievementModal-title-error' : undefined}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               style={{
@@ -210,6 +216,7 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                 boxSizing: 'border-box'
               }}
             />
+            <FieldError id="AchievementModal-title-error" message={fieldError?.field === 'title' ? fieldError.message : null} />
           </div>
 
           {/* Organization & Date */}

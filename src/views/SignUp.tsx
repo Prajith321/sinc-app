@@ -13,15 +13,14 @@ export default function SignUp() {
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const [confirmPassword, setConfirmPassword] = useState<string>('');
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; confirmPassword?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string }>({});
   const [apiError, setApiError] = useState<string>('');
   const [confirmationNotice, setConfirmationNotice] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
 
   const validate = (): boolean => {
-    const newErrors: { name?: string; email?: string; password?: string; confirmPassword?: string } = {};
+    const newErrors: { name?: string; email?: string; password?: string } = {};
     if (!name.trim()) {
       newErrors.name = 'Full name is required';
     }
@@ -39,12 +38,6 @@ export default function SignUp() {
       if (passwordError) {
         newErrors.password = passwordError;
       }
-    }
-
-    if (!confirmPassword) {
-      newErrors.confirmPassword = 'Confirm password is required';
-    } else if (confirmPassword !== password) {
-      newErrors.confirmPassword = 'Passwords do not match';
     }
 
     setErrors(newErrors);
@@ -83,7 +76,12 @@ export default function SignUp() {
         // Case B: Email confirmation required
         setConfirmationNotice(res.message || 'Account created! Please check your email to confirm your account before signing in.');
       } else if (res && !res.success && res.error) {
-        setApiError(res.error);
+        // Show a problem with the address next to the address.
+        if (/already (been )?registered|already exists/i.test(res.error)) {
+          setErrors({ email: 'An account with this email already exists. Try signing in.' });
+        } else {
+          setApiError(res.error);
+        }
       }
     } catch (err: any) {
       setApiError(err.message || 'Unable to create account');
@@ -205,9 +203,6 @@ export default function SignUp() {
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (errors.password) setErrors({ ...errors, password: '' });
-                  if (errors.confirmPassword && confirmPassword && e.target.value === confirmPassword) {
-                    setErrors((prev) => ({ ...prev, confirmPassword: '' }));
-                  }
                 }}
                 error={errors.password}
               />
@@ -216,18 +211,6 @@ export default function SignUp() {
                   {PASSWORD_POLICY_HINT}
                 </p>
               )}
-
-              <PasswordInput
-                label="Confirm Password"
-                id="confirmPassword"
-                placeholder="Confirm your password"
-                value={confirmPassword}
-                onChange={(e) => {
-                  setConfirmPassword(e.target.value);
-                  if (errors.confirmPassword) setErrors({ ...errors, confirmPassword: '' });
-                }}
-                error={errors.confirmPassword}
-              />
 
               <AuthButton type="submit" isLoading={isLoading} id="signup-submit-btn">
                 Create Account

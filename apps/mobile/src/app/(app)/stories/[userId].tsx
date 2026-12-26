@@ -320,19 +320,19 @@ export default function StoryViewerScreen() {
                 ) : null}
               </View>
               {story?.media_type === 'video' ? (
-                <Pressable onPress={() => setMuted((m) => !m)} hitSlop={8} style={styles.icon} accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'}>
+                <Pressable onPress={() => setMuted((m) => !m)} style={styles.icon} accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'}>
                   <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={20} color="#fff" />
                 </Pressable>
               ) : null}
-              <Pressable onPress={() => setPaused((p) => !p)} hitSlop={8} style={styles.icon} accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'}>
+              <Pressable onPress={() => setPaused((p) => !p)} style={styles.icon} accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'}>
                 <Ionicons name={paused ? 'play' : 'pause'} size={19} color="#fff" />
               </Pressable>
               {story && !isOwn ? (
-                <Pressable onPress={options} hitSlop={8} style={styles.icon} accessibilityRole="button" accessibilityLabel="Report or block">
+                <Pressable onPress={options} style={styles.icon} accessibilityRole="button" accessibilityLabel="Report or block">
                   <Ionicons name="ellipsis-horizontal" size={20} color="#fff" />
                 </Pressable>
               ) : null}
-              <Pressable onPress={close} hitSlop={8} style={styles.icon} accessibilityRole="button" accessibilityLabel="Close stories">
+              <Pressable onPress={close} style={styles.icon} accessibilityRole="button" accessibilityLabel="Close stories">
                 <Ionicons name="close" size={24} color="#fff" />
               </Pressable>
             </View>
@@ -395,12 +395,12 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingLeft: 4 },
   name: { color: '#fff', fontFamily: fonts.semibold, fontSize: 14 },
   meta: { color: 'rgba(255,255,255,0.78)', fontFamily: fonts.medium, fontSize: 12 },
-  icon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   bottomShade: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingTop: 60 },
   caption: { color: '#fff', fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
   textStory: { color: '#fff', fontFamily: fonts.bold, fontSize: 26, lineHeight: 34, textAlign: 'center' },
   ownerBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'center', gap: 12 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.18)' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.18)' },
   pillText: { color: '#fff', fontFamily: fonts.semibold, fontSize: 13 },
   pausedBadge: { position: 'absolute', alignSelf: 'center', top: '48%', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)' },
   message: { color: 'rgba(255,255,255,0.86)', fontFamily: fonts.medium, fontSize: 15, textAlign: 'center' },

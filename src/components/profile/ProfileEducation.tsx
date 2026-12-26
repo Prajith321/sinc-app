@@ -164,9 +164,14 @@ export default function ProfileEducation({
             No education added yet.
           </p>
           {isOwnProfile && (
-            <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              Add your degrees, college, or certifications to highlight your academic journey.
-            </p>
+            <>
+              <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
+                Add your degrees, college, or certifications to highlight your academic journey.
+              </p>
+              <button type="button" className="sinc-btn sinc-btn-primary sinc-empty-action" onClick={onAddClick}>
+                Add education
+              </button>
+            </>
           )}
         </div>
       ) : (

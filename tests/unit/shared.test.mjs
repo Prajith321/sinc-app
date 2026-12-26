@@ -18,13 +18,15 @@ test('password policy matches the documented rules', () => {
   assert.match(validatePassword('A1' + 'a'.repeat(80)), /72/);
 });
 
-test('sign-in only requires presence; sign-up enforces policy and confirmation', () => {
+test('sign-in only requires presence; sign-up asks for a name, email and password', () => {
   assert.equal(signInSchema.safeParse({ email: 'a@b.co', password: 'x' }).success, true);
   assert.equal(signInSchema.safeParse({ email: 'not-an-email', password: 'x' }).success, false);
-  const mismatch = signUpSchema.safeParse({ name: 'Ada', email: 'ada@example.com', password: 'Valid1Password', confirmPassword: 'Other1Password' });
-  assert.equal(mismatch.success, false);
+  const weak = signUpSchema.safeParse({ name: 'Ada', email: 'ada@example.com', password: 'short' });
+  assert.equal(weak.success, false);
+  assert.match(fieldErrors(weak.error).password, /8 characters/);
+  assert.equal(signUpSchema.safeParse({ name: 'Ada', email: ' ada@example.com ', password: 'Valid1Password' }).data?.email, 'ada@example.com');
+  const mismatch = resetPasswordSchema.safeParse({ password: 'Valid1Password', confirmPassword: 'Other1Password' });
   assert.equal(fieldErrors(mismatch.error).confirmPassword, 'Passwords do not match');
-  assert.equal(signUpSchema.safeParse({ name: 'Ada', email: ' ada@example.com ', password: 'Valid1Password', confirmPassword: 'Valid1Password' }).data?.email, 'ada@example.com');
   assert.equal(resetPasswordSchema.safeParse({ password: 'Valid1Password', confirmPassword: 'Valid1Password' }).success, true);
 });
 

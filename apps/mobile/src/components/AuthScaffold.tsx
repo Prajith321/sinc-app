@@ -5,7 +5,7 @@ import { brandMark } from '@/brand';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, EnterItem } from './ui';
+import { AppText, EnterItem, IconButton } from './ui';
 import { fonts, useTheme } from '@/theme';
 
 /** The emblem with a slow "breathing" glow behind it. Static when Reduce Motion is on. */
@@ -46,7 +46,7 @@ function Emblem() {
   );
 }
 
-export function AuthScaffold({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode }) {
+export function AuthScaffold({ title, subtitle, children, footer, onBack }: { title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode; onBack?: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -126,6 +126,11 @@ export function AuthScaffold({ title, subtitle, children, footer }: { title: str
           {footer ? <View style={{ alignItems: 'center' }}>{footer}</View> : null}
         </View>
       </ScrollView>
+      {onBack ? (
+        <View style={{ position: 'absolute', top: insets.top + t.space[2], left: t.space[3] }}>
+          <IconButton icon="chevron-back" label="Back" onPress={onBack} />
+        </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }

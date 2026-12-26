@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useEffect } from 'react';
 
 export interface EducationModalProps {
@@ -20,6 +21,7 @@ export default function EducationModal({ isOpen, onClose, onSave, initialData = 
   const [description, setDescription] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
   const [error, setError] = useState('');
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -53,19 +55,21 @@ export default function EducationModal({ isOpen, onClose, onSave, initialData = 
       setSkillsInput('');
     }
     setError('');
+    setFieldError(null);
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!institution.trim()) {
-      setError('Institution / University name is required');
+      setFieldError({ field: 'institution', message: 'Institution / University name is required' });
       return;
     }
 
     if (!isCurrent && startDate && endDate && new Date(startDate) > new Date(endDate)) {
-      setError('End date cannot be earlier than start date');
+      setFieldError({ field: 'end', message: 'End date cannot be earlier than start date' });
       return;
     }
 
@@ -194,7 +198,7 @@ export default function EducationModal({ isOpen, onClose, onSave, initialData = 
         )}
 
         {/* Scrollable Form */}
-        <form onSubmit={handleSubmit} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Institution */}
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
@@ -204,6 +208,8 @@ export default function EducationModal({ isOpen, onClose, onSave, initialData = 
               type="text"
               required
               placeholder="e.g. Stanford University, UC Berkeley"
+              aria-invalid={fieldError?.field === 'institution'}
+              aria-describedby={fieldError?.field === 'institution' ? 'EducationModal-institution-error' : undefined}
               value={institution}
               onChange={(e) => setInstitution(e.target.value)}
               style={{
@@ -217,6 +223,7 @@ export default function EducationModal({ isOpen, onClose, onSave, initialData = 
                 boxSizing: 'border-box'
               }}
             />
+            <FieldError id="EducationModal-institution-error" message={fieldError?.field === 'institution' ? fieldError.message : null} />
           </div>
 
           {/* Degree & Field of Study */}
@@ -362,6 +369,8 @@ export default function EducationModal({ isOpen, onClose, onSave, initialData = 
               <input
                 type="date"
                 disabled={isCurrent}
+                aria-invalid={fieldError?.field === 'end'}
+                aria-describedby={fieldError?.field === 'end' ? 'EducationModal-end-error' : undefined}
                 value={isCurrent ? '' : endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 style={{
@@ -377,6 +386,7 @@ export default function EducationModal({ isOpen, onClose, onSave, initialData = 
                   boxSizing: 'border-box'
                 }}
               />
+              <FieldError id="EducationModal-end-error" message={fieldError?.field === 'end' ? fieldError.message : null} />
             </div>
           </div>
 

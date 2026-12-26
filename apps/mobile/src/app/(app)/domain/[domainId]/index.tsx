@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { DOMAINS, DOMAIN_CHANNELS, getDomain } from '@sinc/shared';
-import { AppText, EmptyState, ListGroup, ListRow } from '@/components/ui';
+import { AppText, Button, EmptyState, ListGroup, ListRow } from '@/components/ui';
 import { domainIcon, domainTone } from '@/components/domainIcon';
 import { contentFrame, useTheme } from '@/theme';
 
@@ -13,7 +13,7 @@ export default function DomainScreen() {
   const t = useTheme();
   const { domainId } = useLocalSearchParams<{ domainId: string }>();
   const domain = getDomain(domainId);
-  if (!domain) return <EmptyState icon="planet-outline" title="Domain not found" body="It may have been renamed or removed." />;
+  if (!domain) return <EmptyState icon="planet-outline" title="Domain not found" body="It may have been renamed or removed." action={<Button title="See all domains" variant="secondary" icon="planet-outline" onPress={() => router.navigate('/domains')} />} />;
   const tone = domainTone(t, Math.max(0, DOMAINS.findIndex((d) => d.id === domain.id)));
   return (
     <ScrollView contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[6], paddingBottom: t.space[10] }}>

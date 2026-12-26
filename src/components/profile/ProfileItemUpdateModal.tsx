@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useEffect } from 'react';
 import { extractItemDetails, ITEM_TYPE_ICONS } from '../../lib/profileItemPostService';
 import { createUpdate, updateUpdate } from '../../lib/profileItemUpdateService';
@@ -32,6 +33,7 @@ function ProfileItemUpdateModalBody({
   const [imageUrl, setImageUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
   useEffect(() => {
     if (initialUpdate) {
@@ -46,12 +48,14 @@ function ProfileItemUpdateModalBody({
       setImageUrl('');
     }
     setErrorMessage('');
+    setFieldError(null);
   }, [initialUpdate, isOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!content.trim()) {
-      setErrorMessage('Please provide what changed / content for this update.');
+      setFieldError({ field: 'content', message: 'Please provide what changed / content for this update.' });
       return;
     }
 
@@ -191,7 +195,7 @@ function ProfileItemUpdateModalBody({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {errorMessage && (
             <div
               style={{
@@ -239,6 +243,8 @@ function ProfileItemUpdateModalBody({
             <textarea
               rows={4}
               required
+              aria-invalid={fieldError?.field === 'content'}
+              aria-describedby={fieldError?.field === 'content' ? 'ProfileItemUpdateModal-content-error' : undefined}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Describe the progress, accomplishments, milestones reached..."
@@ -256,6 +262,7 @@ function ProfileItemUpdateModalBody({
               onFocus={(e) => e.currentTarget.style.borderColor = 'var(--sinc-brand)'}
               onBlur={(e) => e.currentTarget.style.borderColor = 'var(--sinc-border-strong)'}
             />
+            <FieldError id="ProfileItemUpdateModal-content-error" message={fieldError?.field === 'content' ? fieldError.message : null} />
           </div>
 
           {/* Status Dropdown */}

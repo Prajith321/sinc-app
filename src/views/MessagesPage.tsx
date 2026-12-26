@@ -107,6 +107,7 @@ export interface MessagesPageProps {
   onBackToList?: () => void;
   initialConversationId?: string | null;
   onNavigateToProfile?: (user: any) => void;
+  onFindPeople?: () => void;
 }
 
 export default function MessagesPage({
@@ -115,7 +116,8 @@ export default function MessagesPage({
   onNavigateToPostView,
   onBackToList,
   initialConversationId,
-  onNavigateToProfile
+  onNavigateToProfile,
+  onFindPeople
 }: MessagesPageProps) {
   const { user } = useAuth();
   const currentUserId = user?.id;
@@ -220,8 +222,25 @@ export default function MessagesPage({
           ) : filteredConversations.length === 0 ? (
             <div className="conv-empty-state">
               <MessageSquare size={26} className="text-muted" />
-              <p>No conversations found</p>
-              <span>Connect with people in search or domains to start chatting!</span>
+              {searchFilter.trim() ? (
+                <>
+                  <p>No matching conversations</p>
+                  <span>Nothing matches “{searchFilter.trim()}”.</span>
+                  <button type="button" className="sinc-btn sinc-btn-secondary sinc-empty-action" onClick={() => setSearchFilter('')}>
+                    Clear search
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>No conversations yet</p>
+                  <span>Find someone, open their profile and send the first message.</span>
+                  {onFindPeople && (
+                    <button type="button" className="sinc-btn sinc-btn-primary sinc-empty-action" onClick={onFindPeople}>
+                      Find people
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           ) : (
             filteredConversations.map((conv) => {

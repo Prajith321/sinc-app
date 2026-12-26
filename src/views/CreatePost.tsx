@@ -1,8 +1,11 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { createPost as createPostService } from '../lib/postService';
 import { useCommunityTermsGate } from '../components/moderation/useCommunityTermsGate';
 import { FEED_CATEGORIES } from '../data/mockData';
+import Dialog from '../components/moderation/Dialog';
+import FieldError from '../components/FieldError';
+import { useToast } from '../context/ToastContext';
 
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB, the post-media bucket's limit
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;  // 20 MB
@@ -30,6 +33,8 @@ export default function CreatePost({
   const terms = useCommunityTermsGate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const toast = useToast();
 
   const [description, setDescription] = useState('');
   const [feedDomain, setFeedDomain] = useState(initialDomain || 'tech');
@@ -65,8 +70,14 @@ export default function CreatePost({
   // Upload progress & submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ active: false, percent: 0, text: '' });
-  const [successMessage, setSuccessMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  // One message per place it can belong to, so each shows next to what needs fixing.
+  const [textError, setTextError] = useState('');
+  const [mediaError, setMediaError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const keepEditing = useCallback(() => setConfirmDiscard(false), []);
+  const hasDraft = !!(description.trim() || content.trim() || codeSnippet.trim() || linkUrl.trim() || selectedImages.length || videoFile);
 
   const initials = (user?.name || 'User')
     .split(' ')
@@ -87,10 +98,11 @@ export default function CreatePost({
       setVideoPreview('');
     }
 
+    setMediaError('');
     const currentCount = selectedImages.length;
     const incomingCount = files.length;
     if (currentCount + incomingCount > 5) {
-      setErrorMessage('You can select up to 5 images.');
+      setMediaError('You can add up to 5 photos. The rest were left out.');
     }
 
     const remainingSlots = Math.max(0, 5 - currentCount);
@@ -99,11 +111,11 @@ export default function CreatePost({
 
     for (const file of filesToProcess) {
       if (!file.type.startsWith('image/')) {
-        setErrorMessage('Only valid image files (PNG, JPG, WebP, GIF) are allowed.');
+        setMediaError('Only image files (PNG, JPG, WebP, GIF) can be added here.');
         continue;
       }
       if (file.size > MAX_IMAGE_SIZE) {
-        setErrorMessage(`Each image must be ${(MAX_IMAGE_SIZE / (1024 * 1024)).toFixed(0)} MB or smaller.`);
+        setMediaError(`Each image must be ${(MAX_IMAGE_SIZE / (1024 * 1024)).toFixed(0)} MB or smaller.`);
         continue;
       }
 
@@ -118,7 +130,7 @@ export default function CreatePost({
     if (newItems.length > 0) {
       setSelectedImages((prev) => [...prev, ...newItems]);
       setMediaType('image');
-      setErrorMessage('');
+      setTextError('');
     }
 
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -141,7 +153,7 @@ export default function CreatePost({
     if (!file) return;
 
     if (file.size > MAX_VIDEO_SIZE) {
-      setErrorMessage('Video must be 50 MB or smaller.');
+      setMediaError('Video must be 50 MB or smaller.');
       if (videoInputRef.current) videoInputRef.current.value = '';
       return;
     }
@@ -156,7 +168,8 @@ export default function CreatePost({
     const previewUrl = URL.createObjectURL(file);
     setVideoPreview(previewUrl);
     setMediaType('video');
-    setErrorMessage('');
+    setMediaError('');
+    setTextError('');
 
     if (videoInputRef.current) videoInputRef.current.value = '';
   };
@@ -171,21 +184,22 @@ export default function CreatePost({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage('');
-    setSuccessMessage('');
+    setTextError('');
+    setSubmitError('');
 
     if (!user || !user.id) {
-      setErrorMessage('You must be logged in to create a post.');
+      setSubmitError('You must be logged in to create a post.');
       return;
     }
 
     if (!feedDomain) {
-      setErrorMessage('Please select a feed / domain.');
+      setSubmitError('Please select a feed / domain.');
       return;
     }
 
     if (!description.trim() && !content.trim() && selectedImages.length === 0 && !videoFile) {
-      setErrorMessage('Please enter some text or attach media.');
+      setTextError('Write something, or attach a photo or video.');
+      contentRef.current?.focus();
       return;
     }
 
@@ -232,6 +246,7 @@ export default function CreatePost({
 
       if (!(await terms.ensureAccepted(user.id))) {
         setUploadProgress({ active: false, percent: 0, text: '' });
+        setIsSubmitting(false);
         return;
       }
       const newPost = await createPostService(payload);
@@ -239,7 +254,7 @@ export default function CreatePost({
       setIsSubmitting(false);
 
       if (newPost) {
-        setSuccessMessage('✓ Post published successfully!');
+        toast.success('Post published');
         setDescription('');
         setContent('');
         setSelectedImages([]);
@@ -247,25 +262,38 @@ export default function CreatePost({
         setVideoPreview('');
         setMediaType('none');
 
-        setTimeout(() => {
-          if (onPostCreated) {
-            onPostCreated(newPost);
-          } else if (onBack) {
-            onBack();
-          }
-        }, 800);
+        if (onPostCreated) {
+          onPostCreated(newPost);
+        } else if (onBack) {
+          onBack();
+        }
       }
     } catch (err: any) {
       console.error('[CreatePost] Form submission error:', err);
       setIsSubmitting(false);
       setUploadProgress({ active: false, percent: 0, text: '' });
-      setErrorMessage(err.message || 'Failed to create post. Please try again.');
+      setSubmitError(err.message || 'Failed to create post. Please try again.');
     }
   };
 
   return (
     <div className="main-content">
       {terms.dialog}
+      <Dialog
+        open={confirmDiscard}
+        onClose={keepEditing}
+        tone="danger"
+        title="Discard this post?"
+        description="What you wrote and attached will be lost."
+        footer={
+          <>
+            <button type="button" className="sinc-btn sinc-btn-secondary" onClick={keepEditing}>Keep editing</button>
+            <button type="button" className="sinc-btn sinc-btn-danger" onClick={() => onBack?.()}>Discard</button>
+          </>
+        }
+      >
+        {null}
+      </Dialog>
       <div className="content-card" style={{ padding: '24px 28px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
         {/* Top Header Bar */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px', flexShrink: 0 }}>
@@ -277,7 +305,7 @@ export default function CreatePost({
             <button
               type="button"
               className="back-btn"
-              onClick={onBack}
+              onClick={() => (hasDraft ? setConfirmDiscard(true) : onBack())}
               disabled={isSubmitting}
               style={{ padding: '6px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: '600' }}
             >
@@ -285,41 +313,6 @@ export default function CreatePost({
             </button>
           )}
         </div>
-
-        {/* Status Alerts */}
-        {successMessage && (
-          <div
-            style={{
-              padding: '12px 16px',
-              backgroundColor: 'var(--sinc-success-surface)',
-              color: 'var(--sinc-success)',
-              borderRadius: '12px',
-              fontWeight: '600',
-              fontSize: '14px',
-              marginBottom: '16px',
-              flexShrink: 0
-            }}
-          >
-            {successMessage}
-          </div>
-        )}
-
-        {errorMessage && (
-          <div
-            style={{
-              padding: '12px 16px',
-              backgroundColor: 'var(--sinc-danger-surface)',
-              color: 'var(--sinc-danger)',
-              borderRadius: '12px',
-              fontWeight: '600',
-              fontSize: '14px',
-              marginBottom: '16px',
-              flexShrink: 0
-            }}
-          >
-            {errorMessage}
-          </div>
-        )}
 
         {/* Upload Progress Indicator */}
         {uploadProgress.active && (
@@ -390,10 +383,11 @@ export default function CreatePost({
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px', flex: 1 }}>
           {/* Domain Category Selector */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+            <label htmlFor="post-domain" style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Domain / Feed Topic
             </label>
             <select
+              id="post-domain"
               value={feedDomain}
               onChange={(e) => setFeedDomain(e.target.value)}
               disabled={isSubmitting}
@@ -427,9 +421,10 @@ export default function CreatePost({
                 {isPrivate ? 'Only approved followers can see this post in their feed and profile.' : 'Visible to all members of SINC across domain feeds.'}
               </div>
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '44px', minHeight: '44px', cursor: 'pointer' }}>
               <input
                 type="checkbox"
+                aria-label="Only my followers can see this post"
                 checked={isPrivate}
                 onChange={(e) => setIsPrivate(e.target.checked)}
                 disabled={isSubmitting}
@@ -440,14 +435,18 @@ export default function CreatePost({
 
           {/* Description / Summary Field */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+            <label htmlFor="post-title" style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Post Title / Summary
             </label>
             <input
+              id="post-title"
               type="text"
               placeholder="Give your post a punchy title or headline..."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (textError) setTextError('');
+              }}
               disabled={isSubmitting}
               style={{
                 width: '100%',
@@ -464,14 +463,21 @@ export default function CreatePost({
 
           {/* Detailed Content Field */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+            <label htmlFor="post-content" style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Content
             </label>
             <textarea
+              id="post-content"
+              ref={contentRef}
+              aria-invalid={!!textError}
+              aria-describedby={textError ? 'post-content-error' : undefined}
               rows={4}
               placeholder="What's on your mind? Share detailed thoughts, insights, or code..."
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => {
+                setContent(e.target.value);
+                if (textError) setTextError('');
+              }}
               disabled={isSubmitting}
               style={{
                 width: '100%',
@@ -486,13 +492,14 @@ export default function CreatePost({
                 lineHeight: '1.5'
               }}
             />
+            <FieldError id="post-content-error" message={textError} />
           </div>
 
           {/* Media Attachments Toolbar */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>
               Attach Media (Up to 5 Photos or 1 Video up to 50 MB)
-            </label>
+            </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
               {/* Photo Upload Trigger */}
               <button
@@ -601,6 +608,8 @@ export default function CreatePost({
               />
             </div>
 
+            <FieldError id="post-media-error" message={mediaError} />
+
             {/* MULTIPLE IMAGE PREVIEWS (1-5 images) */}
             {mediaType === 'image' && selectedImages.length > 0 && (
               <div style={{ marginTop: '10px', padding: '14px', backgroundColor: 'var(--bg-surface-secondary)', borderRadius: '14px', border: '1px solid var(--sinc-border-strong)' }}>
@@ -667,9 +676,9 @@ export default function CreatePost({
                           color: '#ffffff',
                           border: 'none',
                           borderRadius: '50%',
-                          width: '20px',
-                          height: '20px',
-                          fontSize: '11px',
+                          width: '32px',
+                          height: '32px',
+                          fontSize: '13px',
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
@@ -797,6 +806,7 @@ export default function CreatePost({
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
                   disabled={isSubmitting}
+                  aria-label="Link address"
                   style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--sinc-border-strong)', fontSize: '13px' }}
                 />
               </div>
@@ -828,6 +838,8 @@ export default function CreatePost({
               </div>
             )}
           </div>
+
+          <FieldError id="post-submit-error" message={submitError} />
 
           {/* Bottom Right Post Button */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>

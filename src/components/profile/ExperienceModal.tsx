@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useEffect } from 'react';
 
 const EMPLOYMENT_TYPES = [
@@ -28,6 +29,7 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
   const [description, setDescription] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
   const [error, setError] = useState('');
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -57,23 +59,25 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
       setSkillsInput('');
     }
     setError('');
+    setFieldError(null);
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!jobTitle.trim()) {
-      setError('Job title is required');
+      setFieldError({ field: 'title', message: 'Job title is required' });
       return;
     }
     if (!company.trim()) {
-      setError('Company name is required');
+      setFieldError({ field: 'company', message: 'Company name is required' });
       return;
     }
 
     if (!isCurrent && startDate && endDate && new Date(startDate) > new Date(endDate)) {
-      setError('End date cannot be earlier than start date');
+      setFieldError({ field: 'end', message: 'End date cannot be earlier than start date' });
       return;
     }
 
@@ -200,7 +204,7 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
         )}
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Job Title */}
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
@@ -210,6 +214,8 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
               type="text"
               required
               placeholder="e.g. Senior Full-Stack Engineer"
+              aria-invalid={fieldError?.field === 'title'}
+              aria-describedby={fieldError?.field === 'title' ? 'ExperienceModal-title-error' : undefined}
               value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)}
               style={{
@@ -223,6 +229,7 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
                 boxSizing: 'border-box'
               }}
             />
+            <FieldError id="ExperienceModal-title-error" message={fieldError?.field === 'title' ? fieldError.message : null} />
           </div>
 
           {/* Company & Employment Type */}
@@ -235,6 +242,8 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
                 type="text"
                 required
                 placeholder="e.g. Google, Stripe"
+                aria-invalid={fieldError?.field === 'company'}
+                aria-describedby={fieldError?.field === 'company' ? 'ExperienceModal-company-error' : undefined}
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
                 style={{
@@ -248,6 +257,7 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
                   boxSizing: 'border-box'
                 }}
               />
+              <FieldError id="ExperienceModal-company-error" message={fieldError?.field === 'company' ? fieldError.message : null} />
             </div>
 
             <div>
@@ -348,6 +358,8 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
               <input
                 type="date"
                 disabled={isCurrent}
+                aria-invalid={fieldError?.field === 'end'}
+                aria-describedby={fieldError?.field === 'end' ? 'ExperienceModal-end-error' : undefined}
                 value={isCurrent ? '' : endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 style={{
@@ -363,6 +375,7 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
                   boxSizing: 'border-box'
                 }}
               />
+              <FieldError id="ExperienceModal-end-error" message={fieldError?.field === 'end' ? fieldError.message : null} />
             </div>
           </div>
 

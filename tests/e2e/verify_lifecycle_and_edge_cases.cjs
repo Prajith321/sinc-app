@@ -46,13 +46,13 @@ async function testLifecycleAndEdgeCases() {
 
   // Test 3: Browser Back / Forward sync
   await page.click('#auth-switch-to-signup-btn');
-  await page.waitForSelector('#confirmPassword');
+  await page.waitForSelector('#signup-submit-btn');
   await page.goBack();
   await page.waitForSelector('#auth-switch-to-signup-btn');
-  const isBackToLogin = await page.evaluate(() => !document.getElementById('confirmPassword'));
+  const isBackToLogin = await page.evaluate(() => !document.getElementById('signup-submit-btn'));
   await page.goForward();
-  await page.waitForSelector('#confirmPassword');
-  const isForwardToSignUp = await page.evaluate(() => Boolean(document.getElementById('confirmPassword')));
+  await page.waitForSelector('#signup-submit-btn');
+  const isForwardToSignUp = await page.evaluate(() => Boolean(document.getElementById('signup-submit-btn')));
 
   const passHistory = isBackToLogin && isForwardToSignUp;
   console.log(`[${passHistory ? 'PASS' : 'FAIL'}] History Popstate Sync: Back/Forward navigation smoothly tracks auth routes: ${passHistory}`);

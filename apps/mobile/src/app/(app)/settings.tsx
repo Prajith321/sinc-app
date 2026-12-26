@@ -2,7 +2,7 @@ import React from 'react';
 import { Alert, Linking, ScrollView, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Avatar, ListGroup, ListRow } from '@/components/ui';
+import { AppText, Avatar, Expandable, ListGroup, ListRow } from '@/components/ui';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useAuth } from '@/providers/AuthProvider';
 import { useAppearance, type AppearancePreference } from '@/providers/AppearanceProvider';
@@ -59,11 +59,13 @@ export default function Settings() {
       </ListGroup>
 
       {env.webUrl ? (
-        <ListGroup title="On the web" footer="Notification and security settings are managed on the SINC website.">
-          <ListRow icon="globe-outline" title="Account settings" accessory="external" onPress={web('/settings')} />
-          <ListRow icon="shield-checkmark-outline" title="Privacy policy" accessory="external" onPress={web('/privacy')} />
-          <ListRow icon="document-text-outline" title="Terms of service" accessory="external" onPress={web('/terms')} />
-        </ListGroup>
+        <Expandable title="Advanced" hint="Website settings, privacy policy and terms" icon="options-outline">
+          <ListGroup footer="Notification and security settings are managed on the SINC website.">
+            <ListRow icon="globe-outline" title="Account settings" accessory="external" onPress={web('/settings')} />
+            <ListRow icon="shield-checkmark-outline" title="Privacy policy" accessory="external" onPress={web('/privacy')} />
+            <ListRow icon="document-text-outline" title="Terms of service" accessory="external" onPress={web('/terms')} />
+          </ListGroup>
+        </Expandable>
       ) : null}
 
       <ListGroup>

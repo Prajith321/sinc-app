@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FEED_CATEGORIES, POST_MAX_LENGTH, fieldErrors, postSchema } from '@sinc/shared';
 import { AppText, Avatar, Button, Chip, FormError } from '@/components/ui';
+import { goBack } from '@/components/HeaderCancel';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { useToast } from '@/providers/ToastProvider';
 import { createPost } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { useCommunityTerms } from '@/components/CommunityTermsConsent';
@@ -17,7 +20,10 @@ export default function Compose() {
   const [content, setContent] = useState('');
   const [domain, setDomain] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const [posted, setPosted] = useState(false);
   const terms = useCommunityTerms();
+  const toast = useToast();
+  const allowLeave = useDiscardGuard(!!content.trim() && !posted, { title: 'Discard this post?', body: 'What you wrote will be lost.' });
   const used = content.length / POST_MAX_LENGTH;
 
   const publish = useMutation({
@@ -27,8 +33,10 @@ export default function Compose() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['posts'] });
-      if (router.canGoBack()) router.back();
-      else router.replace('/');
+      setPosted(true);
+      allowLeave();
+      goBack();
+      toast('Post published');
     },
     onError: (e) => setError(friendlyError(e)),
   });
@@ -44,7 +52,6 @@ export default function Compose() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.c.bgApp }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ headerRight: () => <Button title="Post" size="sm" onPress={submit} loading={publish.isPending} disabled={!content.trim() || terms.loading || (terms.needed && !terms.checked)} /> }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[5] }}>
-        <FormError message={error} />
         <View style={{ flexDirection: 'row', gap: t.space[3] }}>
           <Avatar uri={profile?.avatar_url} name={profile?.name} size={44} />
           <View style={{ flex: 1, gap: t.space[1] }}>
@@ -73,6 +80,8 @@ export default function Compose() {
             {content.length} / {POST_MAX_LENGTH}
           </AppText>
         </View>
+        {/* Next to what it is about: the text above, or publishing it. */}
+        <FormError message={error} />
         {terms.element}
         <View style={{ gap: t.space[3] }}>
           <View>
