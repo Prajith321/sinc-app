@@ -15,6 +15,7 @@ import {
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { QueryProvider } from '@/providers/QueryProvider';
 import { ModerationProvider } from '@/providers/ModerationProvider';
+import { ToastProvider } from '@/providers/ToastProvider';
 import { AppearanceProvider, AppearanceSync } from '@/providers/AppearanceProvider';
 import { useTheme } from '@/theme';
 import { ConfigMissing } from '@/components/ConfigMissing';
@@ -73,9 +74,11 @@ export default function RootLayout() {
         {env.isConfigured ? (
           <QueryProvider>
             <AuthProvider>
-              <ModerationProvider>
-                <RootNavigator />
-              </ModerationProvider>
+              <ToastProvider>
+                <ModerationProvider>
+                  <RootNavigator />
+                </ModerationProvider>
+              </ToastProvider>
             </AuthProvider>
           </QueryProvider>
         ) : (

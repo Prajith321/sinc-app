@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { View, type TextInputInstance } from 'react-native';
-import { Link } from 'expo-router';
+import { Pressable, View, type TextInputInstance } from 'react-native';
+import { router } from 'expo-router';
 import { fieldErrors, signInSchema } from '@sinc/shared';
 import { AuthScaffold } from '@/components/AuthScaffold';
 import { AppText, Button, FormError, TextField } from '@/components/ui';
@@ -37,11 +37,11 @@ export default function SignIn() {
       title="Welcome back"
       subtitle="Sign in to your SINC account"
       footer={
-        <View style={{ flexDirection: 'row', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <AppText tone="secondary">New to SINC?</AppText>
-          <Link href="/sign-up" replace>
+          <Pressable onPress={() => router.push('/sign-up')} accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
             <AppText tone="brand" variant="bodyStrong">Create an account</AppText>
-          </Link>
+          </Pressable>
         </View>
       }
     >
@@ -73,9 +73,9 @@ export default function SignIn() {
         returnKeyType="go"
         onSubmitEditing={submit}
       />
-      <Link href="/forgot-password" style={{ alignSelf: 'flex-end' }}>
+      <Pressable onPress={() => router.push('/forgot-password')} accessibilityRole="link" style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingLeft: 12, marginVertical: -8 }}>
         <AppText tone="brand" variant="footnote">Forgot password?</AppText>
-      </Link>
+      </Pressable>
       <Button title="Sign in" onPress={submit} loading={loading} />
     </AuthScaffold>
   );

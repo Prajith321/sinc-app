@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SearchField } from '@/components/SearchField';
-import { AppText, Avatar, Divider, EmptyState, EnterItem, ErrorState, PressableScale, RowSkeleton } from '@/components/ui';
+import { AppText, Avatar, Button, Divider, EmptyState, EnterItem, ErrorState, PressableScale, RowSkeleton } from '@/components/ui';
 import { fetchNewMembers, searchProfiles, type Author } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { friendlyError } from '@/lib/errors';
@@ -86,9 +86,9 @@ export default function Search() {
           renderItem={({ item, index }) => <PersonRow item={item} index={index} />}
           ListEmptyComponent={
             searching ? (
-              <EmptyState icon="search-outline" title="No matches" body={`Nobody matches “${debounced}”. Try a shorter name or a username.`} />
+              <EmptyState icon="search-outline" title="No matches" body={`Nobody matches “${debounced}”. Try a shorter name or a username.`} action={<Button title="Clear search" variant="secondary" icon="close" onPress={() => setTerm('')} />} />
             ) : (
-              <EmptyState icon="people-outline" title="Find your people" body="Search members by name or username." />
+              <EmptyState icon="people-outline" title="Find your people" body="Search members by name or username, or start with a domain you care about." action={<Button title="Browse domains" variant="secondary" icon="planet-outline" onPress={() => router.navigate('/domains')} />} />
             )
           }
         />

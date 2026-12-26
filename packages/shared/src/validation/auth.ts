@@ -33,17 +33,12 @@ export const signInSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-export const signUpSchema = z
-  .object({
-    name: displayNameSchema,
-    email: emailSchema,
-    password: passwordSchema,
-    confirmPassword: z.string().min(1, 'Confirm your password'),
-  })
-  .refine((v) => v.password === v.confirmPassword, {
-    path: ['confirmPassword'],
-    message: 'Passwords do not match',
-  });
+/** Only what an account needs. The password is typed once: the field has a show button, and a reset is one tap away. */
+export const signUpSchema = z.object({
+  name: displayNameSchema,
+  email: emailSchema,
+  password: passwordSchema,
+});
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 

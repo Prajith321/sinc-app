@@ -137,7 +137,7 @@ export function Button({
     danger: { bg: t.c.dangerSurface, pressed: t.c.dangerSurface, fg: t.c.danger, border: undefined },
   }[variant];
   const isDisabled = disabled || loading;
-  const height = { sm: 36, md: t.touch.comfortable, lg: 54 }[size];
+  const height = { sm: 40, md: t.touch.comfortable, lg: 54 }[size];
   return (
     <PressableScale
       accessibilityRole="button"
@@ -145,7 +145,7 @@ export function Button({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       onPress={onPress}
-      hitSlop={size === 'sm' ? 6 : 0}
+      hitSlop={size === 'sm' ? 2 : 0}
       bg={palette.bg}
       pressedBg={palette.pressed}
       style={[
@@ -224,7 +224,6 @@ export function IconButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={badge ? `${label}, ${badge} unread` : label}
-      hitSlop={6}
       bg={bg}
       pressedBg={pressed}
       scaleTo={0.92}
@@ -379,12 +378,11 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
       accessibilityRole="button"
       accessibilityState={{ selected: Boolean(selected) }}
       onPress={onPress}
-      hitSlop={4}
       bg={selected ? t.c.textPrimary : t.c.bgCard}
       pressedBg={selected ? t.c.textPrimary : t.c.bgCardHover}
       scaleTo={0.95}
       style={{
-        height: 36,
+        height: t.touch.min,
         paddingHorizontal: t.space[4],
         borderRadius: t.radius.full,
         flexDirection: 'row',
@@ -455,7 +453,7 @@ export function SegmentedControl<T extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             onPress={() => onChange(o.value)}
-            style={{ flex: 1, height: 36, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}
+            style={{ flex: 1, height: t.touch.min, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}
           >
             <Text style={[textStyle('footnote'), { fontFamily: fonts.semibold, color: selected ? t.c.textPrimary : t.c.textMuted }]}>{o.label}</Text>
             {o.count != null ? <Text style={[textStyle('caption'), { color: t.c.textMuted }]}>{o.count}</Text> : null}
@@ -656,11 +654,50 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   return <StateBlock icon="cloud-offline-outline" title="Couldn't load this" body={message} action={onRetry ? <Button title="Try again" variant="secondary" icon="refresh" onPress={onRetry} /> : undefined} />;
 }
 
+/** Heading that shows or hides the options under it. Use it for settings most members never change. */
+export function Expandable({ title, hint, children, icon }: { title: string; hint?: string; children: React.ReactNode; icon?: IconName }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: t.space[4] }}>
+      <PressableScale
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityLabel={hint ? `${title}. ${hint}` : title}
+        accessibilityState={{ expanded: open }}
+        bg={t.c.bgCard}
+        pressedBg={t.c.bgCardHover}
+        scaleTo={0.99}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[3], minHeight: 56, paddingHorizontal: t.space[4], paddingVertical: t.space[3], borderRadius: t.radius.xl, borderWidth: 1, borderColor: t.x.hairline }}
+      >
+        {icon ? (
+          <View style={{ width: 32, height: 32, borderRadius: t.radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.brandSurface }}>
+            <Ionicons name={icon} size={17} color={t.x.accent} />
+          </View>
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText variant="bodyStrong">{title}</AppText>
+          {hint ? (
+            <AppText variant="footnote" tone="muted">
+              {hint}
+            </AppText>
+          ) : null}
+        </View>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.c.textMuted} />
+      </PressableScale>
+      {open ? children : null}
+    </View>
+  );
+}
+
 export function LoadingState({ label = 'Loading' }: { label?: string }) {
   const t = useTheme();
   return (
     <View style={{ paddingVertical: t.space[12], alignItems: 'center', gap: t.space[3] }} accessibilityRole="progressbar" accessibilityLabel={label}>
       <ActivityIndicator color={t.c.brandBright} />
+      <AppText variant="footnote" tone="muted">
+        {label}…
+      </AppText>
     </View>
   );
 }

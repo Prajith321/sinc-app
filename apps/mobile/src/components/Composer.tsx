@@ -34,7 +34,7 @@ export function Composer({ placeholder, maxLength, onSend, sending }: { placehol
           gap: t.space[2],
           padding: 4,
           paddingLeft: t.space[4],
-          borderRadius: 24,
+          borderRadius: 26,
           backgroundColor: focused ? t.c.bgCard : t.c.bgSurfaceSecondary,
           borderWidth: 1,
           borderColor: focused ? t.c.focusRing : t.x.hairline,
@@ -50,7 +50,7 @@ export function Composer({ placeholder, maxLength, onSend, sending }: { placehol
           maxLength={maxLength}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={[textStyle('body'), { flex: 1, maxHeight: 120, minHeight: 40, color: t.c.textPrimary, paddingTop: 9, paddingBottom: 9 }]}
+          style={[textStyle('body'), { flex: 1, maxHeight: 120, minHeight: 44, color: t.c.textPrimary, paddingTop: 11, paddingBottom: 11 }]}
         />
         <PressableScale
           onPress={submit}
@@ -61,7 +61,7 @@ export function Composer({ placeholder, maxLength, onSend, sending }: { placehol
           bg={canSend ? t.c.brand : t.c.bgCardHover}
           pressedBg={t.c.brandHover}
           scaleTo={0.9}
-          style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}
+          style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
         >
           <Ionicons name="arrow-up" size={20} color={canSend ? t.c.textOnBrand : t.c.textMuted} />
         </PressableScale>

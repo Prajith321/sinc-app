@@ -43,7 +43,6 @@ function Action({
       accessibilityRole="button"
       accessibilityLabel={count != null ? `${label}, ${count}` : label}
       accessibilityState={{ selected: !!active }}
-      hitSlop={6}
       bg="rgba(0,0,0,0)"
       pressedBg={t.c.bgCardHover}
       scaleTo={0.94}
@@ -103,10 +102,9 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
             onPress={() => moderation.openMenu({ type: 'post', id: post.id, authorId: post.user_id, authorName: post.author?.name })}
             accessibilityRole="button"
             accessibilityLabel="Post options"
-            hitSlop={8}
             bg="rgba(0,0,0,0)"
             pressedBg={t.c.bgCardHover}
-            style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginRight: -t.space[2] }}
+            style={{ width: t.touch.min, height: t.touch.min, borderRadius: t.touch.min / 2, alignItems: 'center', justifyContent: 'center', marginRight: -t.space[2] }}
           >
             <Ionicons name="ellipsis-horizontal" size={18} color={t.c.textMuted} />
           </PressableScale>

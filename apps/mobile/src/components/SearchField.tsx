@@ -36,7 +36,7 @@ export function SearchField({ value, onChangeText, placeholder, accessibilityLab
         style={[textStyle('body'), { flex: 1, color: t.c.textPrimary, height: '100%' }]}
       />
       {value ? (
-        <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10}>
+        <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={13}>
           <Ionicons name="close-circle" size={18} color={t.c.textMuted} />
         </Pressable>
       ) : null}

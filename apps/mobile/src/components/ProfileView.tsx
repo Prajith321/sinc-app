@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlatList, Linking, RefreshControl, View } from 'react-native';
+import { FlatList, Linking, Pressable, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -9,6 +9,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { DOMAINS, compactNumber, formatLocation, professionLabel, profileCompletion } from '@sinc/shared';
 import { AppText, Avatar, Button, EmptyState, EnterItem, ErrorState, IconButton, PostSkeleton, PressableScale, SegmentedControl, Skeleton } from './ui';
 import { PostCard } from './PostCard';
+import { goBack } from './HeaderCancel';
 import { fetchFollowCounts, fetchProfile, fetchSavedPosts, fetchUserPosts } from '@/features/api';
 import { getOrCreateDirectConversation } from '@/features/messaging';
 import { useAuth } from '@/providers/AuthProvider';
@@ -101,19 +102,17 @@ function Stat({ value, label, onPress }: { value: number; label: string; onPress
 function DetailLine({ icon, text, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; text: string; onPress?: () => void }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[2] }}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'link' : undefined}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[2], minHeight: onPress ? t.touch.min : 26 }}
+    >
       <Ionicons name={icon} size={16} color={t.c.textMuted} />
-      <AppText
-        variant="footnote"
-        tone={onPress ? 'brand' : 'secondary'}
-        numberOfLines={1}
-        style={{ flexShrink: 1 }}
-        onPress={onPress}
-        accessibilityRole={onPress ? 'link' : undefined}
-      >
+      <AppText variant="footnote" tone={onPress ? 'brand' : 'secondary'} numberOfLines={1} style={{ flexShrink: 1 }}>
         {text}
       </AppText>
-    </View>
+    </Pressable>
   );
 }
 
@@ -155,7 +154,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
   if (profile.isPending) return <HeaderSkeleton />;
   if (profile.isError) return <ErrorState message={friendlyError(profile.error)} onRetry={() => profile.refetch()} />;
   const p = profile.data;
-  if (!p) return <EmptyState icon="person-outline" title="Profile not found" body="This account may have been removed." />;
+  if (!p) return <EmptyState icon="person-outline" title="Profile not found" body="This account may have been removed." action={<Button title="Go back" variant="secondary" icon="arrow-back" onPress={goBack} />} />;
 
   const list = tab === 'saved' ? saved : posts;
   const data = list.data ?? [];
@@ -176,8 +175,8 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
               <Button title="Edit profile" size="sm" variant="secondary" icon="create-outline" onPress={() => router.push('/edit-profile')} />
             ) : (
               <>
-                <IconButton icon="flag-outline" label={`Report ${p.name ?? 'this member'}`} onPress={() => moderation.report({ type: 'profile', id: userId, authorId: userId, authorName: p.name })} size={36} />
-                <IconButton icon="ban-outline" label={`Block ${p.name ?? 'this member'}`} onPress={() => moderation.block(userId, p.name)} size={36} />
+                <IconButton icon="flag-outline" label={`Report ${p.name ?? 'this member'}`} onPress={() => moderation.report({ type: 'profile', id: userId, authorId: userId, authorName: p.name })} size={44} />
+                <IconButton icon="ban-outline" label={`Block ${p.name ?? 'this member'}`} onPress={() => moderation.block(userId, p.name)} size={44} />
               </>
             )}
           </View>
@@ -199,7 +198,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
             </AppText>
           ) : null}
           {professionLabel(p.profession_type) || formatLocation(p) || p.portfolio_url || p.github_url || p.linkedin_url ? (
-            <View style={{ marginTop: t.space[3], gap: 6 }}>
+            <View style={{ marginTop: t.space[3] }}>
               {professionLabel(p.profession_type) ? <DetailLine icon="briefcase-outline" text={professionLabel(p.profession_type)!} /> : null}
               {formatLocation(p) ? <DetailLine icon="location-outline" text={formatLocation(p)} /> : null}
               {p.portfolio_url ? <DetailLine icon="link-outline" text={prettyUrl(p.portfolio_url)} onPress={() => Linking.openURL(p.portfolio_url!)} /> : null}
@@ -260,7 +259,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
                   bg={t.c.brandSurface}
                   pressedBg={t.c.brandSurfaceStrong}
                   scaleTo={0.95}
-                  style={{ paddingHorizontal: t.space[3], paddingVertical: 6, borderRadius: t.radius.full }}
+                  style={{ minHeight: t.touch.min, justifyContent: 'center', paddingHorizontal: t.space[4], borderRadius: t.radius.full }}
                 >
                   <AppText variant="caption" style={{ color: t.x.accent, fontFamily: fonts.semibold }}>
                     {d.name}
@@ -322,7 +321,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
         ) : list.isError ? (
           <ErrorState message={friendlyError(list.error)} onRetry={() => list.refetch()} />
         ) : tab === 'saved' ? (
-          <EmptyState icon="bookmark-outline" title="Nothing saved yet" body="Tap the bookmark on any post to keep it here. Only you can see your saved posts." />
+          <EmptyState icon="bookmark-outline" title="Nothing saved yet" body="Tap the bookmark on any post to keep it here. Only you can see your saved posts." action={<Button title="Browse the feed" variant="secondary" icon="home-outline" onPress={() => router.navigate('/')} />} />
         ) : (
           <EmptyState
             icon="document-text-outline"

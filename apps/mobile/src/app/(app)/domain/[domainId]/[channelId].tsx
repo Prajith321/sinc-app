@@ -62,7 +62,7 @@ export default function DomainChannel() {
             </Pressable>
             );
           }}
-          ListEmptyComponent={<View style={{ transform: [{ scaleY: -1 }] }}><EmptyState icon="chatbubbles-outline" title="Start the conversation" body={channel?.description} /></View>}
+          ListEmptyComponent={<View style={{ transform: [{ scaleY: -1 }] }}><EmptyState icon="chatbubbles-outline" title="Start the conversation" body={`${channel?.description ? `${channel.description} ` : ''}Write the first message in the box below.`} /></View>}
         />
       )}
       {send.isError ? <AppText tone="danger" variant="footnote" style={{ paddingHorizontal: t.space[4] }}>{friendlyError(send.error)}</AppText> : null}
