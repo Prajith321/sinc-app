@@ -943,7 +943,20 @@ export default function Profile({
                 {loadingPosts ? (
                   <div className="section-loading-text">Loading posts...</div>
                 ) : userPosts.length === 0 ? (
-                  <div className="section-empty-box">No posts created yet.</div>
+                  <div className="section-empty-box">
+                    {isSelf ? 'You have not posted yet. Share a project, a question or something you learned.' : 'No posts yet.'}
+                    {isSelf && (
+                      <div>
+                        <button
+                          type="button"
+                          className="sinc-btn sinc-btn-primary sinc-empty-action"
+                          onClick={() => onOpenCreatePost ? onOpenCreatePost() : setShowCreatePostModal(true)}
+                        >
+                          Write your first post
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="profile-posts-list">
                     {userPosts.map((post) => {

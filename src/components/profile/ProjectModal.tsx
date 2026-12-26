@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useRef } from 'react';
 import AuthInput from '../AuthInput';
 import { useToast } from '../../context/ToastContext';
@@ -34,6 +35,7 @@ export default function ProjectModal({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,8 +55,13 @@ export default function ProjectModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!title.trim()) {
-      setError('Please enter a project title.');
+      setFieldError({ field: 'title', message: 'Please enter a project title.' });
+      return;
+    }
+    if (!isCurrent && startDate && endDate && new Date(startDate) > new Date(endDate)) {
+      setFieldError({ field: 'end', message: 'End date cannot be earlier than start date' });
       return;
     }
 
@@ -166,7 +173,7 @@ export default function ProjectModal({
         </div>
 
         {/* Modal Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto' }}>
           <div style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {error && (
               <div
@@ -193,6 +200,7 @@ export default function ProjectModal({
                 type="text"
                 placeholder="e.g. Distributed Task Engine"
                 value={title}
+                error={fieldError?.field === 'title' ? fieldError.message : undefined}
                 onChange={(e: any) => setTitle(e.target.value)}
                 required
               />
@@ -335,6 +343,8 @@ export default function ProjectModal({
                 </label>
                 <input
                   type="date"
+                  aria-invalid={fieldError?.field === 'end'}
+                  aria-describedby={fieldError?.field === 'end' ? 'ProjectModal-end-error' : undefined}
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   disabled={isCurrent}
@@ -351,6 +361,7 @@ export default function ProjectModal({
                     cursor: isCurrent ? 'not-allowed' : 'auto'
                   }}
                 />
+                <FieldError id="ProjectModal-end-error" message={fieldError?.field === 'end' ? fieldError.message : null} />
               </div>
             </div>
 

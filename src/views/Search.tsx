@@ -192,7 +192,7 @@ export default function Search({ onSelectDomain, onSelectProfile, onNavigateToPo
       const hasAny = hasPeople || hasPosts || hasDomains || hasJobs;
 
       if (!hasAny && searchQuery.trim()) {
-        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} />;
+        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} onClear={() => setSearchQuery('')} />;
       }
 
       return (
@@ -310,7 +310,7 @@ export default function Search({ onSelectDomain, onSelectProfile, onNavigateToPo
         );
       }
       if (asyncProfiles.length === 0) {
-        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} />;
+        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} onClear={() => setSearchQuery('')} />;
       }
       return (
         <ProfileSearchResults
@@ -326,7 +326,7 @@ export default function Search({ onSelectDomain, onSelectProfile, onNavigateToPo
         return <div className="search-loading-text">Searching posts...</div>;
       }
       if (filteredPosts.length === 0) {
-        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} />;
+        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} onClear={() => setSearchQuery('')} />;
       }
       return (
         <div className="search-posts-stream">
@@ -357,7 +357,7 @@ export default function Search({ onSelectDomain, onSelectProfile, onNavigateToPo
         return <DomainSearchResults domains={filteredDomains} onSelectDomain={onSelectDomain} />;
       }
       if (filteredDomains.length === 0) {
-        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} />;
+        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} onClear={() => setSearchQuery('')} />;
       }
       return (
         <DomainSearchResults
@@ -387,7 +387,7 @@ export default function Search({ onSelectDomain, onSelectProfile, onNavigateToPo
         );
       }
       if (filteredOpportunities.length === 0) {
-        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} />;
+        return <EmptySearchState isNoResults query={searchQuery} mode={searchMode} onClear={() => setSearchQuery('')} />;
       }
       return (
         <JobSearchResults

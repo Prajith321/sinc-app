@@ -14,9 +14,10 @@ import {
 
 export interface NotificationsProps {
   onSelectNotification?: (notification: SincNotification) => void;
+  onFindPeople?: () => void;
 }
 
-export default function Notifications({ onSelectNotification }: NotificationsProps) {
+export default function Notifications({ onSelectNotification, onFindPeople }: NotificationsProps) {
   const { user } = useAuth();
   const currentUserId = user?.id;
 
@@ -187,6 +188,15 @@ export default function Notifications({ onSelectNotification }: NotificationsPro
                 ? 'When someone follows you, comments on your posts, or likes your content, you will see it here.'
                 : 'Activity in this category will appear here as soon as it happens.'}
             </p>
+            {activeFilterTab !== 'all' ? (
+              <button type="button" className="sinc-btn sinc-btn-secondary sinc-empty-action" onClick={() => setActiveFilterTab('all')}>
+                Show all notifications
+              </button>
+            ) : onFindPeople ? (
+              <button type="button" className="sinc-btn sinc-btn-primary sinc-empty-action" onClick={onFindPeople}>
+                Find people to follow
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="notifications-stream-list">

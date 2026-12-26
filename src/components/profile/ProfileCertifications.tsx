@@ -164,9 +164,14 @@ export default function ProfileCertifications({
             No certifications added yet.
           </p>
           {isOwnProfile && (
-            <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              Add credentials from AWS, Google, Coursera, freeCodeCamp, or other institutions.
-            </p>
+            <>
+              <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
+                Add credentials from AWS, Google, Coursera, freeCodeCamp, or other institutions.
+              </p>
+              <button type="button" className="sinc-btn sinc-btn-primary sinc-empty-action" onClick={onAddClick}>
+                Add a certification
+              </button>
+            </>
           )}
         </div>
       ) : (

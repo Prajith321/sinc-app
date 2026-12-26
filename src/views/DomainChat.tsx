@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import ReportDialog from '../components/moderation/ReportDialog';
 import ChatInput from '../components/ChatInput';
@@ -11,6 +12,7 @@ import {
 } from '../messaging/services/domainMessageService';
 
 export interface DomainChatProps {
+  onBack?: () => void;
   domain?: {
     id?: string;
     name?: string;
@@ -24,7 +26,7 @@ export interface DomainChatProps {
   channelTitle?: string;
 }
 
-export default function DomainChat({ domain, channel, channelTitle }: DomainChatProps) {
+export default function DomainChat({ onBack, domain, channel, channelTitle }: DomainChatProps) {
   const { user: currentUser } = useAuth();
   const [messages, setMessages] = useState<FormattedDomainMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -168,6 +170,12 @@ export default function DomainChat({ domain, channel, channelTitle }: DomainChat
     return (
       <div className="main-content">
         <div className="content-card" style={{ textAlign: 'center', padding: '40px 20px' }}>
+          {onBack && (
+            <button type="button" className="back-btn sinc-back-link" onClick={onBack}>
+              <ArrowLeft size={18} aria-hidden="true" />
+              <span>Channels</span>
+            </button>
+          )}
           <div style={{ fontSize: '36px', marginBottom: '12px' }}>🔒</div>
           <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
             Domain Membership Required
@@ -183,6 +191,12 @@ export default function DomainChat({ domain, channel, channelTitle }: DomainChat
   return (
     <div className="main-content">
       <div className="content-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '520px' }}>
+        {onBack && (
+          <button type="button" className="back-btn sinc-back-link" onClick={onBack}>
+            <ArrowLeft size={18} aria-hidden="true" />
+            <span>Channels</span>
+          </button>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px', marginBottom: '12px' }}>
           <div>
             <h2 className="page-title" style={{ margin: 0, fontSize: '17px' }}>{displayTitle}</h2>

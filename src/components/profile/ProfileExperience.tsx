@@ -185,9 +185,14 @@ export default function ProfileExperience({
             No experience added yet.
           </p>
           {isOwnProfile && (
-            <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              Add your current and past work roles to showcase your professional background.
-            </p>
+            <>
+              <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
+                Add your current and past work roles to showcase your professional background.
+              </p>
+              <button type="button" className="sinc-btn sinc-btn-primary sinc-empty-action" onClick={onAddClick}>
+                Add experience
+              </button>
+            </>
           )}
         </div>
       ) : (

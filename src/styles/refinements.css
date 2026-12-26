@@ -537,3 +537,82 @@ p {
   font: var(--sinc-text-footnote);
   font-weight: 600;
 }
+
+/* ---------- Errors, empty states, expandable sections, back links ---------- */
+.sinc-field-error {
+  margin: 6px 0 0;
+  font: var(--sinc-text-caption);
+  font-weight: 600;
+  color: var(--sinc-danger);
+}
+.sinc-empty-action { margin-top: 12px; }
+
+.sinc-expandable { margin-top: 24px; }
+.sinc-expandable > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid var(--sinc-border);
+  border-radius: var(--sinc-radius-md);
+  background: var(--sinc-bg-card);
+  color: var(--sinc-text-primary);
+  cursor: pointer;
+  list-style: none;
+}
+.sinc-expandable > summary::-webkit-details-marker { display: none; }
+.sinc-expandable > summary:hover { background: var(--sinc-bg-card-hover); }
+.sinc-expandable-title { display: block; font: var(--sinc-text-body-strong); }
+.sinc-expandable-hint { display: block; margin-top: 2px; font: var(--sinc-text-caption); color: var(--sinc-text-muted); }
+.sinc-expandable-chevron { flex-shrink: 0; transition: transform 150ms ease; }
+.sinc-expandable[open] .sinc-expandable-chevron { transform: rotate(90deg); }
+
+.sinc-back-link {
+  align-self: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  width: fit-content;
+  min-height: 40px;
+  padding: 0 12px 0 4px;
+  margin-bottom: 4px;
+  font: var(--sinc-text-body-strong);
+  color: var(--text-link);
+}
+
+/* The switch stays 24px tall, its clickable area does not. */
+.toggle-switch::after { content: ''; position: absolute; inset: -10px 0; }
+
+/* ---------- Touch screens: 44px targets ---------- */
+@media (pointer: coarse) {
+  .sinc-btn,
+  .sinc-inline-action,
+  .post-action-btn,
+  .filter-pill,
+  .notif-tab-btn,
+  .feed-category-chip,
+  .domain-join-btn,
+  .section-add-btn,
+  .profile-tab-btn,
+  .profile-menu-back-btn,
+  .account-copy-btn,
+  .btn-unblock,
+  .btn-edit-profile,
+  .auth-inline-link,
+  .auth-link-bold,
+  .incomplete-sec-pill {
+    min-height: 44px !important;
+  }
+  .sinc-icon-btn,
+  .back-btn,
+  .password-toggle-btn,
+  .profile-btn.profile-icon-only-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .password-toggle-btn { right: 2px; }
+  .sinc-inline-action,
+  .auth-inline-link,
+  .auth-link-bold { padding: 0 10px; }
+}

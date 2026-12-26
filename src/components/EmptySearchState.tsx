@@ -4,14 +4,20 @@ export interface EmptySearchStateProps {
   isNoResults?: boolean;
   query?: string;
   mode?: string;
+  onClear?: () => void;
 }
 
-export default function EmptySearchState({ isNoResults, query, mode }: EmptySearchStateProps) {
+export default function EmptySearchState({ isNoResults, query, mode, onClear }: EmptySearchStateProps) {
   if (isNoResults) {
     return (
       <div className="search-empty-state">
-        <p className="empty-title">No results found</p>
-        <p className="empty-subtitle">Try a different search.</p>
+        <p className="empty-title">{query?.trim() ? `No results for “${query.trim()}”` : 'No results found'}</p>
+        <p className="empty-subtitle">Check the spelling, or try a shorter word.</p>
+        {onClear && query?.trim() && (
+          <button type="button" className="sinc-btn sinc-btn-secondary sinc-empty-action" onClick={onClear}>
+            Clear search
+          </button>
+        )}
       </div>
     );
   }

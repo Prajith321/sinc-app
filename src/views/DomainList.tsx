@@ -5,6 +5,7 @@ import { domains as defaultDomains } from '../data/mockData';
 import { setUserDomainMemberships } from '../lib/profileService';
 import { checkIsDomainMember } from '../lib/domainUtils';
 import { Search, MessageSquare, Check, Plus, ArrowRight } from 'lucide-react';
+import { useToast } from '../context/ToastContext';
 import type { DomainItem } from '@/types';
 
 interface DomainListProps {
@@ -14,6 +15,7 @@ interface DomainListProps {
 
 export default function DomainList({ domains = defaultDomains, onSelectDomain }: DomainListProps) {
   const { user, updateProfile } = useAuth();
+  const toast = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [domainFilter, setDomainFilter] = useState<'all' | 'joined' | 'explore'>('all');
   const [membershipLoading, setMembershipLoading] = useState<Record<string, boolean>>({});
@@ -37,8 +39,10 @@ export default function DomainList({ domains = defaultDomains, onSelectDomain }:
       if (updateProfile) {
         updateProfile({ domains: updatedIds });
       }
+      toast.success(`${isJoined ? 'You left' : 'You joined'} ${targetDomain?.name || 'the domain'}`);
     } catch (err) {
       console.warn('Failed to update domain membership:', err);
+      toast.error(`Could not ${isJoined ? 'leave' : 'join'} the domain. Please try again.`);
     } finally {
       setMembershipLoading((prev) => ({ ...prev, [domainId]: false }));
     }
@@ -113,6 +117,30 @@ export default function DomainList({ domains = defaultDomains, onSelectDomain }:
         </div>
 
         {/* Responsive Domain Cards Grid */}
+        {filteredDomains.length === 0 && (
+          <div className="search-empty-state">
+            <p className="empty-title">
+              {searchQuery.trim()
+                ? `No domains match “${searchQuery.trim()}”`
+                : domainFilter === 'joined'
+                ? 'You have not joined any domains yet'
+                : 'You have joined every domain'}
+            </p>
+            <p className="empty-subtitle">
+              {searchQuery.trim() ? 'Try a shorter word, or look through all of them.' : 'Join a domain to talk with people who share your interests.'}
+            </p>
+            <button
+              type="button"
+              className="sinc-btn sinc-btn-secondary sinc-empty-action"
+              onClick={() => {
+                setSearchQuery('');
+                setDomainFilter('all');
+              }}
+            >
+              Show all domains
+            </button>
+          </div>
+        )}
         <div className="domains-grid">
           {filteredDomains.map((domain) => {
             const isJoined = checkIsDomainMember(userDomainIds, domain.id, domain.name);

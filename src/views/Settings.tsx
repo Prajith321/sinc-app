@@ -561,8 +561,18 @@ export default function Settings({
                 </div>
               </div>
 
+              {/* Rarely changed, so closed until asked for */}
+              <details className="sinc-expandable">
+                <summary id="settings-advanced-toggle">
+                  <span>
+                    <span className="sinc-expandable-title">Advanced</span>
+                    <span className="sinc-expandable-hint">Choose which menus are shown, or replay the SINC intro</span>
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" className="sinc-expandable-chevron" />
+                </summary>
+
               {/* Navigation Component Preferences */}
-              <div className="settings-card" style={{ marginTop: '24px' }}>
+              <div className="settings-card" style={{ marginTop: '16px' }}>
                 <h3 className="card-heading">Navigation Layout & Visibility</h3>
                 <p className="card-subheading" style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '16px' }}>
                   Independently customize which SINC navigation controls are visible across the platform.
@@ -717,6 +727,7 @@ export default function Settings({
                   </button>
                 </div>
               </div>
+              </details>
             </div>
           )}
 

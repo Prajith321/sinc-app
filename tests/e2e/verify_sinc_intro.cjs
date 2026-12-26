@@ -360,6 +360,7 @@ async function verifySincIntro() {
 
     // Navigate to Settings
     await pageUI.goto('http://localhost:3000/settings');
+    await pageUI.click('#settings-advanced-toggle', { timeout: 8000 });
     await pageUI.waitForSelector('#settings-play-intro-btn', { timeout: 8000 });
     await pageUI.click('#settings-play-intro-btn');
     await pageUI.waitForSelector(overlaySelector, { timeout: 8000 });

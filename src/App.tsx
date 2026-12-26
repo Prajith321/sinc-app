@@ -893,6 +893,10 @@ export function MainAppContent() {
               domain={activeDomain}
               channel={currentChan}
               channelTitle={currentChan?.title || currentChan?.id || 'Channel'}
+              onBack={() => {
+                setDomainSubView('domain');
+                pushRoute({ tab: 'domains', domainSubView: 'domain', activeDomainId });
+              }}
             />
           );
         }
@@ -901,6 +905,7 @@ export function MainAppContent() {
             <Domain
               domain={activeDomain}
               onSelectChannel={handleSelectChannel}
+              onBack={() => handleTabChange('domains')}
             />
           );
         }
@@ -924,6 +929,7 @@ export function MainAppContent() {
             initialConversationId={(selectedConversation as any)?.id}
             onNavigateToProfile={handleSelectProfileFromSearch}
             onNavigateToPostView={handleNavigateToPostView}
+            onFindPeople={() => handleTabChange('search')}
           />
         );
 
@@ -1105,6 +1111,7 @@ export function MainAppContent() {
         return (
           <Notifications
             onSelectNotification={handleNotificationNavigate}
+            onFindPeople={() => handleTabChange('search')}
           />
         );
 
