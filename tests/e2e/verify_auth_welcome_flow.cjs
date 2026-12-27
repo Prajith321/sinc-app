@@ -325,47 +325,6 @@ async function runAuthWelcomeFlowVerification() {
     });
 
     // =========================================================================
-    // TEST 7: Interactive Welcome Story Launch & Skip
-    // =========================================================================
-    console.log('\n--- TEST 7: Interactive Welcome Story Launch & Skip ---');
-    const startT7 = Date.now();
-    await page1.click('#welcome-story-trigger-btn');
-
-    // Wait for the canvas story dialog to open
-    const overlaySelector = 'div[role="dialog"][aria-label*="Society for Innovation"]';
-    await page1.waitForSelector(overlaySelector, { timeout: 5000 });
-    const t7StoryLaunchMs = Date.now() - startT7;
-
-    const storyDialogInfo = await page1.evaluate((sel) => {
-      const dialog = document.querySelector(sel);
-      if (!dialog) return null;
-      const canvas = dialog.querySelector('canvas');
-      const skipBtn = dialog.querySelector('button');
-      return {
-        hasDialog: true,
-        hasCanvas: !!canvas,
-        canvasW: canvas ? canvas.width : 0,
-        canvasH: canvas ? canvas.height : 0,
-        skipBtnText: skipBtn ? skipBtn.textContent.trim() : null
-      };
-    }, overlaySelector);
-
-    // Click Skip to return to login form
-    await page1.click(`${overlaySelector} button`);
-    await page1.waitForSelector('.sinc-welcome-hero', { timeout: 3000 });
-
-    const t7Passed =
-      storyDialogInfo &&
-      storyDialogInfo.hasCanvas &&
-      storyDialogInfo.skipBtnText === 'Skip';
-
-    recordResult('TEST_7', 'Interactive Welcome Story Launch & Instant Skip', t7Passed, {
-      message: `Canvas story opened in ${t7StoryLaunchMs}ms and dismissed cleanly via Skip.`,
-      timingMs: t7StoryLaunchMs,
-      storyDialogInfo
-    });
-
-    // =========================================================================
     // TEST 8: Responsive Scaling & Multi-Viewport Layout
     // =========================================================================
     console.log('\n--- TEST 8: Responsive Viewport & Zoom Verification ---');

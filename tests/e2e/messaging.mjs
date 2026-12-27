@@ -44,7 +44,6 @@ async function open(key, options) {
   page.on('pageerror', (e) => problems.push(`${key}: ${e.message}`));
   await page.goto(`${BASE}/login`);
   // The welcome animation covers the form on a first visit.
-  await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await page.locator('#email').fill(people[key].email);
   await page.locator('#password').fill(people[key].password);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();

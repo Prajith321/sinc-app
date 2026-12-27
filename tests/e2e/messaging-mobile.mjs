@@ -53,7 +53,6 @@ await a.getByRole('tab', { name: /^Messages/ }).click({ timeout: 30_000 });
 // The website: Ben, on a computer.
 const b = await newPage('web', { viewport: { width: 1280, height: 800 } });
 await b.goto(`${WEB}/login`);
-await b.getByRole('button', { name: 'Skip', exact: true }).click();
 await b.locator('#email').fill(people.ben.email);
 await b.locator('#password').fill(people.ben.password);
 await b.getByRole('button', { name: 'Sign In', exact: true }).click();

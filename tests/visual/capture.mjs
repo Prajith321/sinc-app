@@ -64,9 +64,6 @@ for (const [auth, routes] of [[true, signedIn], [false, signedOut]]) {
     const context = await browser.newContext({ viewport: { width, height: width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
     await context.addInitScript(([key, value, signed]) => {
       try {
-        localStorage.setItem('sincWelcomeSeen', '1');
-        sessionStorage.setItem('sincIntroSeen', '1');
-        sessionStorage.setItem('sinc_tab_initialized', '1');
         if (signed) localStorage.setItem(key, value);
       } catch (_) {}
     }, [`sb-${ref}-auth-token`, JSON.stringify(session), auth]);

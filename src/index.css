@@ -1341,18 +1341,6 @@ html, body {
   background: radial-gradient(circle, rgba(40, 120, 255, 0.45) 0%, rgba(67, 142, 255, 0.15) 50%, transparent 70%);
   filter: blur(14px);
   pointer-events: none;
-  animation: sincGlowPulse 3.5s ease-in-out infinite alternate;
-}
-
-@keyframes sincGlowPulse {
-  0% {
-    transform: scale(0.92);
-    opacity: 0.55;
-  }
-  100% {
-    transform: scale(1.12);
-    opacity: 0.95;
-  }
 }
 
 .sinc-welcome-emblem {
@@ -1361,19 +1349,6 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: sincEmblemEntrance 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity;
-}
-
-@keyframes sincEmblemEntrance {
-  0% {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.94);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
 }
 
 .sinc-welcome-title {
@@ -1400,35 +1375,6 @@ html, body {
   color: var(--text-muted);
   margin: 0 0 12px 0;
   line-height: 1.4;
-}
-
-.sinc-welcome-story-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 14px;
-  background: rgba(40, 120, 255, 0.08);
-  border: 1px solid rgba(67, 142, 255, 0.28);
-  border-radius: 9999px;
-  color: var(--text-link);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.sinc-welcome-story-trigger:hover {
-  background: rgba(40, 120, 255, 0.18);
-  border-color: rgba(67, 142, 255, 0.5);
-  color: #ffffff;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(40, 120, 255, 0.22);
-}
-
-.sinc-welcome-story-trigger:active {
-  transform: translateY(0);
 }
 
 .sinc-welcome-tabs {

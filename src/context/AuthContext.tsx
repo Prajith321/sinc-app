@@ -1,24 +1,20 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getOAuthRedirectUrl } from '../lib/authConfig';
-import { resetSincIntroSession } from '../lib/sinc-intro';
-import { markPendingLogin, clearPendingLogin, clearTabInitialized, isPendingLogin } from '../lib/animationController';
+import { markPendingLogin, clearPendingLogin } from '../lib/sessionStartup';
 import { queryClient } from '../lib/queryClient';
 import { useNavigationStore } from '../stores/useNavigationStore';
 import { disconnectSocket } from '../lib/socketService';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
-import type { AuthEvent, AuthEventType, UserProfile } from '../types';
+import type { UserProfile } from '../types';
 
 export interface AuthContextType {
   isAuthenticated: boolean;
   user: UserProfile | null;
   authRoute: string;
   loadingSession: boolean;
-  authEvent: AuthEvent | null;
-  authEventType: AuthEventType;
-  consumeAuthEvent: () => AuthEvent | null;
   oauthError: string;
   clearOauthError: () => void;
   signInWithGoogle: (acceptedTerms?: boolean) => Promise<{ success: boolean; error?: string; data?: any }>;
@@ -47,9 +43,6 @@ const getSignInProviders = (authUser: any): string[] => {
   return meta?.provider ? [meta.provider] : [];
 };
 
-// Global generation counter for uniquely identifying every authentication event lifecycle
-let globalAuthEventCounter = 0;
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const getInitialAuthRoute = (): string => {
     const path = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '';
@@ -77,34 +70,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authRoute, setAuthRoute] = useState<string>(getInitialAuthRoute);
   const [loadingSession, setLoadingSession] = useState<boolean>(true);
   const [oauthError, setOauthError] = useState<string>('');
-  const [authEvent, setAuthEventState] = useState<AuthEvent | null>(null);
-
-  const authEventRef = useRef<AuthEvent | null>(null);
-  authEventRef.current = authEvent;
-
-  const setAuthEvent = (type: 'login' | 'session_restored' | null) => {
-    if (!type) {
-      authEventRef.current = null;
-      setAuthEventState(null);
-      return;
-    }
-    const eventObj: AuthEvent = {
-      id: `auth_evt_${Date.now()}_${++globalAuthEventCounter}`,
-      type,
-      timestamp: Date.now()
-    };
-    authEventRef.current = eventObj;
-    setAuthEventState(eventObj);
-  };
-
-  const consumeAuthEvent = (): AuthEvent | null => {
-    const current = authEventRef.current;
-    authEventRef.current = null;
-    setAuthEventState(null);
-    return current;
-  };
-
-  const authEventType: AuthEventType = authEvent?.type || null;
 
   // Listen to popstate when unauthenticated to sync login / signup routes
   useEffect(() => {
@@ -347,12 +312,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
 
           if (session?.user && isMounted) {
-            let isOAuthReturn = false;
             try {
               const pendingOAuth = sessionStorage.getItem('sinc_pending_oauth');
               const hasOAuthHash = window.location.hash.includes('access_token=') || window.location.hash.includes('refresh_token=');
               if (pendingOAuth === '1' || hasOAuthHash) {
-                isOAuthReturn = true;
                 markPendingLogin();
                 sessionStorage.removeItem('sinc_pending_oauth');
               }
@@ -361,7 +324,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const profile = await fetchUserProfile(session.user);
             if (isMounted && profile) {
               setUser(profile);
-              setAuthEvent(isOAuthReturn ? 'login' : 'session_restored');
               setIsAuthenticated(true);
             }
           }
@@ -390,10 +352,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isMounted) return;
 
           if (session?.user && (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION')) {
-            let isOAuth = false;
             try {
               if (sessionStorage.getItem('sinc_pending_oauth') === '1') {
-                isOAuth = true;
                 markPendingLogin();
                 sessionStorage.removeItem('sinc_pending_oauth');
               }
@@ -425,10 +385,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   };
                   setUser(fallbackProfile);
                 }
-                const newlyLoggedIn = isOAuth || isPendingLogin();
-                if (!authEventRef.current) {
-                  setAuthEvent(newlyLoggedIn ? 'login' : 'session_restored');
-                }
                 setIsAuthenticated(true);
                 setLoadingSession(false);
               }
@@ -442,7 +398,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (isMounted) {
               setUser(null);
               setIsAuthenticated(false);
-              setAuthEvent(null);
               setLoadingSession(false);
             }
           }
@@ -526,7 +481,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         markPendingLogin();
         const profile = await fetchUserProfile(data.user);
         setUser(profile);
-        setAuthEvent('login');
         setIsAuthenticated(true);
         return { success: true };
       }
@@ -579,7 +533,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // of public.profiles and public.user_private_details.
         const profile = await fetchUserProfile(data.user);
         setUser(profile ? { ...profile, isNewUser: true, onboarding_completed: false } : null);
-        setAuthEvent('login');
         setIsAuthenticated(true);
         return { success: true, user: data.user };
       }
@@ -674,9 +627,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearAllUserLocalCache(user?.id);
     } catch (_) {}
 
-    // 1. Reset animation session state and per-tab markers
-    resetSincIntroSession();
-    clearTabInitialized();
+    // 1. Reset per-tab sign-in markers
     clearPendingLogin();
 
     // 2. Clear TanStack Query server cache to prevent private data leakage
@@ -704,7 +655,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     // 6. Reset local state
-    setAuthEvent(null);
     setIsAuthenticated(false);
     setUser(null);
     setAuthRoute('login');
@@ -735,9 +685,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authRoute,
         loadingSession,
-        authEvent,
-        authEventType,
-        consumeAuthEvent,
         oauthError,
         clearOauthError,
         signInWithGoogle,
