@@ -17,6 +17,10 @@ Usernames are checked in the database (`username_available`, `suggest_username`)
 
 Login uses the email address only. Finding an account by username or phone would need a public lookup that reveals which accounts exist.
 
+## Links in emails
+
+Links are opened in a browser and finished by the website, so the app asks for them with the `implicit` flow. With PKCE only the app that asked could finish them: in version 1.0.0 a password reset started in the app ended in an error on the website. Google comes back to the app itself and does use PKCE (`createOAuthClient` in `lib/supabase.ts`).
+
 ## Two switches
 
 Both are off by default because they need a change on the hosted Supabase project first. Set them when building, then rebuild.

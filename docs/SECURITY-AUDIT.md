@@ -43,7 +43,7 @@ Severity: **Critical** = data exposure across accounts · **High** = privacy byp
   `NEXT_PUBLIC_*` secret exists, and built static chunks contain no service-role reference. Mobile uses only `EXPO_PUBLIC_SUPABASE_URL` and the publishable key.
 - **Web-push API:** caller JWT verification, targeting rules, freshness, block and visibility
   checks, idempotency, and fail-closed behavior. 70/70 checks in `test_web_push_api_security.cjs`.
-- **Mobile session:** stored only in Keychain / Keystore (SecureStore, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), chunked under the size limit, PKCE flow.
+- **Mobile session:** stored only in Keychain / Keystore (SecureStore, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), chunked under the size limit. Google sign-in uses PKCE.
 
 ## Open findings (not fixed)
 

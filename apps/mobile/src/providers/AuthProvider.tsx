@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { supabase } from '@/lib/supabase';
+import { createOAuthClient, supabase } from '@/lib/supabase';
 import { env } from '@/lib/env';
 import { errorCode } from '@/lib/errors';
 import { queryClient } from '@/providers/QueryProvider';
@@ -175,7 +175,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       async signInWithGoogle() {
         const redirectTo = Linking.createURL('auth-callback');
-        const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } } });
+        const oauth = createOAuthClient();
+        const { data, error } = await oauth.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } } });
         if (error) throw error;
         const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
         if (result.type !== 'success') return false;
@@ -184,8 +185,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (typeof params.code !== 'string') throw new Error('Google could not log you in. Please try again.');
         setHoldBack(true);
         try {
-          const { data: signedIn, error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+          const { data: signedIn, error: exchangeError } = await oauth.auth.exchangeCodeForSession(params.code);
           if (exchangeError) throw exchangeError;
+          const { error: sessionError } = await supabase.auth.setSession(signedIn.session);
+          if (sessionError) throw sessionError;
           setOnboarding((await needsTerms(signedIn.user.id)) ? 'google' : null);
         } finally {
           setHoldBack(false);

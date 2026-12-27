@@ -72,7 +72,7 @@ Last reviewed 12 Dec 2026.
   plus stack screens (post, user, conversation, domain channel, notifications, settings) and
   modals (compose, edit profile).
 - **Session:** `@supabase/supabase-js` with a SecureStore adapter that splits the session into
-  chunks under the roughly 2 KB per-item limit, PKCE flow, and token refresh tied to AppState.
+  chunks under the roughly 2 KB per-item limit, and token refresh tied to AppState.
 - **Server state:** TanStack Query. `onlineManager` follows NetInfo; focus follows AppState.
   Like and save are optimistic with rollback. Realtime inserts invalidate the related queries.
 - **Shared code:** Metro `watchFolders` plus `extraNodeModules` resolve `@sinc/shared` from `packages/shared/src`.
