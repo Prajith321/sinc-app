@@ -5,11 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { DOMAINS } from '@sinc/shared';
 import { domainIcon, domainTone } from '@/components/domainIcon';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useTabBarSpace } from '@/components/TabBar';
 import { AppText, EnterItem, PressableScale } from '@/components/ui';
 import { contentFrame, useTheme } from '@/theme';
 
 export default function Domains() {
   const t = useTheme();
+  const barSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
   const columns = width >= 700 ? 3 : 2;
   return (
@@ -21,7 +23,7 @@ export default function Domains() {
         key={columns}
         numColumns={columns}
         columnWrapperStyle={{ gap: t.space[3] }}
-        contentContainerStyle={{ ...contentFrame, maxWidth: 960, padding: t.space[4], paddingTop: t.space[1], gap: t.space[3], paddingBottom: t.space[8] }}
+        contentContainerStyle={{ ...contentFrame, maxWidth: 960, padding: t.space[4], paddingTop: t.space[1], gap: t.space[3], paddingBottom: barSpace }}
         renderItem={({ item, index }) => {
           const tone = domainTone(t, index);
           return (

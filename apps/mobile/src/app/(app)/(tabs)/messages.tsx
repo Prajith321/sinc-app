@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { relativeTime } from '@sinc/shared';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useTabBarSpace } from '@/components/TabBar';
 import { SearchField } from '@/components/SearchField';
 import { AppText, Avatar, Button, Divider, EmptyState, EnterItem, ErrorState, IconButton, PressableScale, RowSkeleton } from '@/components/ui';
 import { fetchConversations } from '@/features/messaging';
@@ -14,6 +15,7 @@ import { contentFrame, fonts, useTheme } from '@/theme';
 
 export default function Messages() {
   const t = useTheme();
+  const barSpace = useTabBarSpace();
   const { user } = useAuth();
   const [filter, setFilter] = useState('');
   const q = useQuery({ queryKey: ['conversations', user?.id], queryFn: () => fetchConversations(user!.id), enabled: !!user });
@@ -46,7 +48,7 @@ export default function Messages() {
           keyExtractor={(c) => c.id}
           ItemSeparatorComponent={() => <Divider inset={80} />}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={t.c.brandBright} />}
-          contentContainerStyle={{ ...contentFrame, flexGrow: 1, paddingBottom: t.space[6] }}
+          contentContainerStyle={{ ...contentFrame, flexGrow: 1, paddingBottom: barSpace }}
           keyboardDismissMode="on-drag"
           renderItem={({ item, index }) => {
             const mine = item.lastMessage?.sender_id === user?.id;

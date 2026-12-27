@@ -3,18 +3,21 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileView } from '@/components/ProfileView';
+import { useTabBarSpace } from '@/components/TabBar';
 import { IconButton } from '@/components/ui';
 import { useAuth } from '@/providers/AuthProvider';
 
 export default function MyProfile() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  const barSpace = useTabBarSpace();
   return (
     <View style={{ flex: 1 }}>
       {user ? (
         <ProfileView
           userId={user.id}
           topInset={insets.top}
+          bottomSpace={barSpace}
           coverActions={
             <>
               <IconButton icon="bookmark-outline" label="Saved posts" variant="plain" color="#FFFFFF" onPress={() => router.push('/saved')} />

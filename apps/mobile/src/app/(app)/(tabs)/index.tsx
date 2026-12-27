@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { FEED_CATEGORIES } from '@sinc/shared';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useTabBarSpace } from '@/components/TabBar';
 import { PostCard } from '@/components/PostCard';
 import { StoriesTray } from '@/components/StoriesTray';
 import { AppText, Avatar, Button, Chip, EmptyState, EnterItem, ErrorState, IconButton, LoadingState, PostSkeleton, PressableScale } from '@/components/ui';
@@ -54,6 +55,7 @@ function ComposePrompt() {
 
 export default function HomeFeed() {
   const t = useTheme();
+  const barSpace = useTabBarSpace();
   const { user } = useAuth();
   const unread = useUnreadNotifications();
   const [category, setCategory] = useState('all');
@@ -115,7 +117,7 @@ export default function HomeFeed() {
           keyExtractor={(p) => p.id}
           renderItem={renderItem}
           ListHeaderComponent={header}
-          contentContainerStyle={{ ...contentFrame, padding: t.space[4], paddingTop: t.space[1], gap: t.space[3], flexGrow: 1 }}
+          contentContainerStyle={{ ...contentFrame, padding: t.space[4], paddingTop: t.space[1], gap: t.space[3], paddingBottom: barSpace, flexGrow: 1 }}
           refreshControl={<RefreshControl refreshing={feed.isRefetching && !feed.isFetchingNextPage} onRefresh={() => void feed.refetch()} tintColor={t.c.brandBright} />}
           onEndReachedThreshold={0.4}
           onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
