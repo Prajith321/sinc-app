@@ -114,11 +114,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let hadSession = false;
     supabase.auth
       .getSession()
-      .then(async ({ data }) => {
+      .then(({ data }) => {
         if (!mounted) return;
         hadSession = Boolean(data.session);
         setSession(data.session);
-        await loadProfile(data.session?.user.id);
+        // Not awaited: on a slow network the app opens at once and the name and photo follow.
+        void loadProfile(data.session?.user.id);
       })
       .finally(() => mounted && setLoading(false));
 

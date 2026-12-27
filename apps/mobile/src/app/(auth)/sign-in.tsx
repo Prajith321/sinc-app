@@ -86,7 +86,15 @@ export default function SignIn() {
         onSubmitEditing={submit}
       />
       <PrimaryButton title={locked ? `Try again in ${locked}s` : 'Log in'} onPress={submit} loading={loading} disabled={locked > 0 || google.busy} />
-      <AuthenticationFooter label="Forgot password?" onPress={() => router.push('/forgot-password')} />
+      <AuthenticationFooter
+        label="Forgot password?"
+        onPress={() => {
+          // They come back with a new password, so the old one and its error must be gone.
+          setPassword('');
+          setFormError(null);
+          router.push('/forgot-password');
+        }}
+      />
       {env.googleSignIn ? (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[3] }}>
