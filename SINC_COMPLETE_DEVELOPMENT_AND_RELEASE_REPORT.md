@@ -110,6 +110,8 @@ Not tested: iPhone (needs a Mac), a real Android phone, a live sign-up from star
 
 Checked on the published file: signature valid and the same key as 1.0.0, not debuggable, live addresses inside and no local ones, no secret keys, installs over 1.0.0, starts without a crash. Against the live service, a wrong login was refused and a username was checked. No live account was created.
 
+Fixed after this build, after the code review on the pull request, so not in the published app: `_` in member search, the photo step shown to existing members after a repeated sign-up, old profile photos left in storage, and an unfinished password reset by code.
+
 ## I. QR code
 
 - [sinc-android-download-qr.png](docs/release/sinc-android-download-qr.png) and [sinc-android-download-qr.svg](docs/release/sinc-android-download-qr.svg)
