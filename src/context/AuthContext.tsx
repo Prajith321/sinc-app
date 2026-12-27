@@ -11,6 +11,15 @@ import { disconnectSocket } from '../lib/socketService';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
 import type { UserProfile } from '../types';
 
+export interface SignUpDetails {
+  name: string;
+  email: string;
+  password: string;
+  username: string;
+  /** YYYY-MM-DD. Kept with the member's private details. */
+  dateOfBirth: string;
+}
+
 export interface AuthContextType {
   isAuthenticated: boolean;
   user: UserProfile | null;
@@ -20,7 +29,7 @@ export interface AuthContextType {
   clearOauthError: () => void;
   signInWithGoogle: (acceptedTerms?: boolean) => Promise<{ success: boolean; error?: string; data?: any }>;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  signup: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean; message?: string; user?: any }>;
+  signup: (details: SignUpDetails) => Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean; message?: string; user?: any }>;
   forgotPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
   /** Opened from a reset email and still has to choose a new password. */
   isResettingPassword: boolean;
@@ -496,12 +505,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signup = async (name: string, email: string, password: string): Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean; message?: string; user?: any }> => {
+  const signup = async ({ name, email, password, username, dateOfBirth }: SignUpDetails): Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean; message?: string; user?: any }> => {
     setOauthError('');
     const trimmedEmail = email.trim();
     const trimmedName = name.trim() || 'New User';
-    const rawUser = trimmedEmail.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user';
-    const username = `${rawUser}_${Math.floor(1000 + Math.random() * 9000)}`;
 
     if (!isSupabaseConfigured) {
       return { success: false, error: 'Authentication service is not configured. Please check your Supabase environment variables.' };
@@ -514,7 +521,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         options: {
           data: {
             name: trimmedName,
-            username: username,
+            username,
+            date_of_birth: dateOfBirth,
             // The form requires the 18+ and terms box; the database records the date.
             terms_accepted: true
           }

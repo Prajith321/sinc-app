@@ -13,6 +13,16 @@ export const usernameSchema = z
   .max(30, 'Username must be 30 characters or fewer')
   .regex(/^[a-z0-9_]+$/, 'Use lowercase letters, numbers and underscores only');
 
+/** What the member typed, as it is stored: no capitals, spaces or leading @. */
+export const cleanUsername = (value: string): string => value.toLowerCase().replace(/\s+/g, '').replace(/^@/, '');
+
+/** Why this username cannot be used, or '' when it follows the rules. The database checks whether it is free. */
+export const usernameProblem = (username: string): string => {
+  if (!username) return 'Choose a username';
+  const result = usernameSchema.safeParse(username);
+  return result.success ? '' : result.error.issues[0].message;
+};
+
 export const postSchema = z.object({
   content: z
     .string()

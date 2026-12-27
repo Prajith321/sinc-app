@@ -1,12 +1,26 @@
 import React, { useRef, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { birthDateProblem, cleanUsername, toBirthDate, usernameProblem, type BirthDateParts } from '@sinc/shared';
 import { useAuth } from '../context/AuthContext';
 import AuthLayout, { AuthPhoto } from '../components/AuthLayout';
 import AuthInput from '../components/AuthInput';
+import BirthDateFields from '../components/BirthDateFields';
 import PasswordInput from '../components/PasswordInput';
 import AuthButton from '../components/AuthButton';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import TermsCheckbox, { TERMS_ERROR } from '../components/TermsCheckbox';
 import { validatePassword, PASSWORD_POLICY_HINT } from '../lib/passwordPolicy';
+import { isUsernameAvailable, suggestUsername } from '../lib/profileService';
+import { USERNAME_TAKEN, USERNAME_UNCHECKED, useDebounced, useUsernameCheck } from '../lib/useUsernameCheck';
+
+interface SignUpErrors {
+  name?: string;
+  email?: string;
+  password?: string;
+  birthDate?: string;
+  username?: string;
+  acceptedTerms?: string;
+}
 
 export default function SignUp() {
   const { signup, signInWithGoogle, oauthError, clearOauthError, navigateAuth } = useAuth();
@@ -14,16 +28,31 @@ export default function SignUp() {
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [birthDate, setBirthDate] = useState<BirthDateParts>({ day: '', month: '', year: '' });
+  // null until the member types their own: the username then follows the full name.
+  const [ownUsername, setOwnUsername] = useState<string | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
   const termsRef = useRef<HTMLInputElement>(null);
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; acceptedTerms?: string }>({});
+  const [errors, setErrors] = useState<SignUpErrors>({});
   const [apiError, setApiError] = useState<string>('');
   const [confirmationEmail, setConfirmationEmail] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
 
+  const settledName = useDebounced(name.trim());
+  const suggestion = useQuery({
+    queryKey: ['username-suggestion', settledName],
+    queryFn: () => suggestUsername(settledName),
+    enabled: ownUsername === null && Boolean(settledName),
+    placeholderData: keepPreviousData,
+    staleTime: 0
+  });
+  const username = ownUsername ?? (name.trim() && suggestion.data ? suggestion.data : '');
+  const usernameCheck = useUsernameCheck(username);
+  const usernameError = errors.username || (['invalid', 'taken', 'failed'].includes(usernameCheck.state) ? usernameCheck.message : '');
+
   const validate = (): boolean => {
-    const newErrors: { name?: string; email?: string; password?: string; acceptedTerms?: string } = {};
+    const newErrors: SignUpErrors = {};
     if (!name.trim()) {
       newErrors.name = 'Full name is required';
     }
@@ -42,6 +71,13 @@ export default function SignUp() {
         newErrors.password = passwordError;
       }
     }
+
+    const birthDateError = birthDateProblem(birthDate);
+    if (birthDateError) newErrors.birthDate = birthDateError;
+
+    // Without a name there is nothing to make a username from yet, and the name already has its own message.
+    const usernameRuleError = ownUsername === null ? '' : usernameProblem(ownUsername);
+    if (usernameRuleError) newErrors.username = usernameRuleError;
 
     if (!acceptedTerms) {
       newErrors.acceptedTerms = TERMS_ERROR;
@@ -83,7 +119,23 @@ export default function SignUp() {
 
     setIsLoading(true);
     try {
-      const res = await signup(name.trim(), email.trim(), password);
+      // The name may have changed a moment ago, before its suggestion arrived.
+      const upToDate = settledName === name.trim() && suggestion.data && !suggestion.isPlaceholderData;
+      let chosen: string;
+      try {
+        chosen = ownUsername ?? (upToDate ? suggestion.data! : await suggestUsername(name.trim()));
+        if (!(await isUsernameAvailable(chosen))) {
+          setOwnUsername(chosen);
+          setErrors({ username: USERNAME_TAKEN });
+          return;
+        }
+      } catch (err) {
+        console.error('[SignUp] Username check failed:', err);
+        setErrors({ username: USERNAME_UNCHECKED });
+        return;
+      }
+
+      const res = await signup({ name: name.trim(), email: email.trim(), password, username: chosen, dateOfBirth: toBirthDate(birthDate)! });
       if (res?.requiresEmailConfirmation) {
         // Case B: Email confirmation required
         setConfirmationEmail(email.trim());
@@ -91,6 +143,10 @@ export default function SignUp() {
         // Show a problem with the address next to the address.
         if (/already (been )?registered|already exists/i.test(res.error)) {
           setErrors({ email: 'An account with this email already exists. Try signing in.' });
+        } else if (/database error/i.test(res.error) && !(await isUsernameAvailable(chosen))) {
+          // Someone took it between the check and the sign-up.
+          setOwnUsername(chosen);
+          setErrors({ username: USERNAME_TAKEN });
         } else {
           setApiError(res.error);
         }
@@ -127,7 +183,7 @@ export default function SignUp() {
   }
 
   return (
-    <AuthLayout {...layout} title="Create your account" intro="Share your work, join communities and message the people you meet.">
+    <AuthLayout {...layout} onBack={() => navigateAuth('login')} title="Create your account" intro="Share your work, join communities and message the people you meet.">
       {displayedError && <div className="auth-general-error" role="alert">{displayedError}</div>}
 
       <form onSubmit={handleSubmit} className="auth-form" noValidate>
@@ -159,6 +215,15 @@ export default function SignUp() {
           error={errors.password}
         />
 
+        <BirthDateFields
+          value={birthDate}
+          onChange={(value) => {
+            setBirthDate(value);
+            if (errors.birthDate) setErrors({ ...errors, birthDate: '' });
+          }}
+          error={errors.birthDate}
+        />
+
         <AuthInput
           label="Full name"
           id="name"
@@ -170,6 +235,26 @@ export default function SignUp() {
             if (errors.name) setErrors({ ...errors, name: '' });
           }}
           error={errors.name}
+        />
+
+        <AuthInput
+          label="Username"
+          id="username"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={30}
+          placeholder="Made from your name"
+          value={username}
+          onChange={(e) => {
+            setOwnUsername(cleanUsername(e.target.value));
+            if (errors.username) setErrors({ ...errors, username: '' });
+          }}
+          // Left empty: go back to the one made from the name.
+          onBlur={() => ownUsername === '' && setOwnUsername(null)}
+          error={usernameError}
+          hint={usernameCheck.message || 'We make one from your name. You can change it.'}
+          hintTone={usernameCheck.state === 'available' ? 'success' : undefined}
         />
 
         <TermsCheckbox

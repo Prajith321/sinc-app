@@ -1,6 +1,7 @@
 export * from './validation/auth';
 export * from './validation/content';
 export * from './validation/profile';
+export * from './validation/signup';
 export * from './catalog/domains';
 export * from './catalog/reports';
 export * from './catalog/stories';

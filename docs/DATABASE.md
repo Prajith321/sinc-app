@@ -29,6 +29,7 @@ migrate and push scripts are deliberately disabled.
 | `20261226000004_profile_form_fields.sql` | Everything Edit Profile collects is stored. Name parts, languages, skill groups and professional photo in `profiles`; profession details and work preferences in `user_private_details` (owner-only). |
 | `20261227000001_messaging_v2.sql` | Messaging: unread counts, delivery and read receipts, replies, edits, deletes, reactions, attachments, groups, per-member settings (`conversation_settings`), presence, search, private realtime topics and the private `chat-attachments` bucket. Adds to existing data; removes none. |
 | `20261227000002_push_idempotency_columns.sql` | Adds `push_idempotency_keys.result`, which the web push fallback stores its outcome in. |
+| `20261227000003_signup_username.sql` | Applied to the hosted project on 27 December 2026. `username_available()` and `suggest_username()` for the sign-up form; `handle_new_user()` keeps the chosen username and birth date; usernames are unique whatever their capitals. |
 
 ## Hosted project
 

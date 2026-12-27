@@ -876,8 +876,14 @@ isOneToOne: false
               "bucket_id": string,"name": string
             }[]
                            },
+"suggest_username":
+{ Args: { "p_name": string }; Returns: string
+                           },
 "touch_presence":
 { Args: { "p_online"?: boolean }; Returns: undefined
+                           },
+"username_available":
+{ Args: { "p_username": string }; Returns: boolean
                            }
           }
           Enums: {

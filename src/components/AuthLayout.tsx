@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
 import { BRAND } from '@sinc/shared';
 import type { DomainIcon } from '@sinc/shared';
 import BrandLogo from './brand/BrandLogo';
@@ -12,11 +13,13 @@ interface AuthLayoutProps {
   picture: React.ReactNode;
   title: string;
   intro?: React.ReactNode;
+  /** Shows a back arrow above the title. */
+  onBack?: () => void;
   children: React.ReactNode;
 }
 
 /** Shared by sign-in, sign-up, password reset and the terms step: a story on the left, the form on the right. */
-export default function AuthLayout({ headline, picture, title, intro, children }: AuthLayoutProps) {
+export default function AuthLayout({ headline, picture, title, intro, onBack, children }: AuthLayoutProps) {
   return (
     <div className="login-page">
       <section className="login-story" aria-label={`About ${BRAND.name}`}>
@@ -30,6 +33,11 @@ export default function AuthLayout({ headline, picture, title, intro, children }
 
       <section className="login-panel" aria-labelledby="login-title">
         <div className="login-form-area">
+          {onBack && (
+            <button type="button" className="login-back" onClick={onBack} aria-label="Back to sign in">
+              <ChevronLeft size={24} aria-hidden="true" />
+            </button>
+          )}
           <h1 className="login-title" id="login-title">{title}</h1>
           {intro && <p className="login-intro">{intro}</p>}
           {children}
