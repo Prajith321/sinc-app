@@ -585,7 +585,7 @@ export default function Settings({
                       Floating Bottom Navigation Bar
                     </div>
                     <div className="setting-subtext" style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      Pill-shaped floating horizontal bar centered near the bottom with Home, Domains, Messages, Search, and Profile.
+                      Floating bar at the bottom with Home, Domains, Messages, Search, and Profile. It slides up when the side menu is collapsed.
                     </div>
                   </div>
                   <button

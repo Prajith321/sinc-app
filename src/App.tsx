@@ -1213,8 +1213,8 @@ export function MainAppContent() {
   // 2. If the main left sidebar is expanded (showing full labels), hide the floating bottom nav (mutually exclusive).
   // 3. If an active direct messaging conversation is open, hide the floating bottom nav (preserves existing messaging rule).
   const isDirectChatOpen = activeTab === 'messages' && Boolean(selectedConversation?.id);
-  // The bottom tab bar is a phone/tablet pattern: never shown at the desktop breakpoint.
-  const shouldShowBottomNav = showBottomNav && !isDesktop && !isLeftSidebarOpen && !isDirectChatOpen;
+  // Applies at every width: on desktop the bar slides up when the side menu is collapsed to icons.
+  const shouldShowBottomNav = showBottomNav && !isLeftSidebarOpen && !isDirectChatOpen;
   const screenKey = `${activeTab}:${profileSubView}:${domainSubView}:${messagesSubView}:${selectedProfileUser?.id || ''}`;
 
   return (
