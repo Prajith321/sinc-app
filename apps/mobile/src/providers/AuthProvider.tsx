@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { createOAuthClient, supabase } from '@/lib/supabase';
+import { createOAuthClient, storedSession, supabase } from '@/lib/supabase';
 import { env } from '@/lib/env';
 import { errorCode } from '@/lib/errors';
 import { queryClient } from '@/providers/QueryProvider';
@@ -112,10 +112,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
     let hadSession = false;
+    let answered = false;
+    // Opens the app at once. The server still decides: a login it refuses ends in SIGNED_OUT below.
+    storedSession()
+      .then((stored) => {
+        if (!mounted || answered || !stored) return;
+        hadSession = true;
+        setSession(stored);
+        setLoading(false);
+      })
+      .catch((error: unknown) => console.warn('[auth] stored login could not be read:', error));
     supabase.auth
       .getSession()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        answered = true;
         if (!mounted) return;
+        // No connection: keep the stored login. It is renewed as soon as there is one.
+        if (hadSession && error && isAuthRetryableFetchError(error)) return;
         hadSession = Boolean(data.session);
         setSession(data.session);
         // Not awaited: on a slow network the app opens at once and the name and photo follow.
@@ -125,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === 'INITIAL_SESSION') return; // getSession above handles it
+      answered = true;
       setSession(next);
       if (event === 'SIGNED_OUT') {
         // The next member on this phone must not see anything this one loaded.
@@ -132,6 +146,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setOnboarding(null);
         if (hadSession && !leaving.current) setSessionExpired(true);
       }
+      // What failed while the login could not be renewed.
+      if (event === 'TOKEN_REFRESHED') void queryClient.refetchQueries({ type: 'active', predicate: (q) => q.state.status === 'error' });
       hadSession = Boolean(next);
       // Defer: never await Supabase calls inside the auth callback (avoids a client deadlock).
       setTimeout(() => loadProfile(next?.user.id), 0);
