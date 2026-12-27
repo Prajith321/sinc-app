@@ -2,13 +2,12 @@
 
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { useCentralAnimationController, saveReturnUrl } from './lib/animationController';
+import { useSessionStartup, saveReturnUrl } from './lib/sessionStartup';
 import TopHeader from './components/TopHeader';
 import SidebarNavigation from './components/SidebarNavigation';
 import DomainShortcutRail from './components/DomainShortcutRail';
 import BottomNav from './components/BottomNav';
 import BrandLogo from './components/brand/BrandLogo';
-import SincIntro from './components/common/SincIntro';
 import ErrorBoundary from './components/common/ErrorBoundary';
 
 import Feed from './views/Feed';
@@ -134,14 +133,12 @@ export function MainAppContent() {
   }, []);
 
   const {
-    state: animState,
     startupTimedOut,
     handleRetry,
     handleGoToSignIn
-  } = useCentralAnimationController({
+  } = useSessionStartup({
     isAuthenticated,
     loadingSession,
-    authRoute,
     onNavigateToReturnUrl: handleNavigateToReturnUrl
   });
 
@@ -396,9 +393,9 @@ export function MainAppContent() {
     }
   }, [isAuthenticated, user?.isNewUser, user?.onboarding_completed]);
 
-  // 1. BOOTSTRAPPING & ERROR States
-  if (animState === 'BOOTSTRAPPING' || animState === 'ERROR') {
-    if (startupTimedOut || animState === 'ERROR') {
+  // Checking the session
+  if (loadingSession) {
+    if (startupTimedOut) {
       return (
         <div className="app-shell" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-app, #080E18)', padding: '24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px', maxWidth: '420px', textAlign: 'center' }}>
@@ -457,53 +454,20 @@ export function MainAppContent() {
     );
   }
 
-  // 2. UNAUTHENTICATED_INTRO: Welcome film is playing. Login page must not be visible underneath or flash before film starts.
-  if (animState === 'UNAUTHENTICATED_INTRO') {
-    return (
-      <div
-        className="app-shell"
-        style={{
-          minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  // 3. Unauthenticated views (Login, SignUp, ForgotPassword)
-  if (!isAuthenticated || animState === 'LOGIN_PAGE' || animState === 'SIGNUP_PAGE' || animState === 'FORGOT_PASSWORD_PAGE') {
+  // Signed out: Login, SignUp, ForgotPassword
+  if (!isAuthenticated) {
     return (
       <div className="app-shell">
-        {(animState === 'SIGNUP_PAGE' || authRoute === 'signup') && <SignUp />}
-        {(animState === 'FORGOT_PASSWORD_PAGE' || authRoute === 'forgot-password') && (
+        {authRoute === 'signup' ? (
+          <SignUp />
+        ) : authRoute === 'forgot-password' ? (
           <Suspense fallback={<PageLoadingFallback />}>
             <ForgotPassword />
           </Suspense>
+        ) : (
+          <Login />
         )}
-        {(animState === 'LOGIN_PAGE' || (authRoute === 'login' && animState !== 'SIGNUP_PAGE' && animState !== 'FORGOT_PASSWORD_PAGE')) && <Login />}
       </div>
-    );
-  }
-
-  // 4. LOGO_ANIMATION state (POST_LOGIN_LOGO or AUTHENTICATED_ENTRY_LOGO)
-  // Mutually exclusive: display ONLY the animated logo overlay. The static BrandLogo is completely unmounted.
-  if (animState === 'POST_LOGIN_LOGO' || animState === 'AUTHENTICATED_ENTRY_LOGO') {
-    return (
-      <div
-        className="app-shell"
-        style={{
-          minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}
-        aria-hidden="true"
-      />
     );
   }
 

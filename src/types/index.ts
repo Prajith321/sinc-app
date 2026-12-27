@@ -4,14 +4,6 @@
  */
 
 // 1. Auth Types
-export type AuthEventType = 'login' | 'session_restored' | null;
-
-export interface AuthEvent {
-  id: string;
-  type: 'login' | 'session_restored';
-  timestamp: number;
-}
-
 export interface AuthUser {
   id: string;
   email?: string;

@@ -47,8 +47,6 @@ async function setupPageAuth(context, page) {
     };
     localStorage.setItem('sb-vctwzlsatqsuinmosnzo-auth-token', JSON.stringify(mockSession));
     localStorage.setItem('sb-gcvsmecyodmddyffpuzn-auth-token', JSON.stringify(mockSession));
-    localStorage.setItem('sincWelcomeSeen', 'true');
-    sessionStorage.setItem('sincIntroSeen', 'true');
   });
 
   await page.route('**/rest/v1/profiles*', route => route.fulfill({
@@ -73,14 +71,6 @@ async function captureAppView(browser, baseUrl, appName, routeTab, viewport) {
 
   const targetUrl = `${baseUrl}/${routeTab}`;
   await page.goto(targetUrl, { waitUntil: 'networkidle' });
-
-  // Give the quick 2s session-restoration intro time to mount and complete
-  await page.waitForTimeout(2200);
-
-  // Wait for intro animation overlay to finish and unmount if active
-  try {
-    await page.waitForFunction(() => !document.querySelector('.sinc-intro-overlay'), { timeout: 6000 });
-  } catch (e) {}
 
   if (routeTab === 'search') {
     await page.waitForSelector('.search-input-field, .search-mode-selector, input[placeholder*="Search"], .search-container', { timeout: 8000 });

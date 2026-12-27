@@ -53,7 +53,6 @@ No official wordmark artwork has been supplied. The lockup sets **"SINC"** in Pl
 
 ## Other brand imagery
 
-- `public/sinc-intro/sinc-piece-{1..6}.webp`: pieces of the emblem used by the sign-in intro animation (`src/lib/sinc-intro.ts`). They are cut from the same emblem. **If the mark changes, these need to be re-cut by hand**; the generator does not produce them.
 - `brand/source/legacy/sinc-corporate-lockup.png`: an earlier "corporate" artwork (a different emblem drawing, with a SINC wordmark). Until 11 Dec 2026 it was the source of the website's header logo, favicons and PWA icons. That is why the website and the apps looked different. It is kept for reference only and is not used anywhere.
 - `docs/design/branding/`: original files as first supplied.
 

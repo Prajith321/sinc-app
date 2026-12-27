@@ -20,7 +20,7 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local --schema public > packages/shared/src/types/database.ts",
     "mobile": "npm --prefix apps/mobile run start",
-    "test:legacy-e2e": "node tests/e2e/verify_quick_2s_intro.cjs && node tests/e2e/verify_sidebar_bottom_nav_master.cjs",
+    "test:legacy-e2e": "node tests/e2e/verify_sidebar_bottom_nav_master.cjs",
     "test:perf": "node tests/performance/perf_remediation_runner.cjs",
     "test:socket": "node tests/unit/test_socket_gateway_security.cjs",
     "test:db": "node tests/db/run.mjs && node tests/db/mobile_queries.mjs && node tests/db/account_deletion.mjs && node tests/db/people_lists.mjs",
