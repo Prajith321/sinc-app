@@ -473,13 +473,11 @@
 }
 
 /* 6. Bottom tab bar ------------------------------------------------------------ */
-@media (min-width: 1024px) {
-  .sinc-app-shell .bottom-nav-container { display: none !important; }
-}
+/* Slides up 20px and fades in when the side menu collapses, and back out when it opens. */
+.sinc-app-shell .bottom-nav-container { transition-duration: 220ms; }
 .sinc-app-shell .bottom-nav {
   backdrop-filter: saturate(160%) blur(16px);
   -webkit-backdrop-filter: saturate(160%) blur(16px);
-  box-shadow: var(--elev-3);
 }
 
 /* 7. Screen transition and motion ----------------------------------------------- */
