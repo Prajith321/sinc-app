@@ -227,7 +227,7 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
               <input
                 type="text"
                 required
-                placeholder="e.g. Google, Stripe"
+                placeholder="e.g. Google, Microsoft"
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
                 style={{
