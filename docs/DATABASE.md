@@ -27,6 +27,8 @@ migrate and push scripts are deliberately disabled.
 | `20261226000002_private_profile_fields.sql` | Date of birth, gender, exact address and privacy choices in `user_private_details` (owner-only). |
 | `20261226000003_location_visibility.sql` | **Privacy.** Location is held in `user_private_details`; `profiles` has a copy only when it is shown to everyone. `get_profile_location()` for owners and followers. |
 | `20261226000004_profile_form_fields.sql` | Everything Edit Profile collects is stored. Name parts, languages, skill groups and professional photo in `profiles`; profession details and work preferences in `user_private_details` (owner-only). |
+| `20261227000001_messaging_v2.sql` | Messaging: unread counts, delivery and read receipts, replies, edits, deletes, reactions, attachments, groups, per-member settings (`conversation_settings`), presence, search, private realtime topics and the private `chat-attachments` bucket. Adds to existing data; removes none. |
+| `20261227000002_push_idempotency_columns.sql` | Adds `push_idempotency_keys.result`, which the web push fallback stores its outcome in. |
 
 ## Hosted project
 

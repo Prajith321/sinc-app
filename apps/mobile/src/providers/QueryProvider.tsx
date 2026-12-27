@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query';
@@ -8,17 +8,15 @@ onlineManager.setEventListener((setOnline) =>
   NetInfo.addEventListener((state) => setOnline(Boolean(state.isConnected))),
 );
 
-export function QueryProvider({ children }: { children: React.ReactNode }) {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: 30_000, retry: 2, refetchOnWindowFocus: true },
-          mutations: { retry: 0 },
-        },
-      }),
-  );
+/** Outside React because messaging writes live events straight into the cache. */
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 30_000, retry: 2, refetchOnWindowFocus: true },
+    mutations: { retry: 0 },
+  },
+});
 
+export function QueryProvider({ children }: { children: React.ReactNode }) {
   // Treat "app came to foreground" as window focus.
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -26,5 +24,5 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, []);
 
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

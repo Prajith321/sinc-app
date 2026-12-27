@@ -15,8 +15,6 @@ import Feed from './views/Feed';
 import DomainList from './views/DomainList';
 import Domain from './views/Domain';
 import DomainChat from './views/DomainChat';
-import MessagesList from './views/MessagesList';
-import MessageDetail from './views/MessageDetail';
 import MessagesPage from './views/MessagesPage';
 import PostView from './views/PostView';
 import Search from './views/Search';
@@ -78,7 +76,8 @@ import { useConversations } from './messaging/hooks/useConversations';
 import { useNotifications } from './notifications/hooks/useNotifications';
 import { checkIsDomainMember } from './lib/domainUtils';
 import { isPrivateVisibility } from './lib/privacySettings';
-import { getOrCreateDirectConversation, markConversationAsRead } from './messaging/services/conversationService';
+import { useMessagingSession } from './messaging/hooks/useChat';
+import { getOrCreateDirectConversation } from './messaging/services/conversationService';
 import { domains, FEED_CATEGORIES } from './data/mockData';
 import { parseRoute, pushRoute, replaceRoute } from './lib/routeUtils';
 import { useMediaQuery, DESKTOP_QUERY } from './lib/useMediaQuery';
@@ -94,9 +93,9 @@ export function MainAppContent() {
   const { user, isAuthenticated, authRoute, loadingSession, logout, updateProfile: updateAuthProfile } = useAuth();
   const toast = useToast();
   const currentUserId = isAuthenticated ? user?.id : null;
-  const { conversations: rawConversations, hasUnreadMessages, unreadTotal: unreadMessagesCount } = useConversations(currentUserId);
+  useMessagingSession(currentUserId);
+  const { unreadCount: unreadMessagesCount } = useConversations(currentUserId);
   const { unreadCount: unreadNotificationsCount } = useNotifications(currentUserId);
-  const conversations = rawConversations || [];
 
   // Parse initial route from address bar on page load or refresh
   const initialRoute = React.useMemo(() => {
@@ -293,13 +292,6 @@ export function MainAppContent() {
 
   // Any hub can be opened, joined or not; DomainChat enforces membership for the conversations.
   const activeDomain = domains.find((d) => d.id === activeDomainId) || domains[0];
-
-  // Resolve active conversation by merging with fetched list if available
-  const activeConversation = React.useMemo(() => {
-    if (!selectedConversation) return null;
-    const found = (conversations as any[]).find((c: any) => c.id === (selectedConversation as any)?.id);
-    return found ? { ...(selectedConversation as any), ...found } : selectedConversation;
-  }, [conversations, selectedConversation]);
 
   // The profile view loads authoritative data itself; no demo-data merge.
   const activeProfileUser = selectedProfileUser ?? null;
@@ -776,7 +768,6 @@ export function MainAppContent() {
       convOrUser.isConversation === true;
 
     if (isConv && convOrUser.id) {
-      if (user?.id && isUuid(convOrUser.id)) markConversationAsRead(convOrUser.id, user.id);
       setSelectedConversation(convOrUser);
       setActiveTab('messages');
       setMessagesSubView('detail');
@@ -789,18 +780,16 @@ export function MainAppContent() {
     if (user?.id && targetUserId) {
       setIsResolvingConversation(true);
       try {
-        const resolved = await getOrCreateDirectConversation(user.id, targetUserId, convOrUser.otherUser || convOrUser);
+        const resolved = await getOrCreateDirectConversation(user.id, targetUserId);
         setIsResolvingConversation(false);
 
         if (resolved && resolved.id && !resolved.error) {
-          if (user?.id && isUuid(resolved.id)) markConversationAsRead(resolved.id, user.id);
           setSelectedConversation(resolved);
           setActiveTab('messages');
           setMessagesSubView('detail');
           pushRoute({ tab: 'messages', messagesSubView: 'detail', conversationId: resolved.id });
           return;
         } else if (resolved?.error) {
-          console.error('[CHAT NAV DEBUG] conversation error:', resolved.error);
           toast.error(resolved.error);
         }
       } catch (err) {
@@ -929,17 +918,10 @@ export function MainAppContent() {
       case 'messages':
         return (
           <MessagesPage
-            selectedConversation={selectedConversation}
-            onSelectConversation={handleSelectConversation}
-            onBackToList={() => {
-              setSelectedConversation(null);
-              setMessagesSubView('list');
-              pushRoute({ tab: 'messages', messagesSubView: 'list' });
-            }}
-            initialConversationId={(selectedConversation as any)?.id}
+            conversationId={selectedConversation?.id ?? null}
+            onOpenConversation={(id) => handleSelectConversation(id ? { id, isConversation: true } : null)}
             onNavigateToProfile={handleSelectProfileFromSearch}
-            onNavigateToPostView={handleNavigateToPostView}
-            onFindPeople={() => handleTabChange('search')}
+            onNavigateToPostView={(postId) => handleNavigateToPostView(postId, { activeTab: 'messages', conversation: selectedConversation })}
           />
         );
 
@@ -1225,10 +1207,11 @@ export function MainAppContent() {
   const isDirectChatOpen = activeTab === 'messages' && Boolean(selectedConversation?.id);
   // Applies at every width: on desktop the bar slides up when the side menu is collapsed to icons.
   const shouldShowBottomNav = showBottomNav && !isLeftSidebarOpen && !isDirectChatOpen;
-  const screenKey = `${activeTab}:${profileSubView}:${domainSubView}:${messagesSubView}:${selectedProfileUser?.id || ''}`;
+  // Opening a chat stays on the same screen, so the list keeps its scroll position and loaded chats.
+  const screenKey = activeTab === 'messages' ? 'messages' : `${activeTab}:${profileSubView}:${domainSubView}:${selectedProfileUser?.id || ''}`;
 
   return (
-    <div className="sinc-app-shell">
+    <div className={`sinc-app-shell${isDirectChatOpen ? ' has-open-chat' : ''}`}>
       {/* Top Header Bar */}
       <TopHeader
         activeTab={activeTab}
@@ -1341,7 +1324,7 @@ export function MainAppContent() {
                   : activeTab
               }
               onSelectTab={handleTabChange}
-              hasUnreadMessages={hasUnreadMessages}
+              hasUnreadMessages={unreadMessagesCount > 0}
               unreadMessagesCount={unreadMessagesCount}
             />
           )}

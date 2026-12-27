@@ -47,14 +47,14 @@ isOneToOne: false
                   ]
                 },"conversation_members": {
                   Row: {
-                    "conversation_id": string,"created_at": string | null,"id": string,"user_id": string
+                    "conversation_id": string,"created_at": string | null,"id": string,"last_delivered_at": string | null,"last_read_at": string | null,"role": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "conversation_id": string,"created_at"?: string | null,"id"?: string,"user_id": string
+                    "conversation_id": string,"created_at"?: string | null,"id"?: string,"last_delivered_at"?: string | null,"last_read_at"?: string | null,"role"?: string,"user_id": string
                   }
                   Update: {
-                    "conversation_id"?: string,"created_at"?: string | null,"id"?: string,"user_id"?: string
+                    "conversation_id"?: string,"created_at"?: string | null,"id"?: string,"last_delivered_at"?: string | null,"last_read_at"?: string | null,"role"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -71,19 +71,51 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"conversations": {
+                },"conversation_settings": {
                   Row: {
-                    "created_at": string | null,"id": string,"last_message_id": string | null,"updated_at": string | null
+                    "archived_at": string | null,"cleared_at": string | null,"conversation_id": string,"marked_unread": boolean,"muted_until": string | null,"pinned_at": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string | null,"id"?: string,"last_message_id"?: string | null,"updated_at"?: string | null
+                    "archived_at"?: string | null,"cleared_at"?: string | null,"conversation_id": string,"marked_unread"?: boolean,"muted_until"?: string | null,"pinned_at"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string | null,"id"?: string,"last_message_id"?: string | null,"updated_at"?: string | null
+                    "archived_at"?: string | null,"cleared_at"?: string | null,"conversation_id"?: string,"marked_unread"?: boolean,"muted_until"?: string | null,"pinned_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "conversation_settings_conversation_id_fkey"
+      columns: ["conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversation_settings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"conversations": {
+                  Row: {
+                    "created_at": string | null,"created_by": string | null,"id": string,"last_message_id": string | null,"name": string | null,"type": string,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string | null,"created_by"?: string | null,"id"?: string,"last_message_id"?: string | null,"name"?: string | null,"type"?: string,"updated_at"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string | null,"created_by"?: string | null,"id"?: string,"last_message_id"?: string | null,"name"?: string | null,"type"?: string,"updated_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conversations_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "fk_conversations_last_message"
       columns: ["last_message_id"]
 isOneToOne: false
@@ -151,6 +183,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"message_reactions": {
+                  Row: {
+                    "created_at": string,"emoji": string,"message_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"emoji": string,"message_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"emoji"?: string,"message_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_reactions_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_reactions_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"message_status": {
                   Row: {
                     "created_at": string,"id": string,"message_id": string,"status": string,"user_id": string
@@ -173,14 +231,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "content": string,"conversation_id": string,"created_at": string | null,"id": string,"sender_id": string
+                    "attachments": NonNullable<Json>,"client_id": string | null,"content": string,"conversation_id": string,"created_at": string | null,"deleted_at": string | null,"edited_at": string | null,"forwarded": boolean,"id": string,"kind": string,"reply_to_id": string | null,"sender_id": string,"chat_message_json": Json | null
                   }
-                  ComputedFields: never
+                  ComputedFields: "chat_message_json"
                   Insert: {
-                    "content": string,"conversation_id": string,"created_at"?: string | null,"id"?: string,"sender_id": string
+                    "attachments"?: NonNullable<Json>,"client_id"?: string | null,"content": string,"conversation_id": string,"created_at"?: string | null,"deleted_at"?: string | null,"edited_at"?: string | null,"forwarded"?: boolean,"id"?: string,"kind"?: string,"reply_to_id"?: string | null,"sender_id": string
                   }
                   Update: {
-                    "content"?: string,"conversation_id"?: string,"created_at"?: string | null,"id"?: string,"sender_id"?: string
+                    "attachments"?: NonNullable<Json>,"client_id"?: string | null,"content"?: string,"conversation_id"?: string,"created_at"?: string | null,"deleted_at"?: string | null,"edited_at"?: string | null,"forwarded"?: boolean,"id"?: string,"kind"?: string,"reply_to_id"?: string | null,"sender_id"?: string
                   }
                   Relationships: [
                     {
@@ -188,6 +246,12 @@ isOneToOne: false
       columns: ["conversation_id"]
 isOneToOne: false
       referencedRelation: "conversations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_reply_to_id_fkey"
+      columns: ["reply_to_id"]
+isOneToOne: false
+      referencedRelation: "messages"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "messages_sender_id_fkey"
@@ -511,14 +575,14 @@ isOneToOne: false
                   ]
                 },"push_idempotency_keys": {
                   Row: {
-                    "created_at": string,"expires_at": string,"idempotency_key": string,"state": string
+                    "created_at": string,"expires_at": string,"idempotency_key": string,"result": Json | null,"state": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expires_at": string,"idempotency_key": string,"state": string
+                    "created_at"?: string,"expires_at": string,"idempotency_key": string,"result"?: Json | null,"state": string
                   }
                   Update: {
-                    "created_at"?: string,"expires_at"?: string,"idempotency_key"?: string,"state"?: string
+                    "created_at"?: string,"expires_at"?: string,"idempotency_key"?: string,"result"?: Json | null,"state"?: string
                   }
                   Relationships: [
                     
@@ -609,16 +673,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"user_private_details": {
+                },"user_presence": {
                   Row: {
-                    "created_at": string,"date_of_birth": string | null,"email": string | null,"gender": string | null,"gender_custom": string | null,"location": string | null,"location_address": string | null,"location_area": string | null,"location_city": string | null,"location_country": string | null,"location_data": Json | null,"location_landmark": string | null,"location_latitude": number | null,"location_longitude": number | null,"location_pincode": string | null,"location_place_name": string | null,"location_state": string | null,"notification_preferences": Json,"phone": string | null,"preferences": Json | null,"preferred_work_location": (string)[] | null,"privacy_settings": Json | null,"profession_details": Json | null,"terms_accepted_at": string | null,"terms_required": boolean,"updated_at": string,"user_id": string
+                    "last_seen_at": string,"online": boolean,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"date_of_birth"?: string | null,"email"?: string | null,"gender"?: string | null,"gender_custom"?: string | null,"location"?: string | null,"location_address"?: string | null,"location_area"?: string | null,"location_city"?: string | null,"location_country"?: string | null,"location_data"?: Json | null,"location_landmark"?: string | null,"location_latitude"?: number | null,"location_longitude"?: number | null,"location_pincode"?: string | null,"location_place_name"?: string | null,"location_state"?: string | null,"notification_preferences"?: Json,"phone"?: string | null,"preferences"?: Json | null,"preferred_work_location"?: (string)[] | null,"privacy_settings"?: Json | null,"profession_details"?: Json | null,"terms_accepted_at"?: string | null,"terms_required"?: boolean,"updated_at"?: string,"user_id": string
+                    "last_seen_at"?: string,"online"?: boolean,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"date_of_birth"?: string | null,"email"?: string | null,"gender"?: string | null,"gender_custom"?: string | null,"location"?: string | null,"location_address"?: string | null,"location_area"?: string | null,"location_city"?: string | null,"location_country"?: string | null,"location_data"?: Json | null,"location_landmark"?: string | null,"location_latitude"?: number | null,"location_longitude"?: number | null,"location_pincode"?: string | null,"location_place_name"?: string | null,"location_state"?: string | null,"notification_preferences"?: Json,"phone"?: string | null,"preferences"?: Json | null,"preferred_work_location"?: (string)[] | null,"privacy_settings"?: Json | null,"profession_details"?: Json | null,"terms_accepted_at"?: string | null,"terms_required"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "last_seen_at"?: string,"online"?: boolean,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "user_presence_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"user_private_details": {
+                  Row: {
+                    "created_at": string,"date_of_birth": string | null,"email": string | null,"gender": string | null,"gender_custom": string | null,"location": string | null,"location_address": string | null,"location_area": string | null,"location_city": string | null,"location_country": string | null,"location_data": Json | null,"location_landmark": string | null,"location_latitude": number | null,"location_longitude": number | null,"location_pincode": string | null,"location_place_name": string | null,"location_state": string | null,"notification_preferences": NonNullable<Json>,"phone": string | null,"preferences": Json | null,"preferred_work_location": (string)[] | null,"privacy_settings": Json | null,"profession_details": Json | null,"terms_accepted_at": string | null,"terms_required": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"date_of_birth"?: string | null,"email"?: string | null,"gender"?: string | null,"gender_custom"?: string | null,"location"?: string | null,"location_address"?: string | null,"location_area"?: string | null,"location_city"?: string | null,"location_country"?: string | null,"location_data"?: Json | null,"location_landmark"?: string | null,"location_latitude"?: number | null,"location_longitude"?: number | null,"location_pincode"?: string | null,"location_place_name"?: string | null,"location_state"?: string | null,"notification_preferences"?: NonNullable<Json>,"phone"?: string | null,"preferences"?: Json | null,"preferred_work_location"?: (string)[] | null,"privacy_settings"?: Json | null,"profession_details"?: Json | null,"terms_accepted_at"?: string | null,"terms_required"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"date_of_birth"?: string | null,"email"?: string | null,"gender"?: string | null,"gender_custom"?: string | null,"location"?: string | null,"location_address"?: string | null,"location_area"?: string | null,"location_city"?: string | null,"location_country"?: string | null,"location_data"?: Json | null,"location_landmark"?: string | null,"location_latitude"?: number | null,"location_longitude"?: number | null,"location_pincode"?: string | null,"location_place_name"?: string | null,"location_state"?: string | null,"notification_preferences"?: NonNullable<Json>,"phone"?: string | null,"preferences"?: Json | null,"preferred_work_location"?: (string)[] | null,"privacy_settings"?: Json | null,"profession_details"?: Json | null,"terms_accepted_at"?: string | null,"terms_required"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -655,7 +739,22 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "can_view_post":
+            "add_group_members":
+{ Args: { "p_conversation_id": string,"p_member_ids": (string)[] }; Returns: number
+                           },
+"assert_group_admin":
+{ Args: { "_conversation_id": string }; Returns: undefined
+                           },
+"can_read_chat_attachment":
+{ Args: { "_path": string }; Returns: boolean
+                           },
+"can_send_to_conversation":
+{ Args: { "_conversation_id": string }; Returns: boolean
+                           },
+"can_use_chat_topic":
+{ Args: { "_topic": string,"_write": boolean }; Returns: boolean
+                           },
+"can_view_post":
 { Args: { "_post_id": string,"_viewer_id": string }; Returns: boolean
                            },
 "can_view_update_media":
@@ -664,16 +763,40 @@ isOneToOne: false
 "can_view_user_content":
 { Args: { "_author_id": string,"_viewer_id": string }; Returns: boolean
                            },
+"can_write_chat_attachment":
+{ Args: { "_path": string }; Returns: boolean
+                           },
+"chat_message_json":
+{ Args: { "m": Omit<Database["public"]['Tables']["messages"]['Row'], Database["public"]['Tables']["messages"]['ComputedFields']> }; Returns: Json
+                           },
+"clear_conversation":
+{ Args: { "p_conversation_id": string }; Returns: undefined
+                           },
 "confirm_signup_terms":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "contains_blocked_terms":
 { Args: { "p_text": string }; Returns: boolean
                            },
+"create_group_conversation":
+{ Args: { "p_member_ids": (string)[],"p_name": string }; Returns: string
+                           },
+"delete_message":
+{ Args: { "p_message_id": string }; Returns: (string)[]
+                           },
+"edit_message":
+{ Args: { "p_content": string,"p_message_id": string }; Returns: Json
+                           },
+"effective_location_visibility":
+{ Args: { "p_is_private": boolean,"p_settings": Json }; Returns: string
+                           },
 "get_blocked_accounts":
 { Args: Record<PropertyKey, never>; Returns: {
               "avatar_url": string,"blocked_at": string,"id": string,"name": string,"username": string
             }[]
+                           },
+"get_conversations":
+{ Args: { "p_conversation_id"?: string,"p_limit"?: number }; Returns: Json
                            },
 "get_follow_counts":
 { Args: { "p_user_id": string }; Returns: {
@@ -685,18 +808,26 @@ isOneToOne: false
               "avatar_url": string,"followed_at": string,"id": string,"name": string,"role": string,"username": string
             }[]
                            },
+"get_messages":
+{ Args: { "p_before"?: string,"p_conversation_id": string,"p_limit"?: number }; Returns: Json
+                           },
 "get_my_blocked_users":
 { Args: Record<PropertyKey, never>; Returns: {
               "avatar_url": string,"id": string,"name": string,"username": string
+            }[]
+                           },
+"get_or_create_direct_conversation":
+{ Args: { "p_other_user_id": string }; Returns: string
+                           },
+"get_presence":
+{ Args: { "p_user_ids": (string)[] }; Returns: {
+              "last_seen_at": string,"online": boolean,"user_id": string
             }[]
                            },
 "get_profile_location":
 { Args: { "p_user_id": string }; Returns: {
               "location": string,"location_city": string,"location_country": string,"location_state": string
             }[]
-                           },
-"get_or_create_direct_conversation":
-{ Args: { "p_other_user_id": string }; Returns: string
                            },
 "has_accepted_community_terms":
 { Args: { "p_user_id": string }; Returns: boolean
@@ -710,13 +841,43 @@ isOneToOne: false
 "is_valid_notification_event":
 { Args: { "p_actor_id": string,"p_entity_id": string,"p_entity_type": string,"p_recipient_id": string,"p_type": string }; Returns: boolean
                            },
+"mark_conversation_read":
+{ Args: { "p_conversation_id": string }; Returns: undefined
+                           },
+"mark_messages_delivered":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"notify_conversation":
+{ Args: { "_actor": string,"_conversation_id": string,"_event": string,"_payload": Json }; Returns: undefined
+                           },
+"post_group_event":
+{ Args: { "_conversation_id": string,"_text": string }; Returns: undefined
+                           },
 "purge_expired_updates":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"remove_group_member":
+{ Args: { "p_conversation_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"rename_group":
+{ Args: { "p_conversation_id": string,"p_name": string }; Returns: undefined
+                           },
+"search_messages":
+{ Args: { "p_conversation_id"?: string,"p_limit"?: number,"p_query": string }; Returns: Json
+                           },
+"set_group_admin":
+{ Args: { "p_admin": boolean,"p_conversation_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"set_message_reaction":
+{ Args: { "p_emoji": string,"p_message_id": string }; Returns: undefined
                            },
 "storage_objects_for_user":
 { Args: { "p_user_id": string }; Returns: {
               "bucket_id": string,"name": string
             }[]
+                           },
+"touch_presence":
+{ Args: { "p_online"?: boolean }; Returns: undefined
                            }
           }
           Enums: {

@@ -1375,8 +1375,8 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
       // 1. Atomic INSERT ON CONFLICT DO NOTHING
       const { data: inserted, error: insertErr } = await client
         .from('push_idempotency_keys')
-        .insert([{ key, status: 'IN_PROGRESS', expires_at: expiresAt }])
-        .select('key')
+        .insert([{ idempotency_key: key, state: 'IN_PROGRESS', expires_at: expiresAt }])
+        .select('idempotency_key')
         .maybeSingle();
 
       if (!insertErr && inserted) {
@@ -1386,8 +1386,8 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
       // 2. Row exists; query current status & expiration
       const { data: existing, error: selectErr } = await client
         .from('push_idempotency_keys')
-        .select('status, result, expires_at')
-        .eq('key', key)
+        .select('state, result, expires_at')
+        .eq('idempotency_key', key)
         .maybeSingle();
 
       if (selectErr) {
@@ -1398,10 +1398,10 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
       if (existing) {
         const rowExpiresAt = new Date(existing.expires_at).getTime();
         if (rowExpiresAt > now.getTime()) {
-          if (existing.status === 'DISPATCHED') {
+          if (existing.state === 'DISPATCHED') {
             return { state: 'DISPATCHED', cachedResult: existing.result };
           }
-          if (existing.status === 'IN_PROGRESS') {
+          if (existing.state === 'IN_PROGRESS') {
             return { state: 'IN_PROGRESS' };
           }
         }
@@ -1409,9 +1409,9 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
         // Lock expired or marked FAILED: update atomically to re-acquire
         const { data: updated, error: updateErr } = await client
           .from('push_idempotency_keys')
-          .update({ status: 'IN_PROGRESS', expires_at: expiresAt })
-          .eq('key', key)
-          .select('key')
+          .update({ state: 'IN_PROGRESS', expires_at: expiresAt })
+          .eq('idempotency_key', key)
+          .select('idempotency_key')
           .maybeSingle();
 
         if (updateErr) {
@@ -1443,8 +1443,8 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
     try {
       const { error } = await client
         .from('push_idempotency_keys')
-        .update({ status: 'DISPATCHED', result, expires_at: expiresAt })
-        .eq('key', key);
+        .update({ state: 'DISPATCHED', result, expires_at: expiresAt })
+        .eq('idempotency_key', key);
       if (error) {
         console.error('[ServerAuth] Postgres idempotency markDispatched error:', error.message);
         throw new Error(`Database error marking idempotency dispatched: ${error.message}`);
@@ -1465,8 +1465,8 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
     try {
       await client
         .from('push_idempotency_keys')
-        .update({ status: 'FAILED', expires_at: expiresAt })
-        .eq('key', key);
+        .update({ state: 'FAILED', expires_at: expiresAt })
+        .eq('idempotency_key', key);
     } catch (err: any) {
       console.error('[ServerAuth] Exception marking idempotency failed:', err?.message);
     }
@@ -1479,7 +1479,7 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
       const { data } = await client
         .from('push_idempotency_keys')
         .select('*')
-        .eq('key', key)
+        .eq('idempotency_key', key)
         .maybeSingle();
       return data;
     } catch {
@@ -1491,7 +1491,7 @@ export class PostgresPushIdempotencyStore implements PushIdempotencyStore {
     const client = this.getClient();
     if (!client) return;
     try {
-      await client.from('push_idempotency_keys').delete().neq('key', '');
+      await client.from('push_idempotency_keys').delete().neq('idempotency_key', '');
     } catch {}
   }
 }

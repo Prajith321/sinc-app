@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Pressable, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,7 +28,7 @@ export default function DomainChannel() {
   const send = useMutation({ mutationFn: (c: string) => sendDomainMessage(domainId, channelId, user!.id, c), onSettled: () => qc.invalidateQueries({ queryKey: key }) });
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <Stack.Screen options={{ title: `${channel?.title ?? 'Channel'} · ${domain?.name ?? ''}` }} />
       {q.isPending ? (
         <RowSkeleton count={5} />

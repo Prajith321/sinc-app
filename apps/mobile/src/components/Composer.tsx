@@ -6,7 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { AppText, PressableScale } from './ui';
 import { textStyle, useTheme } from '@/theme';
 
-/** Bottom-docked message input used by DMs, domain channels and comments. */
+/** Bottom-docked message input used by domain channels and comments. */
 export function Composer({ placeholder, maxLength, onSend, sending }: { placeholder: string; maxLength: number; onSend: (text: string) => Promise<unknown> | void; sending?: boolean }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
