@@ -359,7 +359,15 @@ export function Avatar({ uri, name, size = 40, ring = false }: { uri?: string | 
       />
     );
   }
-  const tone = t.x.avatarTones[hashName(name ?? '?') % t.x.avatarTones.length];
+  if (!name) {
+    // Not loaded yet, or an account that is gone.
+    return (
+      <View style={[common, { backgroundColor: t.c.bgSurfaceSecondary, alignItems: 'center', justifyContent: 'center' }, ringStyle]} accessible={false}>
+        <Ionicons name="person" size={size * 0.5} color={t.c.textMuted} />
+      </View>
+    );
+  }
+  const tone = t.x.avatarTones[hashName(name) % t.x.avatarTones.length];
   return (
     <View style={[common, { backgroundColor: tone.bg, alignItems: 'center', justifyContent: 'center' }, ringStyle]} accessible={false}>
       <Text style={{ fontFamily: fonts.bold, color: tone.fg, fontSize: size * 0.36, lineHeight: size * 0.46, letterSpacing: 0.3 }}>{initials(name)}</Text>
