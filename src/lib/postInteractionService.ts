@@ -1,3 +1,4 @@
+import { searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
 import { getOrCreateDirectConversation } from '../messaging/services/conversationService';
@@ -495,8 +496,8 @@ export const getAppProfiles = async (currentUserId: string, searchQuery: string 
         .select('id, name, username, role, avatar_url')
         .neq('id', currentUserId);
 
-      if (searchQuery.trim()) {
-        const q = `%${searchQuery.trim()}%`;
+      if (searchTerm(searchQuery)) {
+        const q = `%${searchTerm(searchQuery)}%`;
         query = query.or(`name.ilike.${q},username.ilike.${q}`);
       }
 

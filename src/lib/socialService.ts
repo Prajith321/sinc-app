@@ -1,3 +1,4 @@
+import { searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
 import { checkBlockStatus, isBlockedSync } from './blockService';
@@ -24,8 +25,7 @@ export const subscribeToLocalState = (fn: () => void): (() => boolean) => {
 // SEARCH PROFILES SERVICE
 // ==========================================
 export const searchProfiles = async (query: string = '', currentUserId: string = ''): Promise<any[]> => {
-  // These characters have a meaning inside a PostgREST filter.
-  const qClean = query.replace(/^@/, '').replace(/[%,()"\\]/g, ' ').toLowerCase().trim();
+  const qClean = searchTerm(query.replace(/^@/, '').toLowerCase());
 
   if (isSupabaseConfigured) {
     try {

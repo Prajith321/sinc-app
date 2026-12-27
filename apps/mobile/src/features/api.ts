@@ -3,7 +3,7 @@
  * shapes as the website's services (src/lib/postService.ts, src/messaging/*), so a user
  * sees identical data on web, Android and iOS.
  */
-import { getCategoryMatchValues } from '@sinc/shared';
+import { getCategoryMatchValues, searchTerm } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
 
 export interface Author {
@@ -183,7 +183,7 @@ export async function addComment(postId: string, userId: string, content: string
 }
 
 export async function searchProfiles(term: string, excludeId: string): Promise<Author[]> {
-  const q = term.trim().replace(/[%,()"\\]/g, ' ');
+  const q = searchTerm(term);
   if (q.length < 2) return [];
   const { data, error } = await supabase
     .from('profiles')

@@ -29,3 +29,11 @@ export function compactNumber(n: number): string {
   if (Math.abs(n) < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')}k`;
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
 }
+
+/**
+ * What someone typed in a search box, made safe to put inside an `ilike` filter. Characters with a meaning in the
+ * filter become spaces; an underscore, which usernames may contain, is matched as itself instead of as "any character".
+ */
+export function searchTerm(typed: string): string {
+  return typed.replace(/[%*,()"\\]/g, ' ').trim().replace(/_/g, '\\_');
+}
