@@ -98,5 +98,6 @@ test('report schema validates reasons, ids and details', async () => {
 test('a typed underscore is matched as itself, and filter characters are not passed on', () => {
   assert.equal(searchTerm('  ann_smith '), 'ann\\_smith');
   assert.equal(searchTerm('a,b.eq.(x)%*"\\'), 'a b.eq. x');
+  assert.equal(searchTerm('ravi menon:'), 'ravi menon');
   assert.equal(searchTerm('%'), '');
 });

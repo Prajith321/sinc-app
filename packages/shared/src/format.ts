@@ -35,5 +35,5 @@ export function compactNumber(n: number): string {
  * filter become spaces; an underscore, which usernames may contain, is matched as itself instead of as "any character".
  */
 export function searchTerm(typed: string): string {
-  return typed.replace(/[%*,()"\\]/g, ' ').trim().replace(/_/g, '\\_');
+  return typed.replace(/[%*,:()"\\]/g, ' ').trim().replace(/_/g, '\\_');
 }
