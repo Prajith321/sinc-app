@@ -246,6 +246,20 @@ export default function EditProfile() {
     },
   });
 
+  /** On its own, so a member can change it before the required sections are filled in. */
+  const saveOnlyUsername = useMutation({
+    mutationFn: () => saveUsername(user!.id, username),
+    onSuccess: async () => {
+      await Promise.all([refreshProfile(), qc.invalidateQueries({ queryKey: ['profile', user!.id] })]);
+      setTypedUsername(null);
+      toast('Username saved');
+    },
+    onError: (e) => {
+      toast(friendlyError(e), 'error');
+      qc.invalidateQueries({ queryKey: ['username-available'] });
+    },
+  });
+
   if (profile.isPending || (!form && !profile.isError)) return <LoadingState label="Loading your profile" />;
   if (profile.isError || !form) return <ErrorState message={friendlyError(profile.error)} onRetry={() => profile.refetch()} />;
 
@@ -338,6 +352,9 @@ export default function EditProfile() {
             }}
             check={usernameCheck}
           />
+          {usernameChanged && usernameCheck.state === 'available' ? (
+            <Button title="Save username" variant="secondary" loading={saveOnlyUsername.isPending} onPress={() => saveOnlyUsername.mutate()} />
+          ) : null}
           <TextField
             label="Headline"
             icon="briefcase-outline"
