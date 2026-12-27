@@ -12,6 +12,7 @@ import {
   PostInteractionSummary
 } from '../lib/postInteractionService';
 import InAppShareModal from './InAppShareModal';
+import Dialog from './moderation/Dialog';
 import ReportDialog from './moderation/ReportDialog';
 import PostLikersModal from './PostLikersModal';
 import { useToast } from '../context/ToastContext';
@@ -63,6 +64,9 @@ export default function PostCardInteractions({
   const [isLiking, setIsLiking] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage] = useState('');
+  const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
+  const [isDeletingComment, setIsDeletingComment] = useState(false);
+  const closeDeleteComment = useCallback(() => setCommentToDelete(null), []);
 
   // Sync state whenever parent passes an updated batch summary
   useEffect(() => {
@@ -176,20 +180,26 @@ export default function PostCardInteractions({
   };
 
   // 4. DELETE COMMENT
-  const handleDeleteComment = async (commentId: string) => {
-    if (!currentUser?.id || !commentId) return;
+  const handleDeleteComment = async () => {
+    const commentId = commentToDelete;
+    if (!currentUser?.id || !commentId || isDeletingComment) return;
 
+    setIsDeletingComment(true);
     try {
       const ok = await deleteComment(commentId, currentUser.id);
       if (ok) {
         setComments((prev) => prev.filter((c) => c.id !== commentId));
         setCommentCount((prev) => Math.max(0, prev - 1));
+        toast.success('Comment deleted');
       } else {
         toast.error('Unable to delete comment.');
       }
     } catch (err) {
       console.error('[PostCardInteractions] Delete comment error:', err);
       toast.error('Unable to delete comment. Please try again.');
+    } finally {
+      setIsDeletingComment(false);
+      setCommentToDelete(null);
     }
   };
 
@@ -242,14 +252,14 @@ export default function PostCardInteractions({
         <div
           style={{
             fontSize: '12px',
-            color: 'var(--success, #10b981)',
-            backgroundColor: 'var(--success-surface, rgba(16, 185, 129, 0.15))',
+            color: 'var(--sinc-success)',
+            backgroundColor: 'var(--sinc-success-surface)',
             padding: '6px 12px',
             borderRadius: '8px',
             marginBottom: '8px',
             textAlign: 'center',
             fontWeight: '600',
-            border: '1px solid var(--success, #10b981)'
+            border: '1px solid var(--sinc-success)'
           }}
         >
           {toastMessage}
@@ -282,15 +292,17 @@ export default function PostCardInteractions({
               display: 'flex',
               alignItems: 'center',
               padding: '4px',
-              color: isLiked ? '#ef4444' : 'var(--text-secondary, #a7b5ca)',
+              color: isLiked ? 'var(--sinc-danger)' : 'var(--text-secondary, #a7b5ca)',
               transition: 'transform 0.15s ease'
             }}
           >
-            <Heart size={16} fill={isLiked ? '#ef4444' : 'none'} color={isLiked ? '#ef4444' : 'currentColor'} />
+            <Heart size={16} fill={isLiked ? '#ef4444' : 'none'} color={isLiked ? 'var(--sinc-danger)' : 'currentColor'} />
           </button>
 
           <button
             type="button"
+            className="post-action-btn"
+            aria-label={`Liked by ${likeCount}`}
             onClick={handleOpenLikers}
             disabled={likeCount === 0}
             title={likeCount > 0 ? 'View who liked this post' : ''}
@@ -299,7 +311,7 @@ export default function PostCardInteractions({
               border: 'none',
               cursor: likeCount > 0 ? 'pointer' : 'default',
               padding: '4px 6px',
-              color: isLiked ? '#ef4444' : 'var(--text-primary, #f3f6fc)',
+              color: isLiked ? 'var(--sinc-danger)' : 'var(--text-primary, #f3f6fc)',
               fontWeight: isLiked ? '700' : '600',
               fontSize: '13px'
             }}
@@ -311,6 +323,9 @@ export default function PostCardInteractions({
         {/* Comment Button */}
         <button
           type="button"
+          className="post-action-btn"
+          aria-label={`Comments, ${commentCount}`}
+          aria-expanded={showComments}
           onClick={handleToggleComments}
           style={{
             background: 'none',
@@ -321,8 +336,8 @@ export default function PostCardInteractions({
             gap: '6px',
             padding: '6px 12px',
             borderRadius: '16px',
-            color: showComments ? 'var(--bright-blue, #438eff)' : 'var(--text-secondary, #a7b5ca)',
-            backgroundColor: showComments ? 'var(--blue-surface, #142b4d)' : 'transparent',
+            color: showComments ? 'var(--text-link)' : 'var(--text-secondary, #a7b5ca)',
+            backgroundColor: showComments ? 'var(--sinc-brand-surface)' : 'transparent',
             fontWeight: '600',
             fontSize: '13px',
             transition: 'all 0.15s ease'
@@ -335,6 +350,7 @@ export default function PostCardInteractions({
         {/* In-App Share Button */}
         <button
           type="button"
+          className="post-action-btn"
           onClick={handleOpenShare}
           style={{
             background: 'none',
@@ -358,10 +374,12 @@ export default function PostCardInteractions({
         {/* Save Button */}
         <button
           type="button"
+          className="post-action-btn"
+          aria-pressed={isSaved}
           onClick={handleSave}
           disabled={isSaving}
           style={{
-            background: isSaved ? 'var(--blue-surface, #142b4d)' : 'none',
+            background: isSaved ? 'var(--sinc-brand-surface)' : 'none',
             border: isSaved ? '1px solid rgba(40, 120, 255, 0.3)' : '1px solid transparent',
             cursor: 'pointer',
             display: 'flex',
@@ -369,7 +387,7 @@ export default function PostCardInteractions({
             gap: '6px',
             padding: '6px 12px',
             borderRadius: '16px',
-            color: isSaved ? 'var(--bright-blue, #438eff)' : 'var(--text-secondary, #a7b5ca)',
+            color: isSaved ? 'var(--text-link)' : 'var(--text-secondary, #a7b5ca)',
             fontWeight: isSaved ? '700' : '600',
             fontSize: '13px',
             transition: 'all 0.15s ease'
@@ -421,7 +439,7 @@ export default function PostCardInteractions({
                       borderRadius: '10px'
                     }}
                   >
-                    <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--blue-surface, #142b4d)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700', fontSize: '11px', color: 'var(--bright-blue, #438eff)', overflow: 'hidden', flexShrink: 0 }}>
+                    <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--sinc-brand-surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700', fontSize: '11px', color: 'var(--text-link)', overflow: 'hidden', flexShrink: 0 }}>
                       {c.profile?.avatar_url ? (
                         <img src={c.profile.avatar_url} alt={c.profile.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
@@ -445,11 +463,11 @@ export default function PostCardInteractions({
                     {isAuthor && (
                       <button
                         type="button"
-                        onClick={() => handleDeleteComment(c.id)}
-                        title="Delete comment"
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', fontSize: '12px', padding: '2px 4px' }}
+                        className="sinc-inline-action"
+                        onClick={() => setCommentToDelete(c.id)}
+                        aria-label="Delete your comment"
                       >
-                        ✕
+                        Delete
                       </button>
                     )}
                     {!isAuthor && currentUser?.id && (
@@ -493,7 +511,7 @@ export default function PostCardInteractions({
               style={{
                 padding: '8px 16px',
                 borderRadius: '16px',
-                backgroundColor: commentText.trim() ? 'var(--primary-blue, #2878ff)' : 'var(--border-color, #263750)',
+                backgroundColor: commentText.trim() ? 'var(--sinc-brand)' : 'var(--border-color, #263750)',
                 color: '#ffffff',
                 border: 'none',
                 fontWeight: '600',
@@ -527,6 +545,26 @@ export default function PostCardInteractions({
       )}
 
       {/* Who Liked This Post Modal */}
+      <Dialog
+        open={!!commentToDelete}
+        onClose={closeDeleteComment}
+        tone="danger"
+        title="Delete this comment?"
+        description="It will be removed for everyone. You cannot undo this."
+        footer={
+          <>
+            <button type="button" className="sinc-btn sinc-btn-secondary" onClick={closeDeleteComment} disabled={isDeletingComment}>
+              Cancel
+            </button>
+            <button type="button" className="sinc-btn sinc-btn-danger" onClick={handleDeleteComment} disabled={isDeletingComment}>
+              {isDeletingComment ? 'Deleting...' : 'Delete comment'}
+            </button>
+          </>
+        }
+      >
+        {null}
+      </Dialog>
+
       {showLikersModal && (
         <PostLikersModal
           postId={post?.id}

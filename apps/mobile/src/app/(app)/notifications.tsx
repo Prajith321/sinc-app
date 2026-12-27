@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { relativeTime } from '@sinc/shared';
-import { AppText, Avatar, Divider, EmptyState, ErrorState, PressableScale, RowSkeleton, type IconName } from '@/components/ui';
+import { AppText, Avatar, Button, Divider, EmptyState, ErrorState, PressableScale, RowSkeleton, type IconName } from '@/components/ui';
 import { fetchNotifications, markAllNotificationsRead, type NotificationItem } from '@/features/messaging';
 import { useAuth } from '@/providers/AuthProvider';
 import { useRealtimeInvalidate } from '@/hooks/useRealtimeInvalidate';
@@ -130,7 +130,7 @@ export default function Notifications() {
           </View>
         );
       }}
-      ListEmptyComponent={<EmptyState icon="notifications-outline" title="You're all caught up" body="Likes, comments, follows and messages will show up here." />}
+      ListEmptyComponent={<EmptyState icon="notifications-outline" title="You're all caught up" body="Likes, comments, follows and messages will show up here." action={<Button title="Find people to follow" variant="secondary" icon="search" onPress={() => router.navigate('/search')} />} />}
     />
   );
 }

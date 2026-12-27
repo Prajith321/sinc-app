@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useEffect } from 'react';
 
 export interface AchievementModalProps {
@@ -17,6 +18,7 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
   const [imageUrl, setImageUrl] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
   const [error, setError] = useState('');
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -44,14 +46,16 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
       setSkillsInput('');
     }
     setError('');
+    setFieldError(null);
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!title.trim()) {
-      setError('Achievement title is required');
+      setFieldError({ field: 'title', message: 'Achievement title is required' });
       return;
     }
 
@@ -120,11 +124,11 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
     >
       <div
         style={{
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--bg-card)',
           width: '100%',
           maxWidth: '560px',
           borderRadius: '20px',
-          border: '1.5px solid #b5d2fd',
+          border: '1.5px solid var(--border-color)',
           boxShadow: '0 20px 45px -10px rgba(13, 110, 253, 0.2), 0 0 1px rgba(15, 23, 42, 0.1)',
           padding: '28px',
           position: 'relative',
@@ -137,10 +141,10 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: '#1e3860' }}>
+            <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: 'var(--text-primary)' }}>
               {initialData ? 'Edit Achievement' : 'Add Achievement'}
             </h2>
-            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
+            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
               Highlight your awards, competition honors, and recognized milestones.
             </p>
           </div>
@@ -149,13 +153,13 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
             onClick={onClose}
             disabled={saving}
             style={{
-              background: '#f1f5f9',
+              background: 'var(--bg-surface-secondary)',
               border: 'none',
               borderRadius: '50%',
               width: '32px',
               height: '32px',
               cursor: 'pointer',
-              color: '#64748b',
+              color: 'var(--text-muted)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -171,9 +175,9 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
 
         {error && (
           <div style={{
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#dc2626',
+            background: 'var(--sinc-danger-surface)',
+            border: '1px solid var(--danger-border)',
+            color: 'var(--sinc-danger)',
             padding: '10px 14px',
             borderRadius: '10px',
             fontSize: '13px',
@@ -187,35 +191,38 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
         )}
 
         {/* Scrollable Form */}
-        <form onSubmit={handleSubmit} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ overflowY: 'auto', paddingRight: '4px', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Achievement Title */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
-              Achievement Title <span style={{ color: '#ef4444' }}>*</span>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+              Achievement Title <span style={{ color: 'var(--sinc-danger)' }}>*</span>
             </label>
             <input
               type="text"
               required
               placeholder="e.g. 1st Place - Global AI Hackathon 2024"
+              aria-invalid={fieldError?.field === 'title'}
+              aria-describedby={fieldError?.field === 'title' ? 'AchievementModal-title-error' : undefined}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               style={{
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #b5d2fd',
+                border: '1.5px solid var(--border-color)',
                 fontSize: '14px',
                 outline: 'none',
-                color: '#1e293b',
+                color: 'var(--text-primary)',
                 boxSizing: 'border-box'
               }}
             />
+            <FieldError id="AchievementModal-title-error" message={fieldError?.field === 'title' ? fieldError.message : null} />
           </div>
 
           {/* Organization & Date */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
                 Organization / Issuer
               </label>
               <input
@@ -227,17 +234,17 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  border: '1.5px solid #b5d2fd',
+                  border: '1.5px solid var(--border-color)',
                   fontSize: '14px',
                   outline: 'none',
-                  color: '#1e293b',
+                  color: 'var(--text-primary)',
                   boxSizing: 'border-box'
                 }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
                 Achievement Date
               </label>
               <input
@@ -248,10 +255,10 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  border: '1.5px solid #b5d2fd',
+                  border: '1.5px solid var(--border-color)',
                   fontSize: '14px',
                   outline: 'none',
-                  color: '#1e293b',
+                  color: 'var(--text-primary)',
                   boxSizing: 'border-box'
                 }}
               />
@@ -261,8 +268,8 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
           {/* Credential ID & Credential URL */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
-                Credential ID <span style={{ fontSize: '11px', fontWeight: 'normal', color: '#64748b' }}>(optional)</span>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+                Credential ID <span style={{ fontSize: '11px', fontWeight: 'normal', color: 'var(--text-muted)' }}>(optional)</span>
               </label>
               <input
                 type="text"
@@ -273,18 +280,18 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  border: '1.5px solid #b5d2fd',
+                  border: '1.5px solid var(--border-color)',
                   fontSize: '14px',
                   outline: 'none',
-                  color: '#1e293b',
+                  color: 'var(--text-primary)',
                   boxSizing: 'border-box'
                 }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
-                Credential URL <span style={{ fontSize: '11px', fontWeight: 'normal', color: '#64748b' }}>(optional)</span>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+                Credential URL <span style={{ fontSize: '11px', fontWeight: 'normal', color: 'var(--text-muted)' }}>(optional)</span>
               </label>
               <input
                 type="text"
@@ -295,10 +302,10 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  border: '1.5px solid #b5d2fd',
+                  border: '1.5px solid var(--border-color)',
                   fontSize: '14px',
                   outline: 'none',
-                  color: '#1e293b',
+                  color: 'var(--text-primary)',
                   boxSizing: 'border-box'
                 }}
               />
@@ -307,8 +314,8 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
 
           {/* Image URL */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
-              Image / Certificate URL <span style={{ fontSize: '11px', fontWeight: 'normal', color: '#64748b' }}>(optional)</span>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+              Image / Certificate URL <span style={{ fontSize: '11px', fontWeight: 'normal', color: 'var(--text-muted)' }}>(optional)</span>
             </label>
             <input
               type="text"
@@ -319,10 +326,10 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #b5d2fd',
+                border: '1.5px solid var(--border-color)',
                 fontSize: '14px',
                 outline: 'none',
-                color: '#1e293b',
+                color: 'var(--text-primary)',
                 boxSizing: 'border-box'
               }}
             />
@@ -336,19 +343,19 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                     height: '40px',
                     objectFit: 'cover',
                     borderRadius: '6px',
-                    border: '1px solid #bfdbfe'
+                    border: '1px solid var(--brand-border)'
                   }}
                   onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
                 />
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Image preview</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Image preview</span>
               </div>
             )}
           </div>
 
           {/* Description */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
-              Description <span style={{ fontSize: '11px', fontWeight: 'normal', color: '#64748b' }}>(optional)</span>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+              Description <span style={{ fontSize: '11px', fontWeight: 'normal', color: 'var(--text-muted)' }}>(optional)</span>
             </label>
             <textarea
               rows={3}
@@ -359,11 +366,11 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #b5d2fd',
+                border: '1.5px solid var(--border-color)',
                 fontSize: '14px',
                 outline: 'none',
                 resize: 'vertical',
-                color: '#1e293b',
+                color: 'var(--text-primary)',
                 fontFamily: 'inherit',
                 boxSizing: 'border-box'
               }}
@@ -372,8 +379,8 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
 
           {/* Skills / Technologies */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '6px' }}>
-              Associated Skills <span style={{ fontSize: '11px', fontWeight: 'normal', color: '#64748b' }}>(comma separated)</span>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+              Associated Skills <span style={{ fontSize: '11px', fontWeight: 'normal', color: 'var(--text-muted)' }}>(comma separated)</span>
             </label>
             <input
               type="text"
@@ -384,10 +391,10 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #b5d2fd',
+                border: '1.5px solid var(--border-color)',
                 fontSize: '14px',
                 outline: 'none',
-                color: '#1e293b',
+                color: 'var(--text-primary)',
                 boxSizing: 'border-box'
               }}
             />
@@ -397,13 +404,13 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                   <span
                     key={idx}
                     style={{
-                      background: '#eff6ff',
-                      color: '#0d6efd',
+                      background: 'var(--sinc-brand-surface)',
+                      color: 'var(--text-link)',
                       fontSize: '12px',
                       fontWeight: '600',
                       padding: '3px 10px',
                       borderRadius: '12px',
-                      border: '1px solid #bfdbfe'
+                      border: '1px solid var(--brand-border)'
                     }}
                   >
                     {skill}
@@ -414,7 +421,7 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
           </div>
 
           {/* Action Buttons */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
             <button
               type="button"
               onClick={onClose}
@@ -422,9 +429,9 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
               style={{
                 padding: '9px 18px',
                 borderRadius: '10px',
-                border: '1.5px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#475569',
+                border: '1.5px solid var(--sinc-border-strong)',
+                backgroundColor: 'var(--bg-card)',
+                color: 'var(--text-secondary)',
                 fontSize: '13.5px',
                 fontWeight: '600',
                 cursor: 'pointer'
@@ -439,7 +446,7 @@ export default function AchievementModal({ isOpen, onClose, onSave, initialData 
                 padding: '9px 22px',
                 borderRadius: '10px',
                 border: 'none',
-                backgroundColor: '#0d6efd',
+                backgroundColor: 'var(--sinc-brand)',
                 color: '#ffffff',
                 fontSize: '13.5px',
                 fontWeight: '700',

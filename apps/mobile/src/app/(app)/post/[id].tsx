@@ -4,9 +4,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMMENT_MAX_LENGTH, relativeTime } from '@sinc/shared';
-import { AppText, Avatar, EmptyState, ErrorState, LoadingState, PostSkeleton } from '@/components/ui';
+import { AppText, Avatar, Button, EmptyState, ErrorState, LoadingState, PostSkeleton } from '@/components/ui';
 import { PostCard } from '@/components/PostCard';
 import { Composer } from '@/components/Composer';
+import { goBack } from '@/components/HeaderCancel';
 import { addComment, fetchComments, fetchPost } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { useModeration } from '@/providers/ModerationProvider';
@@ -34,7 +35,7 @@ export default function PostDetail() {
 
   if (post.isPending) return <View style={{ padding: t.space[4] }}><PostSkeleton /></View>;
   if (post.isError) return <ErrorState message={friendlyError(post.error)} onRetry={() => post.refetch()} />;
-  if (!post.data) return <EmptyState icon="document-outline" title="Post unavailable" body="It may have been deleted, or you no longer have access." />;
+  if (!post.data) return <EmptyState icon="document-outline" title="Post unavailable" body="It may have been deleted, or you no longer have access." action={<Button title="Go back" variant="secondary" icon="arrow-back" onPress={goBack} />} />;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
@@ -70,7 +71,7 @@ export default function PostDetail() {
           </Pressable>
           );
         }}
-        ListEmptyComponent={comments.isPending ? <LoadingState /> : <EmptyState icon="chatbubbles-outline" title="No comments yet" body="Start the discussion. Long-press a comment to report it." />}
+        ListEmptyComponent={comments.isPending ? <LoadingState label="Loading comments" /> : comments.isError ? <ErrorState message={friendlyError(comments.error)} onRetry={() => comments.refetch()} /> : <EmptyState icon="chatbubbles-outline" title="No comments yet" body="Start the discussion in the box below. Long-press a comment to report it." />}
       />
       {add.isError ? <AppText tone="danger" variant="footnote" style={{ paddingHorizontal: t.space[4] }}>{friendlyError(add.error)}</AppText> : null}
       <Composer placeholder="Add a comment" maxLength={COMMENT_MAX_LENGTH} onSend={(c) => add.mutateAsync(c)} sending={add.isPending} />

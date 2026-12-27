@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useId } from 'react';
+import FieldError from './FieldError';
 
 export interface AuthInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -18,6 +19,7 @@ export default function AuthInput({
   children,
   ...props
 }: AuthInputProps) {
+  const errorId = useId();
   return (
     <div className="auth-field-group">
       {label && (
@@ -33,11 +35,13 @@ export default function AuthInput({
           value={value}
           onChange={onChange}
           className={`auth-input ${error ? 'error' : ''}`}
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
           {...props}
         />
         {children}
       </div>
-      {error && <span className="auth-error">{error}</span>}
+      <FieldError id={errorId} message={error} />
     </div>
   );
 }

@@ -51,7 +51,7 @@ function PageLoadingFallback() {
         justifyContent: 'center',
         minHeight: '200px',
         width: '100%',
-        color: '#64748b',
+        color: 'var(--text-muted)',
         fontSize: '13px'
       }}
     >
@@ -61,7 +61,7 @@ function PageLoadingFallback() {
             width: '18px',
             height: '18px',
             border: '2px solid rgba(40, 120, 255, 0.2)',
-            borderTopColor: '#2878ff',
+            borderTopColor: 'var(--sinc-brand)',
             borderRadius: '50%',
             animation: 'spin 0.8s linear infinite'
           }}
@@ -77,6 +77,7 @@ import { updateBasicProfile } from './lib/profileService';
 import { useConversations } from './messaging/hooks/useConversations';
 import { useNotifications } from './notifications/hooks/useNotifications';
 import { checkIsDomainMember } from './lib/domainUtils';
+import { isPrivateVisibility } from './lib/privacySettings';
 import { getOrCreateDirectConversation, markConversationAsRead } from './messaging/services/conversationService';
 import { domains, FEED_CATEGORIES } from './data/mockData';
 import { parseRoute, pushRoute, replaceRoute } from './lib/routeUtils';
@@ -185,13 +186,9 @@ export function MainAppContent() {
   // Independent Navigation Visibility Preferences
   const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(() => {
     try {
-      const stored = localStorage.getItem('sinc_left_sidebar_open');
-      if (stored !== null) return stored !== 'false';
-      // Below the desktop breakpoint the sidebar is a drawer: start closed.
-      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-        return false;
-      }
-      return true;
+      // Below the desktop breakpoint the sidebar is a drawer over the page: always start closed.
+      if (typeof window !== 'undefined' && !window.matchMedia(DESKTOP_QUERY).matches) return false;
+      return localStorage.getItem('sinc_left_sidebar_open') !== 'false';
     } catch (e) {
       return true;
     }
@@ -237,34 +234,44 @@ export function MainAppContent() {
   }, []);
 
   useEffect(() => {
+    const desktop = window.matchMedia(DESKTOP_QUERY);
     const handleNavPrefsSync = () => {
       try {
         const storedBottom = localStorage.getItem('sinc_show_bottom_nav');
         if (storedBottom !== null) setShowBottomNav(storedBottom !== 'false');
         const storedRail = localStorage.getItem('sinc_show_vertical_rail');
         if (storedRail !== null) setShowVerticalRail(storedRail !== 'false');
+        // The saved choice is for the desktop sidebar; it must not open the drawer.
         const storedSidebar = localStorage.getItem('sinc_left_sidebar_open');
-        if (storedSidebar !== null) setIsLeftSidebarOpen(storedSidebar !== 'false');
+        if (storedSidebar !== null && desktop.matches) setIsLeftSidebarOpen(storedSidebar !== 'false');
       } catch (e) {}
+    };
+    const handleBreakpointChange = () => {
+      let open = desktop.matches;
+      try {
+        open = open && localStorage.getItem('sinc_left_sidebar_open') !== 'false';
+      } catch {}
+      setIsLeftSidebarOpen(open);
     };
 
     window.addEventListener('sinc_nav_preferences_changed', handleNavPrefsSync);
     window.addEventListener('storage', handleNavPrefsSync);
+    desktop.addEventListener('change', handleBreakpointChange);
     return () => {
       window.removeEventListener('sinc_nav_preferences_changed', handleNavPrefsSync);
       window.removeEventListener('storage', handleNavPrefsSync);
+      desktop.removeEventListener('change', handleBreakpointChange);
     };
   }, []);
 
   const handleToggleLeftSidebar = () => {
-    setIsLeftSidebarOpen((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('sinc_left_sidebar_open', String(next));
-        window.dispatchEvent(new Event('sinc_nav_preferences_changed'));
-      } catch (e) {}
-      return next;
-    });
+    const next = !isLeftSidebarOpen;
+    setIsLeftSidebarOpen(next);
+    if (!isDesktop) return;
+    try {
+      localStorage.setItem('sinc_left_sidebar_open', String(next));
+      window.dispatchEvent(new Event('sinc_nav_preferences_changed'));
+    } catch (e) {}
   };
 
   // Filter available domains based on authenticated user's selected domain memberships
@@ -284,7 +291,8 @@ export function MainAppContent() {
     return domains.slice(0, 5);
   }, [user?.domains, user?.id]);
 
-  const activeDomain = userDomains.find((d) => d.id === activeDomainId) || userDomains[0] || domains[0];
+  // Any hub can be opened, joined or not; DomainChat enforces membership for the conversations.
+  const activeDomain = domains.find((d) => d.id === activeDomainId) || domains[0];
 
   // Resolve active conversation by merging with fetched list if available
   const activeConversation = React.useMemo(() => {
@@ -403,8 +411,8 @@ export function MainAppContent() {
         <div className="app-shell" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-app, #080E18)', padding: '24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px', maxWidth: '420px', textAlign: 'center' }}>
             <BrandLogo size={72} alt="SINC" priority={true} />
-            <div style={{ color: '#f8fafc', fontSize: '18px', fontWeight: 600 }}>Connection taking longer than expected</div>
-            <div style={{ color: '#94a3b8', fontSize: '14px', lineHeight: 1.5 }}>
+            <div style={{ color: 'var(--text-primary)', fontSize: '18px', fontWeight: 600 }}>Connection taking longer than expected</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.5 }}>
               Initialization timed out. You can retry connecting or proceed directly to sign in.
             </div>
             <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
@@ -415,7 +423,7 @@ export function MainAppContent() {
                 style={{
                   padding: '10px 20px',
                   borderRadius: '8px',
-                  backgroundColor: '#2563eb',
+                  backgroundColor: 'var(--sinc-brand)',
                   color: '#ffffff',
                   fontWeight: 600,
                   fontSize: '14px',
@@ -433,7 +441,7 @@ export function MainAppContent() {
                   padding: '10px 20px',
                   borderRadius: '8px',
                   backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  color: '#e2e8f0',
+                  color: 'var(--text-secondary)',
                   fontWeight: 500,
                   fontSize: '14px',
                   border: '1px solid rgba(255, 255, 255, 0.15)',
@@ -534,10 +542,14 @@ export function MainAppContent() {
                 initialStep={(user as any)?.firstIncompleteStep || 1}
                 onSave={async (updates: any) => {
                   if (user?.id) {
-                    await updateBasicProfile(user.id, updates);
+                    const saved = await updateBasicProfile(user.id, updates);
+                    if (saved?._notice) {
+                      toast.warning(saved._notice);
+                    }
                   }
                   if (updateAuthProfile) {
-                    updateAuthProfile({ ...updates, onboarding_completed: true, isNewUser: false });
+                    const isPrivate = isPrivateVisibility(updates.privacy_settings?.profile_visibility);
+                    updateAuthProfile({ ...updates, is_private: isPrivate, isPrivate, onboarding_completed: true, isNewUser: false });
                   }
                   setIsOnboardingActive(false);
                   setActiveTab('home');
@@ -881,12 +893,20 @@ export function MainAppContent() {
 
       case 'domains':
         if (domainSubView === 'chat') {
-          const currentChan = selectedChannel || (activeDomain?.channels && activeDomain.channels[0]) || { id: 'general', title: 'General' };
+          // A channel opened from its URL only has an id, so take the name from the hub's own list.
+          const currentChan =
+            activeDomain?.channels?.find((c: any) => c.id === selectedChannel?.id) ||
+            selectedChannel ||
+            activeDomain?.channels?.[0] || { id: 'general', title: 'General' };
           return (
             <DomainChat
               domain={activeDomain}
               channel={currentChan}
               channelTitle={currentChan?.title || currentChan?.id || 'Channel'}
+              onBack={() => {
+                setDomainSubView('domain');
+                pushRoute({ tab: 'domains', domainSubView: 'domain', activeDomainId });
+              }}
             />
           );
         }
@@ -895,12 +915,13 @@ export function MainAppContent() {
             <Domain
               domain={activeDomain}
               onSelectChannel={handleSelectChannel}
+              onBack={() => handleTabChange('domains')}
             />
           );
         }
         return (
           <DomainList
-            domains={userDomains}
+            domains={domains}
             onSelectDomain={handleSelectDomainFromList}
           />
         );
@@ -918,6 +939,7 @@ export function MainAppContent() {
             initialConversationId={(selectedConversation as any)?.id}
             onNavigateToProfile={handleSelectProfileFromSearch}
             onNavigateToPostView={handleNavigateToPostView}
+            onFindPeople={() => handleTabChange('search')}
           />
         );
 
@@ -1091,6 +1113,7 @@ export function MainAppContent() {
             onNavigateToProfile={(u) => handleSelectProfileFromSearch(u, profileOriginTab || 'search')}
             onOpenMenu={handleOpenProfileMenu}
             onOpenProfileDetails={handleOpenProfileDetails}
+            onViewAllUpdates={handleViewAllUpdates}
           />
         );
 
@@ -1098,6 +1121,7 @@ export function MainAppContent() {
         return (
           <Notifications
             onSelectNotification={handleNotificationNavigate}
+            onFindPeople={() => handleTabChange('search')}
           />
         );
 
@@ -1199,8 +1223,8 @@ export function MainAppContent() {
   // 2. If the main left sidebar is expanded (showing full labels), hide the floating bottom nav (mutually exclusive).
   // 3. If an active direct messaging conversation is open, hide the floating bottom nav (preserves existing messaging rule).
   const isDirectChatOpen = activeTab === 'messages' && Boolean(selectedConversation?.id);
-  // The bottom tab bar is a phone/tablet pattern: never shown at the desktop breakpoint.
-  const shouldShowBottomNav = showBottomNav && !isDesktop && !isLeftSidebarOpen && !isDirectChatOpen;
+  // Applies at every width: on desktop the bar slides up when the side menu is collapsed to icons.
+  const shouldShowBottomNav = showBottomNav && !isLeftSidebarOpen && !isDirectChatOpen;
   const screenKey = `${activeTab}:${profileSubView}:${domainSubView}:${messagesSubView}:${selectedProfileUser?.id || ''}`;
 
   return (

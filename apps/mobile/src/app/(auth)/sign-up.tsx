@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Link, router } from 'expo-router';
+import { router } from 'expo-router';
 import { PASSWORD_POLICY_HINT, fieldErrors, signUpSchema } from '@sinc/shared';
 import { AuthScaffold } from '@/components/AuthScaffold';
 import { AppText, Button, FormError, TextField } from '@/components/ui';
@@ -13,13 +13,15 @@ import { useTheme } from '@/theme';
 export default function SignUp() {
   const t = useTheme();
   const { signUp } = useAuth();
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  const toSignIn = () => (router.canGoBack() ? router.back() : router.replace('/sign-in'));
 
   async function submit() {
     setFormError(null);
@@ -31,7 +33,10 @@ export default function SignUp() {
       const { needsConfirmation } = await signUp(parsed.data.name, parsed.data.email, parsed.data.password);
       if (needsConfirmation) setSentTo(parsed.data.email);
     } catch (e) {
-      setFormError(friendlyError(e));
+      const message = friendlyError(e);
+      // Show a problem with the address next to the address.
+      if (/account with this email/i.test(message)) setErrors({ email: message });
+      else setFormError(message);
     } finally {
       setLoading(false);
     }
@@ -48,13 +53,14 @@ export default function SignUp() {
   return (
     <AuthScaffold
       title="Join SINC"
+      onBack={toSignIn}
       subtitle="Where ambition finds its people"
       footer={
-        <View style={{ flexDirection: 'row', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <AppText tone="secondary">Already a member?</AppText>
-          <Link href="/sign-in" replace>
+          <Pressable onPress={toSignIn} accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
             <AppText tone="brand" variant="bodyStrong">Sign in</AppText>
-          </Link>
+          </Pressable>
         </View>
       }
     >
@@ -62,7 +68,6 @@ export default function SignUp() {
       <TextField label="Full name" value={form.name} onChangeText={set('name')} error={errors.name} autoComplete="name" textContentType="name" placeholder="Your name" />
       <TextField label="Email" value={form.email} onChangeText={set('email')} error={errors.email} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" placeholder="you@example.com" />
       <TextField label="Password" value={form.password} onChangeText={set('password')} error={errors.password} hint={PASSWORD_POLICY_HINT} secureTextEntry secureToggle autoComplete="new-password" textContentType="newPassword" />
-      <TextField label="Confirm password" value={form.confirmPassword} onChangeText={set('confirmPassword')} error={errors.confirmPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" />
       <View style={{ gap: t.space[2] }}>
         <Pressable
           onPress={() => setAcceptedTerms((v) => !v)}

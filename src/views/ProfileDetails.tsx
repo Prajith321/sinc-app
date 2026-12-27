@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { getProfileStats, calculateAge, getUserPrivateDetails } from '../lib/profileService';
+import { getProfileStats, calculateAge, getUserPrivateDetails, getProfileLocation } from '../lib/profileService';
+import { loadProfileFields } from '../lib/profileFields';
 import { getFollowStatus, sendFollowRequest } from '../lib/socialService';
 import { getUserProjects } from '../lib/projectService';
 import { getExperiencesByUserId } from '../lib/experienceService';
@@ -124,6 +125,8 @@ export default function ProfileDetails({
           .maybeSingle();
 
         if (!pErr && dbProfile) {
+          // This device's cached copy is only for your own profile
+          const place = isSelf ? privateDetails : await getProfileLocation(activeUserId);
           baseProfile = {
             id: dbProfile.id,
             name: dbProfile.name || baseProfile?.name || 'User',
@@ -134,33 +137,13 @@ export default function ProfileDetails({
             avatar_url: dbProfile.avatar_url || null,
             skills: dbProfile.skills || [],
             domains: dbProfile.domains || [],
-            location: dbProfile.location || savedLocationData?.displayLocation || baseProfile?.location || '',
-            first_name: dbProfile.first_name || (isSelf ? savedWizardMeta.first_name : ''),
-            last_name: dbProfile.last_name || (isSelf ? savedWizardMeta.last_name : ''),
+            location: place?.location || (isSelf ? savedLocationData?.displayLocation : '') || '',
             date_of_birth: isSelf ? (privateDetails?.date_of_birth || savedWizardMeta.date_of_birth || null) : null,
             gender: isSelf ? (privateDetails?.gender || savedWizardMeta.gender || null) : null,
             gender_custom: isSelf ? (privateDetails?.gender_custom || savedWizardMeta.gender_custom || null) : null,
-            languages: dbProfile.languages || (isSelf ? savedWizardMeta.languages : []) || [],
-            profession_type: dbProfile.profession_type || (isSelf ? savedWizardMeta.profession_type : null),
-            profession_details: dbProfile.profession_details || (isSelf ? savedWizardMeta.profession_details : {}) || {},
-            skills_technical: dbProfile.skills_technical || (isSelf ? savedWizardMeta.skills_technical : []) || [],
-            skills_soft: dbProfile.skills_soft || (isSelf ? savedWizardMeta.skills_soft : []) || [],
-            skills_languages: dbProfile.skills_languages || (isSelf ? savedWizardMeta.skills_languages : []) || [],
-            skills_tools: dbProfile.skills_tools || (isSelf ? savedWizardMeta.skills_tools : []) || [],
-            skills_technologies: dbProfile.skills_technologies || (isSelf ? savedWizardMeta.skills_technologies : []) || [],
-            skills_expertise: dbProfile.skills_expertise || (isSelf ? savedWizardMeta.skills_expertise : []) || [],
-            portfolio_url: dbProfile.portfolio_url || (isSelf ? savedWizardMeta.portfolio_url : null),
-            github_url: dbProfile.github_url || (isSelf ? savedWizardMeta.github_url : null),
-            linkedin_url: dbProfile.linkedin_url || (isSelf ? savedWizardMeta.linkedin_url : null),
-            other_links: dbProfile.other_links || (isSelf ? savedWizardMeta.other_links : []) || [],
             privacy_settings: isSelf ? (privateDetails?.privacy_settings || savedWizardMeta.privacy_settings || {}) : {},
-            professional_photo_url: dbProfile.professional_photo_url || (isSelf ? savedWizardMeta.professional_photo_url : null),
             is_verified: Boolean(dbProfile.is_verified),
-            ...(isSelf ? (() => {
-              const meta = { ...savedWizardMeta };
-              delete meta.is_verified;
-              return meta;
-            })() : {})
+            ...loadProfileFields(dbProfile, privateDetails, isSelf ? savedWizardMeta : {})
           };
         }
       }
@@ -219,6 +202,10 @@ export default function ProfileDetails({
     try {
       if (followInfo.status === 'none') {
         const req = await sendFollowRequest(currentUser.id, activeUserId);
+        if (!req?.success) {
+          toast.error(req?.error || 'Failed to send follow request.');
+          return;
+        }
         setFollowInfo({ status: req.status === 'accepted' ? 'accepted' : 'pending_sent', request: req });
         if (req.status === 'accepted') {
           setStats((prev) => ({ ...prev, followersCount: prev.followersCount + 1 }));
@@ -321,7 +308,7 @@ export default function ProfileDetails({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            backgroundColor: '#ffffff',
+            backgroundColor: 'var(--bg-card)',
             borderRadius: '16px',
             padding: '12px 20px',
             border: '1.5px solid var(--border-app, #b5d2fd)',
@@ -339,10 +326,10 @@ export default function ProfileDetails({
               alignItems: 'center',
               gap: '6px',
               padding: '8px 14px',
-              backgroundColor: '#eff6ff',
-              border: '1.5px solid #bfdbfe',
+              backgroundColor: 'var(--sinc-brand-surface)',
+              border: '1.5px solid var(--brand-border)',
               borderRadius: '10px',
-              color: '#1d4ed8',
+              color: 'var(--text-link)',
               fontSize: '13px',
               fontWeight: 700,
               cursor: 'pointer',
@@ -360,7 +347,7 @@ export default function ProfileDetails({
             style={{
               fontSize: '18px',
               fontWeight: 800,
-              color: '#1e3860',
+              color: 'var(--text-primary)',
               margin: 0
             }}
           >
@@ -375,10 +362,10 @@ export default function ProfileDetails({
             style={{
               textAlign: 'center',
               padding: '60px 20px',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--bg-card)',
               borderRadius: '16px',
-              border: '1.5px solid #b5d2fd',
-              color: '#64748b',
+              border: '1.5px solid var(--border-color)',
+              color: 'var(--text-muted)',
               fontSize: '14px',
               fontWeight: 600
             }}
@@ -391,7 +378,7 @@ export default function ProfileDetails({
             <div
               className="profile-header-card"
               style={{
-                backgroundColor: '#ffffff',
+                backgroundColor: 'var(--bg-card)',
                 borderRadius: '20px',
                 padding: '24px',
                 border: '1.5px solid var(--border-app, #b5d2fd)',
@@ -416,14 +403,14 @@ export default function ProfileDetails({
                     width: '84px',
                     height: '84px',
                     borderRadius: '50%',
-                    backgroundColor: '#bcd5fa',
-                    border: '2.5px solid #b5d2fd',
+                    backgroundColor: 'var(--sinc-brand-surface-strong)',
+                    border: '2.5px solid var(--border-color)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontWeight: 800,
                     fontSize: '28px',
-                    color: '#1e3860',
+                    color: 'var(--text-primary)',
                     overflow: 'hidden',
                     flexShrink: 0,
                     boxShadow: '0 4px 12px rgba(181, 210, 253, 0.4)'
@@ -448,9 +435,9 @@ export default function ProfileDetails({
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '4px',
-                          color: '#2563eb',
-                          backgroundColor: '#eff6ff',
-                          border: '1px solid #bfdbfe',
+                          color: 'var(--text-link)',
+                          backgroundColor: 'var(--sinc-brand-surface)',
+                          border: '1px solid var(--brand-border)',
                           padding: '2px 8px',
                           borderRadius: '6px',
                           fontSize: '12px',
@@ -465,8 +452,8 @@ export default function ProfileDetails({
                         <span
                           style={{
                             fontSize: '11px',
-                            color: '#b45309',
-                            backgroundColor: '#fef3c7',
+                            color: 'var(--sinc-warning)',
+                            backgroundColor: 'var(--sinc-warning-surface)',
                             padding: '2px 8px',
                             borderRadius: '6px',
                             fontWeight: 600
@@ -482,9 +469,9 @@ export default function ProfileDetails({
                           style={{
                             fontSize: '11.5px',
                             fontWeight: 700,
-                            color: '#2563eb',
-                            backgroundColor: '#eff6ff',
-                            border: '1px solid #bfdbfe',
+                            color: 'var(--text-link)',
+                            backgroundColor: 'var(--sinc-brand-surface)',
+                            border: '1px solid var(--brand-border)',
                             borderRadius: '6px',
                             padding: '2px 8px',
                             cursor: 'pointer'
@@ -496,23 +483,23 @@ export default function ProfileDetails({
                     ) : null}
                   </div>
 
-                  <span style={{ fontSize: '13.5px', color: '#64748b', fontWeight: 600 }}>
+                  <span style={{ fontSize: '13.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
                     @{username}
                   </span>
 
                   {location && (
-                    <span style={{ fontSize: '12.5px', color: '#0369a1', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ fontSize: '12.5px', color: 'var(--text-link)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <span>📍</span>
                       <span>{location}</span>
                     </span>
                   )}
 
-                  <span style={{ fontSize: '14px', fontWeight: 700, color: '#2563eb', marginTop: '2px' }}>
+                  <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-link)', marginTop: '2px' }}>
                     {role}
                   </span>
 
                   {bio && (
-                    <p style={{ margin: '6px 0 0 0', fontSize: '13.5px', color: '#475569', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
+                    <p style={{ margin: '6px 0 0 0', fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
                       {bio}
                     </p>
                   )}
@@ -525,36 +512,36 @@ export default function ProfileDetails({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '12px',
-                  backgroundColor: '#f8fafc',
+                  backgroundColor: 'var(--bg-surface-secondary)',
                   padding: '12px 18px',
                   borderRadius: '14px',
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--border-color)',
                   justifyContent: 'space-around'
                 }}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <span style={{ fontSize: '16px', fontWeight: 800, color: '#1e3860' }}>
+                  <span style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)' }}>
                     {stats?.followersCount ?? 0}
                   </span>
-                  <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Followers</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>Followers</span>
                 </div>
 
-                <div style={{ width: '1px', height: '28px', backgroundColor: '#cbd5e1' }} />
+                <div style={{ width: '1px', height: '28px', backgroundColor: 'var(--sinc-border-strong)' }} />
 
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <span style={{ fontSize: '16px', fontWeight: 800, color: '#1e3860' }}>
+                  <span style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)' }}>
                     {stats?.followingCount ?? 0}
                   </span>
-                  <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Following</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>Following</span>
                 </div>
 
-                <div style={{ width: '1px', height: '28px', backgroundColor: '#cbd5e1' }} />
+                <div style={{ width: '1px', height: '28px', backgroundColor: 'var(--sinc-border-strong)' }} />
 
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <span style={{ fontSize: '16px', fontWeight: 800, color: '#1e3860' }}>
+                  <span style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)' }}>
                     {stats?.postsCount ?? 0}
                   </span>
-                  <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Posts</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>Posts</span>
                 </div>
               </div>
 
@@ -572,7 +559,7 @@ export default function ProfileDetails({
                         minWidth: '120px',
                         padding: '10px 18px',
                         borderRadius: '12px',
-                        backgroundColor: '#2563eb',
+                        backgroundColor: 'var(--sinc-brand)',
                         color: '#ffffff',
                         border: 'none',
                         fontWeight: 700,
@@ -593,8 +580,8 @@ export default function ProfileDetails({
                         minWidth: '120px',
                         padding: '10px 18px',
                         borderRadius: '12px',
-                        backgroundColor: '#cbd5e1',
-                        color: '#334155',
+                        backgroundColor: 'var(--sinc-border-strong)',
+                        color: 'var(--text-secondary)',
                         border: 'none',
                         fontWeight: 600,
                         fontSize: '13.5px',
@@ -613,9 +600,9 @@ export default function ProfileDetails({
                         flex: 1,
                         padding: '10px 16px',
                         borderRadius: '12px',
-                        backgroundColor: '#f1f5f9',
-                        color: '#334155',
-                        border: '1.5px solid #cbd5e1',
+                        backgroundColor: 'var(--bg-surface-secondary)',
+                        color: 'var(--text-secondary)',
+                        border: '1.5px solid var(--sinc-border-strong)',
                         fontWeight: 700,
                         fontSize: '13.5px',
                         cursor: 'default'
@@ -639,9 +626,9 @@ export default function ProfileDetails({
                       minWidth: '120px',
                       padding: '10px 18px',
                       borderRadius: '12px',
-                      backgroundColor: '#f0f7ff',
-                      color: '#1e3860',
-                      border: '1.5px solid #bfdbfe',
+                      backgroundColor: 'var(--sinc-brand-surface)',
+                      color: 'var(--text-primary)',
+                      border: '1.5px solid var(--brand-border)',
                       fontWeight: 700,
                       fontSize: '13.5px',
                       cursor: loadingAction ? 'not-allowed' : 'pointer',
@@ -659,7 +646,7 @@ export default function ProfileDetails({
             {!canViewProfileContent ? (
               <div
                 style={{
-                  backgroundColor: '#ffffff',
+                  backgroundColor: 'var(--bg-card)',
                   borderRadius: '16px',
                   padding: '36px 20px',
                   textAlign: 'center',
@@ -672,10 +659,10 @@ export default function ProfileDetails({
                 }}
               >
                 <div style={{ fontSize: '32px' }}>🔒</div>
-                <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: 800, color: '#1e3860' }}>
+                <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: 800, color: 'var(--text-primary)' }}>
                   Profile Details Restricted
                 </h3>
-                <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b', maxWidth: '440px', lineHeight: 1.5 }}>
+                <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-muted)', maxWidth: '440px', lineHeight: 1.5 }}>
                   {profileVisibility === 'verified_profile'
                     ? 'This profile is set to Verified Profile visibility. Only profiles verified by SINC Platform can view full details.'
                     : 'This profile is set to Followers Only visibility. Only approved followers can view full details.'}
@@ -687,7 +674,7 @@ export default function ProfileDetails({
                 <div
                   className="profile-professional-photo-card"
                   style={{
-                    backgroundColor: '#ffffff',
+                    backgroundColor: 'var(--bg-card)',
                     borderRadius: '16px',
                     padding: '20px',
                     border: '1.5px solid var(--border-app, #b5d2fd)',
@@ -706,7 +693,7 @@ export default function ProfileDetails({
                         fontWeight: 700,
                         textTransform: 'uppercase',
                         letterSpacing: '0.5px',
-                        color: '#0369a1'
+                        color: 'var(--text-link)'
                       }}
                     >
                       Professional Photo
@@ -715,8 +702,8 @@ export default function ProfileDetails({
                       <span
                         style={{
                           fontSize: '11px',
-                          color: '#0369a1',
-                          backgroundColor: '#e0f2fe',
+                          color: 'var(--text-link)',
+                          backgroundColor: 'var(--sinc-brand-surface)',
                           padding: '2px 8px',
                           borderRadius: '6px',
                           fontWeight: 600
@@ -732,15 +719,15 @@ export default function ProfileDetails({
                       height: '220px',
                       borderRadius: '16px',
                       overflow: 'hidden',
-                      border: '3px solid #b5d2fd',
+                      border: '3px solid var(--border-color)',
                       boxShadow: '0 4px 16px rgba(181, 210, 253, 0.4)',
-                      backgroundColor: '#bcd5fa',
+                      backgroundColor: 'var(--sinc-brand-surface-strong)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       fontWeight: 800,
                       fontSize: '44px',
-                      color: '#1e3860'
+                      color: 'var(--text-primary)'
                     }}
                   >
                     {displayedProfessionalPhoto && !proPhotoError ? (
@@ -770,7 +757,7 @@ export default function ProfileDetails({
                 {hasAboutData && (
                   <div
                     style={{
-                      backgroundColor: '#ffffff',
+                      backgroundColor: 'var(--bg-card)',
                       borderRadius: '16px',
                       padding: '20px',
                       border: '1.5px solid var(--border-app, #b5d2fd)',
@@ -784,26 +771,26 @@ export default function ProfileDetails({
                         fontWeight: 700,
                         textTransform: 'uppercase',
                         letterSpacing: '0.5px',
-                        color: '#0369a1'
+                        color: 'var(--text-link)'
                       }}
                     >
                       About
                     </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {bio && (
-                        <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                        <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
                           {bio}
                         </p>
                       )}
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', marginTop: '4px' }}>
                         {role && (
-                          <div style={{ fontSize: '12.5px', color: '#64748b' }}>
-                            <strong style={{ color: '#1e3860' }}>Role: </strong> {role}
+                          <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                            <strong style={{ color: 'var(--text-primary)' }}>Role: </strong> {role}
                           </div>
                         )}
                         {location && (
-                          <div style={{ fontSize: '12.5px', color: '#64748b' }}>
-                            <strong style={{ color: '#1e3860' }}>Location: </strong> 📍 {location}
+                          <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                            <strong style={{ color: 'var(--text-primary)' }}>Location: </strong> 📍 {location}
                           </div>
                         )}
                         {/* Derived Age with privacy check */}
@@ -812,15 +799,15 @@ export default function ProfileDetails({
                           const vis = profileData.privacy_settings?.dob_visibility || 'followers';
                           const canView = isSelf || vis === 'everyone' || (vis === 'followers' && followInfo.status === 'accepted');
                           return canView && age !== null ? (
-                            <div style={{ fontSize: '12.5px', color: '#64748b' }}>
-                              <strong style={{ color: '#1e3860' }}>Age: </strong> {age} yrs
+                            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                              <strong style={{ color: 'var(--text-primary)' }}>Age: </strong> {age} yrs
                             </div>
                           ) : null;
                         })()}
                         {/* Languages */}
                         {profileData?.languages && profileData.languages.length > 0 && (
-                          <div style={{ fontSize: '12.5px', color: '#64748b' }}>
-                            <strong style={{ color: '#1e3860' }}>Languages: </strong> {profileData.languages.join(', ')}
+                          <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                            <strong style={{ color: 'var(--text-primary)' }}>Languages: </strong> {profileData.languages.join(', ')}
                           </div>
                         )}
                       </div>
@@ -845,7 +832,7 @@ export default function ProfileDetails({
                 ) && (
                   <div
                     style={{
-                      backgroundColor: '#ffffff',
+                      backgroundColor: 'var(--bg-card)',
                       borderRadius: '16px',
                       padding: '20px',
                       border: '1.5px solid var(--border-app, #b5d2fd)',
@@ -859,7 +846,7 @@ export default function ProfileDetails({
                         fontWeight: 700,
                         textTransform: 'uppercase',
                         letterSpacing: '0.5px',
-                        color: '#0369a1'
+                        color: 'var(--text-link)'
                       }}
                     >
                       Skills & Expertise
@@ -868,10 +855,10 @@ export default function ProfileDetails({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       {profileData?.skills_technical && profileData.skills_technical.length > 0 && (
                         <div>
-                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '6px' }}>Technical Skills</div>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>Technical Skills</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {profileData.skills_technical.map((s: string, i: number) => (
-                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: '#eff6ff', color: '#1e40af', fontSize: '12px', fontWeight: 600 }}>
+                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: 'var(--sinc-brand-surface)', color: 'var(--text-link)', fontSize: '12px', fontWeight: 600 }}>
                                 {s}
                               </span>
                             ))}
@@ -881,10 +868,10 @@ export default function ProfileDetails({
 
                       {profileData?.skills_languages && profileData.skills_languages.length > 0 && (
                         <div>
-                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '6px' }}>Programming Languages</div>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>Programming Languages</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {profileData.skills_languages.map((s: string, i: number) => (
-                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: '#f0fdf4', color: '#166534', fontSize: '12px', fontWeight: 600 }}>
+                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: 'var(--sinc-success-surface)', color: 'var(--sinc-success)', fontSize: '12px', fontWeight: 600 }}>
                                 {s}
                               </span>
                             ))}
@@ -894,10 +881,10 @@ export default function ProfileDetails({
 
                       {profileData?.skills_tools && profileData.skills_tools.length > 0 && (
                         <div>
-                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '6px' }}>Tools</div>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>Tools</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {profileData.skills_tools.map((s: string, i: number) => (
-                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: '#fdf4ff', color: '#86198f', fontSize: '12px', fontWeight: 600 }}>
+                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: 'var(--accent-surface)', color: 'var(--text-accent)', fontSize: '12px', fontWeight: 600 }}>
                                 {s}
                               </span>
                             ))}
@@ -907,10 +894,10 @@ export default function ProfileDetails({
 
                       {profileData?.skills_technologies && profileData.skills_technologies.length > 0 && (
                         <div>
-                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '6px' }}>Technologies</div>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>Technologies</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {profileData.skills_technologies.map((s: string, i: number) => (
-                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: '#e0f2fe', color: '#0369a1', fontSize: '12px', fontWeight: 600 }}>
+                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: 'var(--sinc-brand-surface)', color: 'var(--text-link)', fontSize: '12px', fontWeight: 600 }}>
                                 {s}
                               </span>
                             ))}
@@ -920,10 +907,10 @@ export default function ProfileDetails({
 
                       {profileData?.skills_soft && profileData.skills_soft.length > 0 && (
                         <div>
-                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '6px' }}>Soft Skills</div>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>Soft Skills</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {profileData.skills_soft.map((s: string, i: number) => (
-                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: '#fff7ed', color: '#c2410c', fontSize: '12px', fontWeight: 600 }}>
+                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: 'var(--sinc-warning-surface)', color: 'var(--sinc-warning)', fontSize: '12px', fontWeight: 600 }}>
                                 {s}
                               </span>
                             ))}
@@ -933,10 +920,10 @@ export default function ProfileDetails({
 
                       {profileData?.skills_expertise && profileData.skills_expertise.length > 0 && (
                         <div>
-                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '6px' }}>Areas of Expertise</div>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>Areas of Expertise</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {profileData.skills_expertise.map((s: string, i: number) => (
-                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: '#f5f3ff', color: '#5b21b6', fontSize: '12px', fontWeight: 600 }}>
+                              <span key={i} style={{ padding: '4px 10px', borderRadius: '8px', backgroundColor: 'var(--accent-surface)', color: 'var(--text-accent)', fontSize: '12px', fontWeight: 600 }}>
                                 {s}
                               </span>
                             ))}
@@ -951,7 +938,7 @@ export default function ProfileDetails({
                 {(profileData?.portfolio_url || profileData?.github_url || profileData?.linkedin_url || (profileData?.other_links && profileData.other_links.length > 0)) && (
                   <div
                     style={{
-                      backgroundColor: '#ffffff',
+                      backgroundColor: 'var(--bg-card)',
                       borderRadius: '16px',
                       padding: '20px',
                       border: '1.5px solid var(--border-app, #b5d2fd)',
@@ -965,7 +952,7 @@ export default function ProfileDetails({
                         fontWeight: 700,
                         textTransform: 'uppercase',
                         letterSpacing: '0.5px',
-                        color: '#0369a1'
+                        color: 'var(--text-link)'
                       }}
                     >
                       Portfolio & Professional Links
@@ -983,9 +970,9 @@ export default function ProfileDetails({
                             gap: '6px',
                             padding: '8px 14px',
                             borderRadius: '10px',
-                            backgroundColor: '#f8fafc',
-                            border: '1px solid #cbd5e1',
-                            color: '#1e3860',
+                            backgroundColor: 'var(--bg-surface-secondary)',
+                            border: '1px solid var(--sinc-border-strong)',
+                            color: 'var(--text-primary)',
                             fontWeight: 700,
                             fontSize: '13px',
                             textDecoration: 'none'
@@ -1007,9 +994,9 @@ export default function ProfileDetails({
                             gap: '6px',
                             padding: '8px 14px',
                             borderRadius: '10px',
-                            backgroundColor: '#f8fafc',
-                            border: '1px solid #cbd5e1',
-                            color: '#1e3860',
+                            backgroundColor: 'var(--bg-surface-secondary)',
+                            border: '1px solid var(--sinc-border-strong)',
+                            color: 'var(--text-primary)',
                             fontWeight: 700,
                             fontSize: '13px',
                             textDecoration: 'none'
@@ -1031,9 +1018,9 @@ export default function ProfileDetails({
                             gap: '6px',
                             padding: '8px 14px',
                             borderRadius: '10px',
-                            backgroundColor: '#f8fafc',
-                            border: '1px solid #cbd5e1',
-                            color: '#1e3860',
+                            backgroundColor: 'var(--bg-surface-secondary)',
+                            border: '1px solid var(--sinc-border-strong)',
+                            color: 'var(--text-primary)',
                             fontWeight: 700,
                             fontSize: '13px',
                             textDecoration: 'none'
@@ -1056,9 +1043,9 @@ export default function ProfileDetails({
                             gap: '6px',
                             padding: '8px 14px',
                             borderRadius: '10px',
-                            backgroundColor: '#f8fafc',
-                            border: '1px solid #cbd5e1',
-                            color: '#1e3860',
+                            backgroundColor: 'var(--bg-surface-secondary)',
+                            border: '1px solid var(--sinc-border-strong)',
+                            color: 'var(--text-primary)',
                             fontWeight: 700,
                             fontSize: '13px',
                             textDecoration: 'none'
@@ -1146,7 +1133,7 @@ export default function ProfileDetails({
                 <div
                   id="details-posts-section"
                   style={{
-                    backgroundColor: '#ffffff',
+                    backgroundColor: 'var(--bg-card)',
                     borderRadius: '16px',
                     padding: '20px',
                     border: '1.5px solid var(--border-app, #b5d2fd)',
@@ -1160,7 +1147,7 @@ export default function ProfileDetails({
                       fontWeight: 700,
                       textTransform: 'uppercase',
                       letterSpacing: '0.5px',
-                      color: '#0369a1'
+                      color: 'var(--text-link)'
                     }}
                   >
                     Recent Posts ({userPosts.length})
@@ -1170,12 +1157,12 @@ export default function ProfileDetails({
                     <div
                       style={{
                         fontSize: '13px',
-                        color: '#64748b',
+                        color: 'var(--text-muted)',
                         textAlign: 'center',
                         padding: '28px 12px',
-                        background: '#f8fafc',
+                        background: 'var(--bg-surface-secondary)',
                         borderRadius: '12px',
-                        border: '1px dashed #cbd5e1'
+                        border: '1px dashed var(--sinc-border-strong)'
                       }}
                     >
                       No posts created yet.
@@ -1190,8 +1177,8 @@ export default function ProfileDetails({
                             key={post.id}
                             style={{
                               padding: '16px',
-                              backgroundColor: '#f8fafc',
-                              border: '1px solid #cbd5e1',
+                              backgroundColor: 'var(--bg-surface-secondary)',
+                              border: '1px solid var(--sinc-border-strong)',
                               borderRadius: '14px'
                             }}
                           >
@@ -1201,21 +1188,21 @@ export default function ProfileDetails({
                                   fontSize: '11px',
                                   fontWeight: 700,
                                   textTransform: 'uppercase',
-                                  backgroundColor: '#e0f2fe',
-                                  color: '#0369a1',
+                                  backgroundColor: 'var(--sinc-brand-surface)',
+                                  color: 'var(--text-link)',
                                   padding: '2px 8px',
                                   borderRadius: '8px'
                                 }}
                               >
                                 {post.domain_id || post.domain || 'Tech'}
                               </span>
-                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                                 {formatTimeAgo(post.created_at)}
                               </span>
                             </div>
 
                             {caption && (
-                              <p style={{ fontSize: '13.5px', color: '#334155', lineHeight: 1.45, margin: '0 0 8px 0', whiteSpace: 'pre-line' }}>
+                              <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.45, margin: '0 0 8px 0', whiteSpace: 'pre-line' }}>
                                 {caption}
                               </p>
                             )}

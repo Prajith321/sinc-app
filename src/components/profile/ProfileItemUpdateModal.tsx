@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useEffect } from 'react';
 import { extractItemDetails, ITEM_TYPE_ICONS } from '../../lib/profileItemPostService';
 import { createUpdate, updateUpdate } from '../../lib/profileItemUpdateService';
@@ -32,6 +33,7 @@ function ProfileItemUpdateModalBody({
   const [imageUrl, setImageUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
   useEffect(() => {
     if (initialUpdate) {
@@ -46,12 +48,14 @@ function ProfileItemUpdateModalBody({
       setImageUrl('');
     }
     setErrorMessage('');
+    setFieldError(null);
   }, [initialUpdate, isOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!content.trim()) {
-      setErrorMessage('Please provide what changed / content for this update.');
+      setFieldError({ field: 'content', message: 'Please provide what changed / content for this update.' });
       return;
     }
 
@@ -119,14 +123,14 @@ function ProfileItemUpdateModalBody({
       <div
         className="modal-content"
         style={{
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--bg-card)',
           borderRadius: '20px',
           width: '100%',
           maxWidth: '500px',
           maxHeight: '90vh',
           overflowY: 'auto',
           boxShadow: '0 20px 40px rgba(0, 0, 0, 0.15)',
-          border: '1.5px solid #bfdbfe',
+          border: '1.5px solid var(--brand-border)',
           display: 'flex',
           flexDirection: 'column',
           animation: 'fadeIn 0.2s ease-out'
@@ -140,7 +144,7 @@ function ProfileItemUpdateModalBody({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '18px 24px',
-            borderBottom: '1px solid #e2e8f0'
+            borderBottom: '1px solid var(--border-color)'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -158,7 +162,7 @@ function ProfileItemUpdateModalBody({
               background: 'none',
               border: 'none',
               fontSize: '20px',
-              color: '#94a3b8',
+              color: 'var(--text-muted)',
               cursor: submitting ? 'not-allowed' : 'pointer',
               lineHeight: 1,
               padding: '4px'
@@ -172,8 +176,8 @@ function ProfileItemUpdateModalBody({
         <div
           style={{
             padding: '12px 24px',
-            backgroundColor: '#f8fafc',
-            borderBottom: '1px solid #e2e8f0',
+            backgroundColor: 'var(--bg-surface-secondary)',
+            borderBottom: '1px solid var(--border-color)',
             display: 'flex',
             alignItems: 'center',
             gap: '10px'
@@ -181,23 +185,23 @@ function ProfileItemUpdateModalBody({
         >
           <span style={{ fontSize: '18px' }}>{icon}</span>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#0369a1' }}>
+            <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--text-link)' }}>
               {itemType}
             </span>
-            <span style={{ fontSize: '13.5px', fontWeight: '700', color: '#1e3860' }}>
+            <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
               {details.title}
             </span>
           </div>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {errorMessage && (
             <div
               style={{
-                backgroundColor: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#dc2626',
+                backgroundColor: 'var(--sinc-danger-surface)',
+                border: '1px solid var(--danger-border)',
+                color: 'var(--sinc-danger)',
                 padding: '10px 14px',
                 borderRadius: '10px',
                 fontSize: '13px'
@@ -209,8 +213,8 @@ function ProfileItemUpdateModalBody({
 
           {/* Update Title */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>
-              Update Title <span style={{ fontWeight: '400', color: '#94a3b8' }}>(e.g. Added Supabase integration)</span>
+            <label style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-secondary)' }}>
+              Update Title <span style={{ fontWeight: '400', color: 'var(--text-muted)' }}>(e.g. Added Supabase integration)</span>
             </label>
             <input
               type="text"
@@ -221,24 +225,26 @@ function ProfileItemUpdateModalBody({
               style={{
                 padding: '10px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #cbd5e1',
+                border: '1.5px solid var(--sinc-border-strong)',
                 fontSize: '13.5px',
                 outline: 'none',
                 transition: 'border-color 0.15s ease'
               }}
-              onFocus={(e) => e.currentTarget.style.borderColor = '#2563eb'}
-              onBlur={(e) => e.currentTarget.style.borderColor = '#cbd5e1'}
+              onFocus={(e) => e.currentTarget.style.borderColor = 'var(--sinc-brand)'}
+              onBlur={(e) => e.currentTarget.style.borderColor = 'var(--sinc-border-strong)'}
             />
           </div>
 
           {/* What changed / Content */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>
-              What changed? / Details <span style={{ color: '#ef4444' }}>*</span>
+            <label style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-secondary)' }}>
+              What changed? / Details <span style={{ color: 'var(--sinc-danger)' }}>*</span>
             </label>
             <textarea
               rows={4}
               required
+              aria-invalid={fieldError?.field === 'content'}
+              aria-describedby={fieldError?.field === 'content' ? 'ProfileItemUpdateModal-content-error' : undefined}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Describe the progress, accomplishments, milestones reached..."
@@ -246,21 +252,22 @@ function ProfileItemUpdateModalBody({
               style={{
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #cbd5e1',
+                border: '1.5px solid var(--sinc-border-strong)',
                 fontSize: '13.5px',
                 fontFamily: 'inherit',
                 resize: 'vertical',
                 outline: 'none',
                 transition: 'border-color 0.15s ease'
               }}
-              onFocus={(e) => e.currentTarget.style.borderColor = '#2563eb'}
-              onBlur={(e) => e.currentTarget.style.borderColor = '#cbd5e1'}
+              onFocus={(e) => e.currentTarget.style.borderColor = 'var(--sinc-brand)'}
+              onBlur={(e) => e.currentTarget.style.borderColor = 'var(--sinc-border-strong)'}
             />
+            <FieldError id="ProfileItemUpdateModal-content-error" message={fieldError?.field === 'content' ? fieldError.message : null} />
           </div>
 
           {/* Status Dropdown */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>
+            <label style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-secondary)' }}>
               Status
             </label>
             <select
@@ -270,10 +277,10 @@ function ProfileItemUpdateModalBody({
               style={{
                 padding: '10px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #cbd5e1',
+                border: '1.5px solid var(--sinc-border-strong)',
                 fontSize: '13.5px',
-                backgroundColor: '#ffffff',
-                color: '#1e3860',
+                backgroundColor: 'var(--bg-input)',
+                color: 'var(--text-primary)',
                 fontWeight: '600',
                 outline: 'none'
               }}
@@ -287,7 +294,7 @@ function ProfileItemUpdateModalBody({
 
           {/* Optional Image URL */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>
+            <label style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-secondary)' }}>
               Optional Image URL
             </label>
             <input
@@ -299,13 +306,13 @@ function ProfileItemUpdateModalBody({
               style={{
                 padding: '10px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #cbd5e1',
+                border: '1.5px solid var(--sinc-border-strong)',
                 fontSize: '13.5px',
                 outline: 'none',
                 transition: 'border-color 0.15s ease'
               }}
-              onFocus={(e) => e.currentTarget.style.borderColor = '#2563eb'}
-              onBlur={(e) => e.currentTarget.style.borderColor = '#cbd5e1'}
+              onFocus={(e) => e.currentTarget.style.borderColor = 'var(--sinc-brand)'}
+              onBlur={(e) => e.currentTarget.style.borderColor = 'var(--sinc-border-strong)'}
             />
           </div>
 
@@ -318,8 +325,8 @@ function ProfileItemUpdateModalBody({
               style={{
                 padding: '10px 18px',
                 borderRadius: '10px',
-                backgroundColor: '#f1f5f9',
-                color: '#475569',
+                backgroundColor: 'var(--bg-surface-secondary)',
+                color: 'var(--text-secondary)',
                 border: 'none',
                 fontWeight: '600',
                 fontSize: '13.5px',
@@ -334,7 +341,7 @@ function ProfileItemUpdateModalBody({
               style={{
                 padding: '10px 22px',
                 borderRadius: '10px',
-                backgroundColor: '#2563eb',
+                backgroundColor: 'var(--sinc-brand)',
                 color: '#ffffff',
                 border: 'none',
                 fontWeight: '700',

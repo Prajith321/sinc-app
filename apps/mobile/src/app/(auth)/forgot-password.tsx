@@ -14,6 +14,8 @@ export default function ForgotPassword() {
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/sign-in'));
+
   async function submit() {
     setFormError(null);
     const parsed = forgotPasswordSchema.safeParse({ email });
@@ -39,11 +41,10 @@ export default function ForgotPassword() {
   }
 
   return (
-    <AuthScaffold title="Reset password" subtitle="Enter the email you use for SINC and we'll send you a reset link.">
+    <AuthScaffold title="Reset password" subtitle="Enter the email you use for SINC and we'll send you a reset link." onBack={back}>
       <FormError message={formError} />
       <TextField label="Email" value={email} onChangeText={setEmail} error={error} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" placeholder="you@example.com" onSubmitEditing={submit} />
       <Button title="Send reset link" onPress={submit} loading={loading} />
-      <Button title="Back to sign in" variant="ghost" onPress={() => router.back()} />
     </AuthScaffold>
   );
 }

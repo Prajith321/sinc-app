@@ -88,7 +88,7 @@ export default function Messages() {
           }}
           ListEmptyComponent={
             filter ? (
-              <EmptyState icon="search-outline" title="No matching conversations" body={`Nothing matches “${filter.trim()}”.`} />
+              <EmptyState icon="search-outline" title="No matching conversations" body={`Nothing matches “${filter.trim()}”.`} action={<Button title="Clear search" variant="secondary" icon="close" onPress={() => setFilter('')} />} />
             ) : (
               <EmptyState
                 icon="chatbubbles-outline"

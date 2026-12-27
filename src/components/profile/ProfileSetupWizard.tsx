@@ -3,7 +3,8 @@ import LocationSelector from './LocationSelector';
 import SkillMultiSelect from './SkillMultiSelect';
 import { validateLocationFields } from '../../lib/locationService';
 import { checkUsernameAvailability, calculateAge, saveStepProfile, uploadProfilePhoto, isValidUrl } from '../../lib/profileService';
-import { domains as platformDomains } from '../../data/mockData';
+import { DOMAINS } from '@sinc/shared';
+import { normalizePrivacySettings } from '../../lib/privacySettings';
 import { SKILL_OPTIONS } from '../../data/skillsData';
 import BrandLogo from '../brand/BrandLogo';
 
@@ -55,11 +56,11 @@ function SkillTagInput({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <label style={{ fontSize: '13.5px', fontWeight: '700', color: '#1e3860' }}>
+        <label style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
           {label}
         </label>
         {helper && (
-          <span style={{ fontSize: '12px', color: '#64748b' }}>{helper}</span>
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{helper}</span>
         )}
       </div>
 
@@ -75,9 +76,9 @@ function SkillTagInput({
                 gap: '5px',
                 padding: '4px 10px',
                 borderRadius: '8px',
-                backgroundColor: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                color: '#1e40af',
+                backgroundColor: 'var(--sinc-brand-surface)',
+                border: '1px solid var(--brand-border)',
+                color: 'var(--text-link)',
                 fontSize: '12.5px',
                 fontWeight: '600'
               }}
@@ -91,7 +92,7 @@ function SkillTagInput({
                   border: 'none',
                   cursor: 'pointer',
                   padding: 0,
-                  color: '#3b82f6',
+                  color: 'var(--text-link)',
                   fontSize: '14px',
                   display: 'flex',
                   alignItems: 'center'
@@ -121,7 +122,7 @@ function SkillTagInput({
             width: '100%',
             padding: '10px 14px',
             borderRadius: '10px',
-            border: '1.5px solid #cbd5e1',
+            border: '1.5px solid var(--sinc-border-strong)',
             fontSize: '13.5px',
             outline: 'none',
             boxSizing: 'border-box'
@@ -137,8 +138,8 @@ function SkillTagInput({
               left: 0,
               right: 0,
               zIndex: 30,
-              backgroundColor: '#ffffff',
-              border: '1px solid #cbd5e1',
+              backgroundColor: 'var(--bg-card)',
+              border: '1px solid var(--sinc-border-strong)',
               borderRadius: '8px',
               marginTop: '4px',
               maxHeight: '140px',
@@ -157,11 +158,11 @@ function SkillTagInput({
                   padding: '8px 12px',
                   fontSize: '13px',
                   cursor: 'pointer',
-                  borderBottom: i < filteredSuggestions.length - 1 ? '1px solid #f1f5f9' : 'none',
-                  color: '#334155'
+                  borderBottom: i < filteredSuggestions.length - 1 ? '1px solid var(--border-color)' : 'none',
+                  color: 'var(--text-secondary)'
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-surface-secondary)')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-card)')}
               >
                 + {sug}
               </div>
@@ -180,20 +181,8 @@ const POPULAR_LANGUAGES = [
   'Bengali', 'Marathi', 'Gujarati', 'Punjabi', 'Urdu'
 ];
 
-const AVAILABLE_DOMAINS = [
-  { id: 'tech', name: 'Technology' },
-  { id: 'ai', name: 'Artificial Intelligence' },
-  { id: 'ml', name: 'Machine Learning' },
-  { id: 'cybersecurity', name: 'Cybersecurity' },
-  { id: 'marketing', name: 'Marketing' },
-  { id: 'finance', name: 'Finance' },
-  { id: 'design', name: 'Design & UI/UX' },
-  { id: 'business', name: 'Business & Entrepreneurship' },
-  { id: 'education', name: 'Education' },
-  { id: 'research', name: 'Research & Science' },
-  { id: 'social_media', name: 'Social Media' },
-  { id: 'food', name: 'Food & Culinary' }
-];
+// Same names and order as everywhere else in SINC
+const AVAILABLE_DOMAINS = DOMAINS;
 
 export interface ProfileSetupWizardProps {
   profileUser?: any;
@@ -221,6 +210,8 @@ export default function ProfileSetupWizard({
     }
     return [];
   });
+  // Step 9 is the final review, not a section to save
+  const savedStepCount = completedSteps.filter((s) => s >= 1 && s <= 8).length;
   const [isStepSaving, setIsStepSaving] = useState(false);
   const [savingAction, setSavingAction] = useState<'save' | 'continue' | null>(null);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
@@ -472,7 +463,7 @@ export default function ProfileSetupWizard({
   // ----------------------------------------------------
   // STEP 4: SKILLS & EXPERTISE
   // ----------------------------------------------------
-  const [technicalSkills, setTechnicalSkills] = useState(profileUser?.skills_technical || []);
+  const [technicalSkills, setTechnicalSkills] = useState(profileUser?.skills_technical || profileUser?.skills || []);
   const [softSkills, setSoftSkills] = useState(profileUser?.skills_soft || []);
   const [programmingLanguages, setProgrammingLanguages] = useState(profileUser?.skills_languages || []);
   const [tools, setTools] = useState(profileUser?.skills_tools || []);
@@ -505,12 +496,9 @@ export default function ProfileSetupWizard({
   // ----------------------------------------------------
   // STEP 7: PRIVACY SETTINGS
   // ----------------------------------------------------
-  const [privacySettings, setPrivacySettings] = useState(() => ({
-    dob_visibility: profileUser?.privacy_settings?.dob_visibility || 'followers',
-    gender_visibility: profileUser?.privacy_settings?.gender_visibility || 'only_me',
-    location_visibility: profileUser?.privacy_settings?.location_visibility || 'followers',
-    profile_visibility: profileUser?.privacy_settings?.profile_visibility || 'everyone'
-  }));
+  const [privacySettings, setPrivacySettings] = useState(() =>
+    normalizePrivacySettings(profileUser?.privacy_settings, profileUser?.is_private)
+  );
 
   // ----------------------------------------------------
   // STEP 8: DOMAIN SELECTION
@@ -591,7 +579,7 @@ export default function ProfileSetupWizard({
           avatarUrl: avatarUrl,
           date_of_birth: dateOfBirth || null,
           gender,
-          gender_custom: gender === 'custom' ? customGender.trim() : null,
+          gender_custom: gender === 'other' ? customGender.trim() : null,
           bio: bio.trim(),
           languages,
           professional_photo_url: professionalPhotoUrl || null
@@ -721,7 +709,9 @@ export default function ProfileSetupWizard({
       const res = await saveStepProfile(profileUser?.id, currentStep, stepData);
       if (res.success) {
         setCompletedSteps((prev) => Array.from(new Set([...prev, currentStep])));
-        if (res.serverSaved) {
+        if (res.warning) {
+          setSaveSuccessMessage(`⚠️ ${res.warning}`);
+        } else if (res.serverSaved) {
           setSaveSuccessMessage('✓ Saved to server');
         } else {
           setSaveSuccessMessage('⚠️ Saved locally (server migration pending)');
@@ -934,9 +924,9 @@ export default function ProfileSetupWizard({
 
     try {
       await onSave?.(payload);
-    } catch (err) {
+    } catch (err: any) {
       console.error('[ProfileSetupWizard] Save failed:', err);
-      setErrors({ submit: 'Failed to save profile. Please check your network and try again.' });
+      setErrors({ submit: err?.message || 'Failed to save profile. Please check your network and try again.' });
       setIsSaving(false);
     }
   };
@@ -949,7 +939,7 @@ export default function ProfileSetupWizard({
     maxHeight: '100%',
     minHeight: 0,
     margin: '0 auto',
-    backgroundColor: '#ffffff',
+    backgroundColor: 'var(--bg-card)',
     borderRadius: '20px',
     padding: '24px 24px 20px',
     boxShadow: '0 8px 32px rgba(0, 0, 0, 0.08)',
@@ -963,7 +953,7 @@ export default function ProfileSetupWizard({
   const questionHeadingStyle: React.CSSProperties = {
     fontSize: '22px',
     fontWeight: '800',
-    color: '#1e3860',
+    color: 'var(--text-primary)',
     margin: '0 0 6px 0',
     letterSpacing: '-0.3px',
     lineHeight: '1.3'
@@ -971,7 +961,7 @@ export default function ProfileSetupWizard({
 
   const helperTextStyle: React.CSSProperties = {
     fontSize: '13.5px',
-    color: '#64748b',
+    color: 'var(--text-muted)',
     margin: '0 0 16px 0',
     lineHeight: '1.45'
   };
@@ -980,7 +970,7 @@ export default function ProfileSetupWizard({
     width: '100%',
     padding: '12px 14px',
     borderRadius: '10px',
-    border: '1.5px solid #cbd5e1',
+    border: '1.5px solid var(--sinc-border-strong)',
     fontSize: '14px',
     outline: 'none',
     boxSizing: 'border-box',
@@ -991,12 +981,12 @@ export default function ProfileSetupWizard({
     display: 'block',
     fontSize: '13.5px',
     fontWeight: '700',
-    color: '#1e3860',
+    color: 'var(--text-primary)',
     marginBottom: '6px'
   };
 
   const errorTextStyle: React.CSSProperties = {
-    color: '#dc2626',
+    color: 'var(--sinc-danger)',
     fontSize: '12.5px',
     fontWeight: '600',
     marginTop: '4px'
@@ -1026,17 +1016,17 @@ export default function ProfileSetupWizard({
             flexDirection: 'column',
             gap: '8px',
             paddingBottom: '16px',
-            borderBottom: '1.5px solid #e2e8f0'
+            borderBottom: '1.5px solid var(--border-color)'
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <BrandLogo size={20} alt="" />
-              <span style={{ fontSize: '12px', fontWeight: '800', color: '#2563eb', letterSpacing: '0.8px', textTransform: 'uppercase' }}>
-                STEP {currentStep} OF 9
+              <span style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-link)', letterSpacing: '0.8px', textTransform: 'uppercase' }}>
+                {currentStep === 9 ? 'Final review' : `Step ${currentStep} of 8`}
               </span>
             </div>
-            <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: '600' }}>
               {currentStep === 1 && 'Basic Information'}
               {currentStep === 2 && 'Location Details'}
               {currentStep === 3 && 'Profession & Role'}
@@ -1069,7 +1059,7 @@ export default function ProfileSetupWizard({
                     flex: 1,
                     height: '8px',
                     borderRadius: '4px',
-                    backgroundColor: isCompleted ? '#16a34a' : isCurrent ? '#2563eb' : '#e2e8f0',
+                    backgroundColor: isCompleted ? '#16a34a' : isCurrent ? 'var(--sinc-brand)' : 'var(--sinc-border)',
                     cursor: (isCompleted || s <= currentStep || currentStep === 9) ? 'pointer' : 'default',
                     transition: 'all 0.25s ease'
                   }}
@@ -1080,16 +1070,16 @@ export default function ProfileSetupWizard({
 
           {/* Saved Steps Summary Badge */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-            <span style={{ color: '#64748b' }}>
+            <span style={{ color: 'var(--text-muted)' }}>
               Progress:{' '}
-              <strong style={{ color: completedSteps.length > 0 ? '#16a34a' : '#2563eb' }}>
-                {completedSteps.length} of 8 steps saved
+              <strong style={{ color: savedStepCount > 0 ? 'var(--sinc-success)' : 'var(--text-link)' }}>
+                {savedStepCount} of 8 steps saved
               </strong>
             </span>
             {saveSuccessMessage && (
               <span
                 style={{
-                  color: saveSuccessMessage.includes('⚠️') ? '#b45309' : '#16a34a',
+                  color: saveSuccessMessage.includes('⚠️') ? 'var(--sinc-warning)' : 'var(--sinc-success)',
                   fontWeight: '700',
                   display: 'flex',
                   alignItems: 'center',
@@ -1147,7 +1137,7 @@ export default function ProfileSetupWizard({
                 placeholder="Enter your first name"
                 style={{
                   ...inputStyle,
-                  borderColor: errors.firstName ? '#dc2626' : '#cbd5e1'
+                  borderColor: errors.firstName ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                 }}
               />
               {errors.firstName && <div style={errorTextStyle}>{errors.firstName}</div>}
@@ -1157,7 +1147,7 @@ export default function ProfileSetupWizard({
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <label style={fieldLabelStyle}>Do you have a last name?</label>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Optional</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Optional</span>
               </div>
               <input
                 type="text"
@@ -1183,10 +1173,10 @@ export default function ProfileSetupWizard({
                   style={{
                     ...inputStyle,
                     paddingLeft: '32px',
-                    borderColor: errors.username ? '#dc2626' : usernameStatus.state === 'available' ? '#16a34a' : '#cbd5e1'
+                    borderColor: errors.username ? 'var(--sinc-danger)' : usernameStatus.state === 'available' ? 'var(--sinc-success)' : 'var(--sinc-border-strong)'
                   }}
                 />
-                <span style={{ position: 'absolute', left: '12px', top: '12px', color: '#94a3b8', fontWeight: '700' }}>
+                <span style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)', fontWeight: '700' }}>
                   @
                 </span>
               </div>
@@ -1200,10 +1190,10 @@ export default function ProfileSetupWizard({
                     fontWeight: '600',
                     color:
                       usernameStatus.state === 'available'
-                        ? '#16a34a'
+                        ? 'var(--sinc-success)'
                         : usernameStatus.state === 'taken' || usernameStatus.state === 'error'
-                        ? '#dc2626'
-                        : '#64748b'
+                        ? 'var(--sinc-danger)'
+                        : 'var(--text-muted)'
                   }}
                 >
                   {usernameStatus.message}
@@ -1216,9 +1206,9 @@ export default function ProfileSetupWizard({
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <label style={fieldLabelStyle}>Would you like to add a profile photo?</label>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Optional</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Optional</span>
               </div>
-              <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#64748b' }}>
+              <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: 'var(--text-muted)' }}>
                 Optional — you can always upload or change one later.
               </p>
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
@@ -1227,13 +1217,13 @@ export default function ProfileSetupWizard({
                     width: '64px',
                     height: '64px',
                     borderRadius: '50%',
-                    backgroundColor: '#e2e8f0',
+                    backgroundColor: 'var(--sinc-border)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     overflow: 'hidden',
-                    border: '2px solid #b5d2fd',
-                    color: '#1e3860',
+                    border: '2px solid var(--border-color)',
+                    color: 'var(--text-primary)',
                     fontWeight: '800',
                     fontSize: '22px'
                   }}
@@ -1252,9 +1242,9 @@ export default function ProfileSetupWizard({
                     style={{
                       padding: '8px 16px',
                       borderRadius: '8px',
-                      backgroundColor: '#eff6ff',
-                      border: '1px solid #bfdbfe',
-                      color: '#1e40af',
+                      backgroundColor: 'var(--sinc-brand-surface)',
+                      border: '1px solid var(--brand-border)',
+                      color: 'var(--text-link)',
                       fontWeight: '700',
                       fontSize: '13px',
                       cursor: 'pointer'
@@ -1269,9 +1259,9 @@ export default function ProfileSetupWizard({
                       style={{
                         padding: '8px 14px',
                         borderRadius: '8px',
-                        backgroundColor: '#fef2f2',
-                        border: '1px solid #fecaca',
-                        color: '#dc2626',
+                        backgroundColor: 'var(--sinc-danger-surface)',
+                        border: '1px solid var(--danger-border)',
+                        color: 'var(--sinc-danger)',
                         fontWeight: '600',
                         fontSize: '13px',
                         cursor: 'pointer'
@@ -1296,9 +1286,9 @@ export default function ProfileSetupWizard({
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <label style={fieldLabelStyle}>Would you like to add a professional photo?</label>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Optional</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Optional</span>
               </div>
-              <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#64748b' }}>
+              <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: 'var(--text-muted)' }}>
                 This is a separate, formal photo for your professional profile — not the same as your avatar.
               </p>
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
@@ -1307,13 +1297,13 @@ export default function ProfileSetupWizard({
                     width: '80px',
                     height: '80px',
                     borderRadius: '14px',
-                    backgroundColor: '#f1f5f9',
+                    backgroundColor: 'var(--bg-surface-secondary)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     overflow: 'hidden',
-                    border: '2px dashed #94a3b8',
-                    color: '#64748b',
+                    border: '2px dashed var(--sinc-border-strong)',
+                    color: 'var(--text-muted)',
                     fontWeight: '700',
                     fontSize: '12px',
                     textAlign: 'center',
@@ -1338,9 +1328,9 @@ export default function ProfileSetupWizard({
                     style={{
                       padding: '8px 16px',
                       borderRadius: '8px',
-                      backgroundColor: '#f0f9ff',
-                      border: '1px solid #bae6fd',
-                      color: '#0369a1',
+                      backgroundColor: 'var(--sinc-brand-surface)',
+                      border: '1px solid var(--brand-border)',
+                      color: 'var(--text-link)',
                       fontWeight: '700',
                       fontSize: '13px',
                       cursor: 'pointer'
@@ -1355,9 +1345,9 @@ export default function ProfileSetupWizard({
                       style={{
                         padding: '8px 14px',
                         borderRadius: '8px',
-                        backgroundColor: '#fef2f2',
-                        border: '1px solid #fecaca',
-                        color: '#dc2626',
+                        backgroundColor: 'var(--sinc-danger-surface)',
+                        border: '1px solid var(--danger-border)',
+                        color: 'var(--sinc-danger)',
                         fontWeight: '600',
                         fontSize: '13px',
                         cursor: 'pointer'
@@ -1383,7 +1373,7 @@ export default function ProfileSetupWizard({
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <label style={fieldLabelStyle}>When were you born?</label>
-                  <span style={{ fontSize: '12px', color: '#64748b' }}>Optional</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Optional</span>
                 </div>
                 <input
                   type="date"
@@ -1391,7 +1381,7 @@ export default function ProfileSetupWizard({
                   onChange={(e) => setDateOfBirth(e.target.value)}
                   style={inputStyle}
                 />
-                <span style={{ fontSize: '11.5px', color: '#64748b', display: 'block', marginTop: '4px' }}>
+                <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>
                   This helps us calculate your age.
                 </span>
               </div>
@@ -1402,16 +1392,16 @@ export default function ProfileSetupWizard({
                   style={{
                     padding: '12px 14px',
                     borderRadius: '10px',
-                    backgroundColor: '#f8fafc',
-                    border: '1.5px solid #e2e8f0',
+                    backgroundColor: 'var(--bg-surface-secondary)',
+                    border: '1.5px solid var(--border-color)',
                     fontSize: '14px',
                     fontWeight: '700',
-                    color: derivedAge !== null ? '#1e3860' : '#94a3b8'
+                    color: derivedAge !== null ? 'var(--text-primary)' : 'var(--text-muted)'
                   }}
                 >
                   {derivedAge !== null ? `${derivedAge} years old` : 'Calculated automatically'}
                 </div>
-                <span style={{ fontSize: '11.5px', color: '#64748b', display: 'block', marginTop: '4px' }}>
+                <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>
                   Age is derived automatically and protected by privacy settings.
                 </span>
               </div>
@@ -1421,7 +1411,7 @@ export default function ProfileSetupWizard({
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <label style={fieldLabelStyle}>How do you identify?</label>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Optional</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Optional</span>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
                 {[
@@ -1439,9 +1429,9 @@ export default function ProfileSetupWizard({
                       padding: '8px 14px',
                       borderRadius: '8px',
                       border: '1.5px solid',
-                      borderColor: gender === g.id ? '#2563eb' : '#cbd5e1',
-                      backgroundColor: gender === g.id ? '#eff6ff' : '#ffffff',
-                      color: gender === g.id ? '#1e40af' : '#475569',
+                      borderColor: gender === g.id ? 'var(--sinc-brand)' : 'var(--sinc-border-strong)',
+                      backgroundColor: gender === g.id ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                      color: gender === g.id ? 'var(--text-link)' : 'var(--text-secondary)',
                       fontWeight: '700',
                       fontSize: '13px',
                       cursor: 'pointer'
@@ -1469,7 +1459,7 @@ export default function ProfileSetupWizard({
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <label style={fieldLabelStyle}>How would you describe yourself?</label>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>{bio.length}/250</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{bio.length}/250</span>
               </div>
               <textarea
                 value={bio}
@@ -1522,17 +1512,17 @@ export default function ProfileSetupWizard({
             {/* Privacy note */}
             <div
               style={{
-                backgroundColor: '#f0f9ff',
-                border: '1px solid #bae6fd',
+                backgroundColor: 'var(--sinc-brand-surface)',
+                border: '1px solid var(--brand-border)',
                 borderRadius: '12px',
                 padding: '12px 16px',
                 fontSize: '12.5px',
-                color: '#0369a1',
+                color: 'var(--text-link)',
                 lineHeight: '1.4'
               }}
             >
-              🔒 <strong>Privacy guarantee:</strong> Your public profile will only show your city and state (e.g.{' '}
-              <em>📍 {locationData.city || 'Mangaluru'}, {locationData.state || 'Karnataka'}</em>). Specific flat, street, and coordinates are never publicly exposed.
+              🔒 <strong>Who sees this:</strong> your followers, unless you choose otherwise in Privacy Settings. They see your city, state and country (e.g.{' '}
+              <em>📍 {locationData.city || 'Mangaluru'}, {locationData.state || 'Karnataka'}</em>). Your street address and coordinates are visible only to you.
             </div>
           </div>
         )}
@@ -1571,8 +1561,8 @@ export default function ProfileSetupWizard({
                     padding: '14px 8px',
                     borderRadius: '14px',
                     border: '2px solid',
-                    borderColor: professionType === p.id ? '#2563eb' : '#e2e8f0',
-                    backgroundColor: professionType === p.id ? '#eff6ff' : '#ffffff',
+                    borderColor: professionType === p.id ? 'var(--sinc-brand)' : 'var(--border-color)',
+                    backgroundColor: professionType === p.id ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
                     cursor: 'pointer',
                     gap: '6px',
                     transition: 'all 0.15s ease'
@@ -1583,7 +1573,7 @@ export default function ProfileSetupWizard({
                     style={{
                       fontSize: '13px',
                       fontWeight: '700',
-                      color: professionType === p.id ? '#1e40af' : '#334155'
+                      color: professionType === p.id ? 'var(--text-link)' : 'var(--text-secondary)'
                     }}
                   >
                     {p.label}
@@ -1594,8 +1584,8 @@ export default function ProfileSetupWizard({
 
             {/* ---------------- STUDENT BRANCH ---------------- */}
             {professionType === 'student' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#1e3860', margin: 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-primary)', margin: 0 }}>
                   🎓 Student Profile
                 </h3>
 
@@ -1608,7 +1598,7 @@ export default function ProfileSetupWizard({
                     placeholder="Enter institution, college, or university"
                     style={{
                       ...inputStyle,
-                      borderColor: errors.studentInstitution ? '#dc2626' : '#cbd5e1'
+                      borderColor: errors.studentInstitution ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                     }}
                   />
                   {errors.studentInstitution && <div style={errorTextStyle}>{errors.studentInstitution}</div>}
@@ -1623,7 +1613,7 @@ export default function ProfileSetupWizard({
                     placeholder="Enter course or program (e.g. B.Tech Computer Science)"
                     style={{
                       ...inputStyle,
-                      borderColor: errors.studentCourse ? '#dc2626' : '#cbd5e1'
+                      borderColor: errors.studentCourse ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                     }}
                   />
                   {errors.studentCourse && <div style={errorTextStyle}>{errors.studentCourse}</div>}
@@ -1655,8 +1645,8 @@ export default function ProfileSetupWizard({
 
             {/* ---------------- EMPLOYEE BRANCH ---------------- */}
             {professionType === 'employee' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#1e3860', margin: 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-primary)', margin: 0 }}>
                   💼 Professional Profile
                 </h3>
 
@@ -1670,7 +1660,7 @@ export default function ProfileSetupWizard({
                       placeholder="e.g. Software Engineer"
                       style={{
                         ...inputStyle,
-                        borderColor: errors.employeeJobTitle ? '#dc2626' : '#cbd5e1'
+                        borderColor: errors.employeeJobTitle ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                       }}
                     />
                     {errors.employeeJobTitle && <div style={errorTextStyle}>{errors.employeeJobTitle}</div>}
@@ -1685,7 +1675,7 @@ export default function ProfileSetupWizard({
                       placeholder="e.g. Google, Microsoft, Startup"
                       style={{
                         ...inputStyle,
-                        borderColor: errors.employeeCompany ? '#dc2626' : '#cbd5e1'
+                        borderColor: errors.employeeCompany ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                       }}
                     />
                     {errors.employeeCompany && <div style={errorTextStyle}>{errors.employeeCompany}</div>}
@@ -1807,8 +1797,8 @@ export default function ProfileSetupWizard({
 
             {/* ---------------- FREELANCER BRANCH ---------------- */}
             {professionType === 'freelancer' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#1e3860', margin: 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-primary)', margin: 0 }}>
                   💻 Freelancer Profile
                 </h3>
 
@@ -1869,8 +1859,8 @@ export default function ProfileSetupWizard({
 
             {/* ---------------- SELF-EMPLOYED BRANCH ---------------- */}
             {professionType === 'self_employed' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#1e3860', margin: 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-primary)', margin: 0 }}>
                   🏢 Self-Employed Profile
                 </h3>
 
@@ -1935,8 +1925,8 @@ export default function ProfileSetupWizard({
 
             {/* ---------------- OTHER BRANCH ---------------- */}
             {professionType === 'other' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#1e3860', margin: 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-primary)', margin: 0 }}>
                   ➕ Custom Profession
                 </h3>
 
@@ -1949,7 +1939,7 @@ export default function ProfileSetupWizard({
                     placeholder="e.g. Creative Artist, Researcher, Community Organizer"
                     style={{
                       ...inputStyle,
-                      borderColor: errors.customProfession ? '#dc2626' : '#cbd5e1'
+                      borderColor: errors.customProfession ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                     }}
                   />
                   {errors.customProfession && <div style={errorTextStyle}>{errors.customProfession}</div>}
@@ -2073,11 +2063,11 @@ export default function ProfileSetupWizard({
                 placeholder="https://yourportfolio.com"
                 style={{
                   ...inputStyle,
-                  borderColor: errors.portfolioUrl ? '#ef4444' : '#cbd5e1'
+                  borderColor: errors.portfolioUrl ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                 }}
               />
               {errors.portfolioUrl && (
-                <div style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', fontWeight: '600' }}>
+                <div style={{ fontSize: '12px', color: 'var(--sinc-danger)', marginTop: '4px', fontWeight: '600' }}>
                   {errors.portfolioUrl}
                 </div>
               )}
@@ -2096,11 +2086,11 @@ export default function ProfileSetupWizard({
                 placeholder="https://github.com/username"
                 style={{
                   ...inputStyle,
-                  borderColor: errors.githubUrl ? '#ef4444' : '#cbd5e1'
+                  borderColor: errors.githubUrl ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                 }}
               />
               {errors.githubUrl && (
-                <div style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', fontWeight: '600' }}>
+                <div style={{ fontSize: '12px', color: 'var(--sinc-danger)', marginTop: '4px', fontWeight: '600' }}>
                   {errors.githubUrl}
                 </div>
               )}
@@ -2119,11 +2109,11 @@ export default function ProfileSetupWizard({
                 placeholder="https://linkedin.com/in/username"
                 style={{
                   ...inputStyle,
-                  borderColor: errors.linkedinUrl ? '#ef4444' : '#cbd5e1'
+                  borderColor: errors.linkedinUrl ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                 }}
               />
               {errors.linkedinUrl && (
-                <div style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', fontWeight: '600' }}>
+                <div style={{ fontSize: '12px', color: 'var(--sinc-danger)', marginTop: '4px', fontWeight: '600' }}>
                   {errors.linkedinUrl}
                 </div>
               )}
@@ -2143,21 +2133,21 @@ export default function ProfileSetupWizard({
                         justifyContent: 'space-between',
                         padding: '8px 12px',
                         borderRadius: '8px',
-                        backgroundColor: '#f8fafc',
-                        border: '1px solid #e2e8f0',
+                        backgroundColor: 'var(--bg-surface-secondary)',
+                        border: '1px solid var(--border-color)',
                         fontSize: '13px'
                       }}
                     >
                       <div>
                         <strong>{item.title}: </strong>
-                        <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb' }}>
+                        <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text-link)' }}>
                           {item.url}
                         </a>
                       </div>
                       <button
                         type="button"
                         onClick={() => setOtherLinks(otherLinks.filter((_: any, i: number) => i !== index))}
-                        style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: '13px' }}
+                        style={{ background: 'none', border: 'none', color: 'var(--sinc-danger)', cursor: 'pointer', fontSize: '13px' }}
                       >
                         ✕
                       </button>
@@ -2195,9 +2185,9 @@ export default function ProfileSetupWizard({
                   style={{
                     padding: '10px 16px',
                     borderRadius: '10px',
-                    backgroundColor: '#eff6ff',
-                    border: '1.5px solid #bfdbfe',
-                    color: '#1e40af',
+                    backgroundColor: 'var(--sinc-brand-surface)',
+                    border: '1.5px solid var(--brand-border)',
+                    color: 'var(--text-link)',
                     fontWeight: '700',
                     fontSize: '13px',
                     cursor: 'pointer'
@@ -2246,9 +2236,9 @@ export default function ProfileSetupWizard({
                         padding: '10px 18px',
                         borderRadius: '10px',
                         border: '1.5px solid',
-                        borderColor: isSelected ? '#2563eb' : '#cbd5e1',
-                        backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                        color: isSelected ? '#1e40af' : '#334155',
+                        borderColor: isSelected ? 'var(--sinc-brand)' : 'var(--sinc-border-strong)',
+                        backgroundColor: isSelected ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                        color: isSelected ? 'var(--text-link)' : 'var(--text-secondary)',
                         fontWeight: '700',
                         fontSize: '13.5px',
                         cursor: 'pointer'
@@ -2282,9 +2272,9 @@ export default function ProfileSetupWizard({
                         padding: '8px 14px',
                         borderRadius: '8px',
                         border: '1.5px solid',
-                        borderColor: isSelected ? '#2563eb' : '#cbd5e1',
-                        backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                        color: isSelected ? '#1e40af' : '#475569',
+                        borderColor: isSelected ? 'var(--sinc-brand)' : 'var(--sinc-border-strong)',
+                        backgroundColor: isSelected ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                        color: isSelected ? 'var(--text-link)' : 'var(--text-secondary)',
                         fontWeight: '600',
                         fontSize: '13px',
                         cursor: 'pointer'
@@ -2319,7 +2309,7 @@ export default function ProfileSetupWizard({
             </div>
 
             {/* 1. Profile Visibility */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <label style={fieldLabelStyle}>Who can view your profile?</label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
                 {[
@@ -2335,9 +2325,9 @@ export default function ProfileSetupWizard({
                       gap: '10px',
                       padding: '10px 12px',
                       borderRadius: '10px',
-                      backgroundColor: privacySettings.profile_visibility === opt.id ? '#eff6ff' : '#ffffff',
+                      backgroundColor: privacySettings.profile_visibility === opt.id ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
                       border: '1.5px solid',
-                      borderColor: privacySettings.profile_visibility === opt.id ? '#2563eb' : '#e2e8f0',
+                      borderColor: privacySettings.profile_visibility === opt.id ? 'var(--sinc-brand)' : 'var(--border-color)',
                       cursor: 'pointer'
                     }}
                   >
@@ -2349,8 +2339,8 @@ export default function ProfileSetupWizard({
                       style={{ marginTop: '2px' }}
                     />
                     <div>
-                      <div style={{ fontSize: '13.5px', fontWeight: '700', color: '#1e3860' }}>{opt.title}</div>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>{opt.desc}</div>
+                      <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>{opt.title}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{opt.desc}</div>
                     </div>
                   </label>
                 ))}
@@ -2359,7 +2349,7 @@ export default function ProfileSetupWizard({
 
             {/* 2. Granular Toggles */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: '800', color: '#1e3860', margin: 0 }}>
+              <h3 style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)', margin: 0 }}>
                 Field Visibility Controls
               </h3>
 
@@ -2388,15 +2378,15 @@ export default function ProfileSetupWizard({
                     justifyContent: 'space-between',
                     padding: '12px 14px',
                     borderRadius: '12px',
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #e2e8f0',
+                    backgroundColor: 'var(--bg-card)',
+                    border: '1px solid var(--border-color)',
                     flexWrap: 'wrap',
                     gap: '10px'
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: '13.5px', fontWeight: '700', color: '#1e3860' }}>{item.label}</div>
-                    <div style={{ fontSize: '11.5px', color: '#64748b' }}>{item.helper}</div>
+                    <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>{item.label}</div>
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{item.helper}</div>
                   </div>
 
                   <select
@@ -2407,10 +2397,10 @@ export default function ProfileSetupWizard({
                     style={{
                       padding: '6px 12px',
                       borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
+                      border: '1px solid var(--sinc-border-strong)',
                       fontSize: '13px',
-                      backgroundColor: '#f8fafc',
-                      color: '#1e3860',
+                      backgroundColor: 'var(--bg-surface-secondary)',
+                      color: 'var(--text-primary)',
                       fontWeight: '600'
                     }}
                   >
@@ -2470,9 +2460,9 @@ export default function ProfileSetupWizard({
                       padding: '12px 14px',
                       borderRadius: '12px',
                       border: '2px solid',
-                      borderColor: isSelected ? '#2563eb' : '#e2e8f0',
-                      backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                      color: isSelected ? '#1e40af' : '#334155',
+                      borderColor: isSelected ? 'var(--sinc-brand)' : 'var(--border-color)',
+                      backgroundColor: isSelected ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                      color: isSelected ? 'var(--text-link)' : 'var(--text-secondary)',
                       fontWeight: '700',
                       fontSize: '13px',
                       cursor: 'pointer',
@@ -2486,7 +2476,7 @@ export default function ProfileSetupWizard({
                         width: '20px',
                         height: '20px',
                         borderRadius: '50%',
-                        backgroundColor: isSelected ? '#2563eb' : '#e2e8f0',
+                        backgroundColor: isSelected ? 'var(--sinc-brand)' : 'var(--sinc-border)',
                         color: '#ffffff',
                         display: 'flex',
                         alignItems: 'center',
@@ -2504,7 +2494,7 @@ export default function ProfileSetupWizard({
 
             {errors.domains && <div style={errorTextStyle}>{errors.domains}</div>}
 
-            <div style={{ fontSize: '12.5px', color: '#64748b' }}>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
               Selected ({selectedDomains.length}):{' '}
               {selectedDomains
                 .map((id: string) => AVAILABLE_DOMAINS.find((d) => d.id === id)?.name || id)
@@ -2526,18 +2516,18 @@ export default function ProfileSetupWizard({
             </div>
 
             {/* Review Section 1: Basic Info */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     1. Basic Information
                   </span>
                   {completedSteps.includes(1) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2545,7 +2535,7 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(1)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
@@ -2558,15 +2548,15 @@ export default function ProfileSetupWizard({
                       width: '48px',
                       height: '48px',
                       borderRadius: '50%',
-                      backgroundColor: '#e2e8f0',
+                      backgroundColor: 'var(--sinc-border)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       overflow: 'hidden',
                       fontWeight: '800',
                       fontSize: '18px',
-                      color: '#1e3860',
-                      border: '2px solid #b5d2fd'
+                      color: 'var(--text-primary)',
+                      border: '2px solid var(--border-color)'
                     }}
                   >
                     {avatarUrl ? <img src={avatarUrl} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (firstName[0] || 'U')}
@@ -2577,15 +2567,15 @@ export default function ProfileSetupWizard({
                       width: '42px',
                       height: '52px',
                       borderRadius: '10px',
-                      backgroundColor: '#e2e8f0',
+                      backgroundColor: 'var(--sinc-border)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       overflow: 'hidden',
                       fontWeight: '800',
                       fontSize: '14px',
-                      color: '#1e3860',
-                      border: '2px solid #b5d2fd'
+                      color: 'var(--text-primary)',
+                      border: '2px solid var(--border-color)'
                     }}
                   >
                     {(professionalPhotoUrl || avatarUrl) ? (
@@ -2596,18 +2586,18 @@ export default function ProfileSetupWizard({
                   </div>
                 </div>
                 <div>
-                  <div style={{ fontSize: '15px', fontWeight: '800', color: '#1e3860' }}>
+                  <div style={{ fontSize: '15px', fontWeight: '800', color: 'var(--text-primary)' }}>
                     {firstName} {lastName}
                   </div>
-                  <div style={{ fontSize: '13px', color: '#64748b' }}>@{username}</div>
+                  <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>@{username}</div>
                   {derivedAge !== null && (
-                    <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                       Age: {derivedAge} • Gender: {gender}
                     </div>
                   )}
-                  {bio && <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: '#334155' }}>"{bio}"</p>}
+                  {bio && <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>"{bio}"</p>}
                   {languages.length > 0 && (
-                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
                       Languages: {languages.join(', ')}
                     </div>
                   )}
@@ -2616,18 +2606,18 @@ export default function ProfileSetupWizard({
             </div>
 
             {/* Review Section 2: Location */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     2. Location
                   </span>
                   {completedSteps.includes(2) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2635,32 +2625,32 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(2)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
               </div>
-              <div style={{ fontSize: '14px', color: '#1e3860', fontWeight: '600' }}>
+              <div style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: '600' }}>
                 📍 {locationData.city || 'City'}, {locationData.state || 'State'} ({locationData.country || 'India'})
               </div>
-              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
                 PIN: {locationData.pincode || 'N/A'} • Area: {locationData.area || 'N/A'}
               </div>
             </div>
 
             {/* Review Section 3: Profession */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     3. Profession ({professionType.toUpperCase()})
                   </span>
                   {completedSteps.includes(3) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2668,52 +2658,52 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(3)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
               </div>
               {professionType === 'student' && (
-                <div style={{ fontSize: '13.5px', color: '#334155' }}>
+                <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
                   <strong>{studentCourse}</strong> at <strong>{studentInstitution}</strong> (Graduating {studentGradYear})
                 </div>
               )}
               {professionType === 'employee' && (
-                <div style={{ fontSize: '13.5px', color: '#334155' }}>
+                <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
                   <strong>{employeeJobTitle}</strong> at <strong>{employeeCompany}</strong> ({employeeEmploymentType}, {employeeWorkLocation})
                 </div>
               )}
               {professionType === 'freelancer' && (
-                <div style={{ fontSize: '13.5px', color: '#334155' }}>
+                <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
                   <strong>{freelancerTitle}</strong> ({freelancerWorkLocation})
                   {freelancerServices.length > 0 && <div>Services: {freelancerServices.join(', ')}</div>}
                 </div>
               )}
               {professionType === 'self_employed' && (
-                <div style={{ fontSize: '13.5px', color: '#334155' }}>
+                <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
                   <strong>{selfRole || selfProfession}</strong> at <strong>{selfBusinessName || 'Independent'}</strong>
                 </div>
               )}
               {professionType === 'other' && (
-                <div style={{ fontSize: '13.5px', color: '#334155' }}>
+                <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
                   <strong>{customProfession}</strong>
                 </div>
               )}
             </div>
 
             {/* Review Section 4: Skills */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     4. Skills & Expertise
                   </span>
                   {completedSteps.includes(4) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2721,14 +2711,14 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(4)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 {[...technicalSkills, ...programmingLanguages, ...tools, ...technologies, ...softSkills, ...areasOfExpertise].slice(0, 10).map((s, i) => (
-                  <span key={i} style={{ padding: '3px 8px', borderRadius: '6px', backgroundColor: '#e0f2fe', color: '#0369a1', fontSize: '12px', fontWeight: '600' }}>
+                  <span key={i} style={{ padding: '3px 8px', borderRadius: '6px', backgroundColor: 'var(--sinc-brand-surface)', color: 'var(--text-link)', fontSize: '12px', fontWeight: '600' }}>
                     {s}
                   </span>
                 ))}
@@ -2736,18 +2726,18 @@ export default function ProfileSetupWizard({
             </div>
 
             {/* Review Section 5: Portfolio & Links */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     5. Portfolio & Links
                   </span>
                   {completedSteps.includes(5) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2755,34 +2745,34 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(5)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
               </div>
-              <div style={{ fontSize: '13px', color: '#334155', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {portfolioUrl && <div>🌐 Portfolio: {portfolioUrl}</div>}
                 {githubUrl && <div>🐙 GitHub: {githubUrl}</div>}
                 {linkedinUrl && <div>💼 LinkedIn: {linkedinUrl}</div>}
                 {!portfolioUrl && !githubUrl && !linkedinUrl && otherLinks.length === 0 && (
-                  <span style={{ color: '#94a3b8' }}>None provided (Optional)</span>
+                  <span style={{ color: 'var(--text-muted)' }}>None provided (Optional)</span>
                 )}
               </div>
             </div>
 
             {/* Review Section 6: Preferences */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     6. Work Preferences
                   </span>
                   {completedSteps.includes(6) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2790,29 +2780,29 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(6)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
               </div>
-              <div style={{ fontSize: '13px', color: '#334155' }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                 Location: <strong>{preferredWorkLocation.join(', ') || 'Any'}</strong> • Roles: <strong>{preferredRoleTypes.join(', ') || 'Any'}</strong>
               </div>
             </div>
 
             {/* Review Section 7: Privacy */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     7. Privacy & Visibility
                   </span>
                   {completedSteps.includes(7) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2820,29 +2810,29 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(7)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
               </div>
-              <div style={{ fontSize: '12.5px', color: '#475569' }}>
+              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
                 Profile visibility: <strong>{privacySettings.profile_visibility}</strong> • DOB visibility: <strong>{privacySettings.dob_visibility}</strong>
               </div>
             </div>
 
             {/* Review Section 8: Domains */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface-secondary)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
                     8. Domains & Communities
                   </span>
                   {completedSteps.includes(8) ? (
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#16a34a', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
                       Saved ✓
                     </span>
                   ) : (
-                    <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', backgroundColor: 'var(--bg-surface-secondary)', padding: '2px 8px', borderRadius: '6px' }}>
                       Not completed
                     </span>
                   )}
@@ -2850,14 +2840,14 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={() => handleEditSection(8)}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-link)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Edit
                 </button>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 {selectedDomains.map((id: string) => (
-                  <span key={id} style={{ padding: '3px 8px', borderRadius: '6px', backgroundColor: '#eff6ff', color: '#1e40af', fontSize: '12px', fontWeight: '700' }}>
+                  <span key={id} style={{ padding: '3px 8px', borderRadius: '6px', backgroundColor: 'var(--sinc-brand-surface)', color: 'var(--text-link)', fontSize: '12px', fontWeight: '700' }}>
                     {AVAILABLE_DOMAINS.find((d) => d.id === id)?.name || id}
                   </span>
                 ))}
@@ -2880,7 +2870,7 @@ export default function ProfileSetupWizard({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderTop: '1.5px solid #e2e8f0',
+            borderTop: '1.5px solid var(--border-color)',
             paddingTop: '16px',
             marginTop: 'auto',
             gap: '12px',
@@ -2894,9 +2884,9 @@ export default function ProfileSetupWizard({
             style={{
               padding: '11px 22px',
               borderRadius: '12px',
-              backgroundColor: '#f1f5f9',
-              border: '1.5px solid #cbd5e1',
-              color: '#334155',
+              backgroundColor: 'var(--bg-surface-secondary)',
+              border: '1.5px solid var(--sinc-border-strong)',
+              color: 'var(--text-secondary)',
               fontWeight: '700',
               fontSize: '14px',
               cursor: (isSaving || isStepSaving) ? 'not-allowed' : 'pointer'
@@ -2912,11 +2902,11 @@ export default function ProfileSetupWizard({
                   style={{
                     fontSize: '13px',
                     fontWeight: '700',
-                    color: saveSuccessMessage.includes('⚠️') ? '#b45309' : '#16a34a',
-                    backgroundColor: saveSuccessMessage.includes('⚠️') ? '#fef3c7' : '#dcfce7',
+                    color: saveSuccessMessage.includes('⚠️') ? 'var(--sinc-warning)' : 'var(--sinc-success)',
+                    backgroundColor: saveSuccessMessage.includes('⚠️') ? 'var(--sinc-warning-surface)' : 'var(--sinc-success-surface)',
                     padding: '6px 12px',
                     borderRadius: '8px',
-                    border: `1px solid ${saveSuccessMessage.includes('⚠️') ? '#fde68a' : '#bbf7d0'}`,
+                    border: `1px solid ${saveSuccessMessage.includes('⚠️') ? 'var(--warning-border)' : 'var(--success-border)'}`,
                     display: 'flex',
                     alignItems: 'center',
                     gap: '4px'
@@ -2926,7 +2916,7 @@ export default function ProfileSetupWizard({
                 </span>
               )}
               {errors.stepSave && (
-                <span style={{ fontSize: '12.5px', fontWeight: '600', color: '#dc2626' }}>
+                <span style={{ fontSize: '12.5px', fontWeight: '600', color: 'var(--sinc-danger)' }}>
                   {errors.stepSave}
                 </span>
               )}
@@ -2940,9 +2930,9 @@ export default function ProfileSetupWizard({
                   style={{
                     padding: '11px 18px',
                     borderRadius: '12px',
-                    backgroundColor: '#f8fafc',
-                    border: '1.5px solid #cbd5e1',
-                    color: '#64748b',
+                    backgroundColor: 'var(--bg-surface-secondary)',
+                    border: '1.5px solid var(--sinc-border-strong)',
+                    color: 'var(--text-muted)',
                     fontWeight: '700',
                     fontSize: '14px',
                     cursor: (isStepSaving || isSaving) ? 'not-allowed' : 'pointer',
@@ -2961,9 +2951,9 @@ export default function ProfileSetupWizard({
                 style={{
                   padding: '11px 20px',
                   borderRadius: '12px',
-                  backgroundColor: '#ffffff',
-                  border: '1.5px solid #2563eb',
-                  color: '#2563eb',
+                  backgroundColor: 'var(--bg-card)',
+                  border: '1.5px solid var(--sinc-brand)',
+                  color: 'var(--text-link)',
                   fontWeight: '700',
                   fontSize: '14px',
                   cursor: (isStepSaving || isSaving) ? 'not-allowed' : 'pointer',
@@ -2981,7 +2971,7 @@ export default function ProfileSetupWizard({
                 style={{
                   padding: '11px 24px',
                   borderRadius: '12px',
-                  backgroundColor: '#2563eb',
+                  backgroundColor: 'var(--sinc-brand)',
                   border: 'none',
                   color: '#ffffff',
                   fontWeight: '700',

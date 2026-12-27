@@ -14,17 +14,16 @@ export default function SignUp() {
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
   const termsRef = useRef<HTMLInputElement>(null);
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; confirmPassword?: string; acceptedTerms?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; acceptedTerms?: string }>({});
   const [apiError, setApiError] = useState<string>('');
   const [confirmationNotice, setConfirmationNotice] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
 
   const validate = (): boolean => {
-    const newErrors: { name?: string; email?: string; password?: string; confirmPassword?: string; acceptedTerms?: string } = {};
+    const newErrors: { name?: string; email?: string; password?: string; acceptedTerms?: string } = {};
     if (!name.trim()) {
       newErrors.name = 'Full name is required';
     }
@@ -42,12 +41,6 @@ export default function SignUp() {
       if (passwordError) {
         newErrors.password = passwordError;
       }
-    }
-
-    if (!confirmPassword) {
-      newErrors.confirmPassword = 'Confirm password is required';
-    } else if (confirmPassword !== password) {
-      newErrors.confirmPassword = 'Passwords do not match';
     }
 
     if (!acceptedTerms) {
@@ -96,7 +89,12 @@ export default function SignUp() {
         // Case B: Email confirmation required
         setConfirmationNotice(res.message || 'Account created! Please check your email to confirm your account before signing in.');
       } else if (res && !res.success && res.error) {
-        setApiError(res.error);
+        // Show a problem with the address next to the address.
+        if (/already (been )?registered|already exists/i.test(res.error)) {
+          setErrors({ email: 'An account with this email already exists. Try signing in.' });
+        } else {
+          setApiError(res.error);
+        }
       }
     } catch (err: any) {
       setApiError(err.message || 'Unable to create account');
@@ -130,9 +128,9 @@ export default function SignUp() {
               marginBottom: '16px',
               padding: '10px 12px',
               borderRadius: '8px',
-              backgroundColor: '#fef2f2',
-              border: '1px solid #fecaca',
-              color: '#dc2626',
+              backgroundColor: 'var(--sinc-danger-surface)',
+              border: '1px solid var(--danger-border)',
+              color: 'var(--sinc-danger)',
               fontSize: '13px',
               fontWeight: '500',
               width: '100%',
@@ -152,19 +150,19 @@ export default function SignUp() {
               borderRadius: '10px',
               backgroundColor: 'rgba(40, 120, 255, 0.08)',
               border: '1px solid rgba(40, 120, 255, 0.25)',
-              color: 'var(--navy-900, #0B192C)',
+              color: 'var(--text-primary)',
               fontSize: '14px',
               lineHeight: 1.5,
               textAlign: 'center'
             }}
           >
-            <div style={{ fontWeight: '600', marginBottom: '8px', color: '#1868ff' }}>Check Your Email</div>
-            <p style={{ margin: '0 0 16px', color: '#475569', fontSize: '13px' }}>{confirmationNotice}</p>
+            <div style={{ fontWeight: '600', marginBottom: '8px', color: 'var(--text-link)' }}>Check Your Email</div>
+            <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: '13px' }}>{confirmationNotice}</p>
             <button
               type="button"
               className="auth-link-bold"
               onClick={() => navigateAuth && navigateAuth('login')}
-              style={{ padding: '8px 16px', borderRadius: '6px', background: '#1868ff', color: '#fff', border: 'none', cursor: 'pointer' }}
+              style={{ padding: '8px 16px', borderRadius: '6px', background: 'var(--sinc-brand)', color: '#fff', border: 'none', cursor: 'pointer' }}
             >
               Back to Sign In
             </button>
@@ -218,9 +216,6 @@ export default function SignUp() {
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (errors.password) setErrors({ ...errors, password: '' });
-                  if (errors.confirmPassword && confirmPassword && e.target.value === confirmPassword) {
-                    setErrors((prev) => ({ ...prev, confirmPassword: '' }));
-                  }
                 }}
                 error={errors.password}
               />
@@ -229,18 +224,6 @@ export default function SignUp() {
                   {PASSWORD_POLICY_HINT}
                 </p>
               )}
-
-              <PasswordInput
-                label="Confirm Password"
-                id="confirmPassword"
-                placeholder="Confirm your password"
-                value={confirmPassword}
-                onChange={(e) => {
-                  setConfirmPassword(e.target.value);
-                  if (errors.confirmPassword) setErrors({ ...errors, confirmPassword: '' });
-                }}
-                error={errors.confirmPassword}
-              />
 
               <TermsCheckbox
                 ref={termsRef}
@@ -256,6 +239,14 @@ export default function SignUp() {
                 Create Account
               </AuthButton>
             </form>
+
+            {/* Opens in a new tab so the form keeps what was typed */}
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center', margin: '14px 0 0', lineHeight: 1.5 }}>
+              Read our{' '}
+              <a href="/terms" target="_blank" rel="noreferrer" style={{ color: 'var(--text-link)', fontWeight: 600 }}>Terms</a>
+              {' '}and{' '}
+              <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: 'var(--text-link)', fontWeight: 600 }}>Privacy Policy</a>.
+            </p>
           </>
         )}
 

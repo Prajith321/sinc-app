@@ -17,9 +17,11 @@ import {
 export interface ProjectsPageProps {
   onBack?: () => void;
   onViewAllUpdates?: (itemType: string, itemId: string, itemTitle: string) => void;
+  /** Shown inside the profile's own tab: no page padding, title or Back button. */
+  embedded?: boolean;
 }
 
-export default function ProjectsPage({ onBack, onViewAllUpdates }: ProjectsPageProps) {
+export default function ProjectsPage({ onBack, onViewAllUpdates, embedded = false }: ProjectsPageProps) {
   const { user: currentUser } = useAuth();
   const toast = useToast();
   const [projects, setProjects] = useState<ProjectItem[]>([]);
@@ -98,21 +100,21 @@ export default function ProjectsPage({ onBack, onViewAllUpdates }: ProjectsPageP
 
   return (
     <div
-      className="main-content profile-management-page"
-      style={{
+      className={embedded ? undefined : 'main-content profile-management-page'}
+      style={embedded ? undefined : {
         width: '100%',
         minHeight: '0',
         overflowY: 'auto',
         display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'flex-start',
+        justifyContent: 'flex-start',
+        alignItems: 'stretch',
         padding: 'clamp(12px, 2vw, 24px) clamp(10px, 2vw, 16px)',
         boxSizing: 'border-box'
       }}
     >
       <div
         style={{
-          width: 'min(100%, 720px)',
+          width: embedded ? '100%' : 'min(100%, 720px)',
           margin: '0 auto',
           display: 'flex',
           flexDirection: 'column',
@@ -120,13 +122,14 @@ export default function ProjectsPage({ onBack, onViewAllUpdates }: ProjectsPageP
         }}
       >
         {/* Top Header Row with Back Button */}
+        {!embedded && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             paddingBottom: '12px',
-            borderBottom: '1px solid #b5d2fd'
+            borderBottom: '1px solid var(--border-color)'
           }}
         >
           <button
@@ -146,7 +149,7 @@ export default function ProjectsPage({ onBack, onViewAllUpdates }: ProjectsPageP
             style={{
               fontSize: '18px',
               fontWeight: 800,
-              color: '#1e3860',
+              color: 'var(--text-primary)',
               margin: 0
             }}
           >
@@ -155,13 +158,14 @@ export default function ProjectsPage({ onBack, onViewAllUpdates }: ProjectsPageP
 
           <div style={{ width: '64px' }} />
         </div>
+        )}
 
         {loading ? (
-          <div style={{ textAlign: 'center', padding: '40px 0', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
+          <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '14px', fontWeight: 600 }}>
             Loading projects...
           </div>
         ) : error ? (
-          <div style={{ textAlign: 'center', padding: '30px', backgroundColor: '#fef2f2', borderRadius: '14px', border: '1px solid #fecaca', color: '#dc2626' }}>
+          <div style={{ textAlign: 'center', padding: '30px', backgroundColor: 'var(--sinc-danger-surface)', borderRadius: '14px', border: '1px solid var(--danger-border)', color: 'var(--sinc-danger)' }}>
             {error}
           </div>
         ) : (

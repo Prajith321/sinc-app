@@ -54,7 +54,7 @@ async function runMasterAuthExperienceVerification() {
       const hasWelcomeStoryBtn = Boolean(document.getElementById('welcome-story-trigger-btn') || document.querySelector('.sinc-welcome-story-trigger'));
       const hasTabs = Boolean(document.querySelector('.sinc-welcome-tabs') || document.getElementById('auth-tab-signin'));
       const hasObsoleteLoader = document.body.innerText.includes('Loading SINC platform');
-      const isDefaultSignIn = Boolean(document.getElementById('email') && document.getElementById('password') && !document.getElementById('confirmPassword'));
+      const isDefaultSignIn = Boolean(document.getElementById('email') && document.getElementById('password') && !document.getElementById('signup-submit-btn'));
       const footerBtn = document.getElementById('auth-switch-to-signup-btn');
       const footerText = footerBtn ? (footerBtn.parentElement?.textContent || '') : '';
       const hasCorrectFooter = footerText.includes("Don't have an account?") && footerBtn.textContent.includes('Sign Up');
@@ -95,21 +95,21 @@ async function runMasterAuthExperienceVerification() {
     const tStartNavB = Date.now();
     await pageA.click('#auth-switch-to-signup-btn');
     
-    // Wait for Create Account form (confirmPassword field)
-    await pageA.waitForSelector('#confirmPassword', { state: 'visible', timeout: 5000 });
+    // Wait for the Create Account form
+    await pageA.waitForSelector('#signup-submit-btn', { state: 'visible', timeout: 5000 });
     const signUpTransitionTime = Date.now() - tStartNavB;
 
     const signUpFields = await pageA.evaluate(() => {
       const hasName = Boolean(document.getElementById('name'));
       const hasEmail = Boolean(document.getElementById('email'));
       const hasPassword = Boolean(document.getElementById('password'));
-      const hasConfirmPassword = Boolean(document.getElementById('confirmPassword'));
+      const asksOnce = document.querySelectorAll('input[type="password"]').length === 1;
       const hasTabs = Boolean(document.querySelector('.sinc-welcome-tabs'));
       const hasStoryBtn = Boolean(document.getElementById('welcome-story-trigger-btn'));
       const returnBtn = document.getElementById('auth-switch-to-signin-btn');
       const hasReturnLink = Boolean(returnBtn && returnBtn.textContent.includes('Sign In'));
 
-      return { hasName, hasEmail, hasPassword, hasConfirmPassword, hasTabs, hasStoryBtn, hasReturnLink };
+      return { hasName, hasEmail, hasPassword, asksOnce, hasTabs, hasStoryBtn, hasReturnLink };
     });
 
     // Test form validation: empty submit
@@ -121,45 +121,44 @@ async function runMasterAuthExperienceVerification() {
       return body.includes('Full name is required') || body.includes('Email is required') || body.includes('Password is required');
     });
 
-    // Test password mismatch
+    // Test a password that breaks the policy
     await pageA.fill('#name', 'Test Student');
     await pageA.fill('#email', 'student@example.com');
-    await pageA.fill('#password', 'ValidPass123!');
-    await pageA.fill('#confirmPassword', 'DifferentPass999!');
+    await pageA.fill('#password', 'short');
     await pageA.click('#signup-submit-btn');
     await pageA.waitForTimeout(300);
 
-    const mismatchValidation = await pageA.evaluate(() => {
-      return document.body.innerText.includes('Passwords do not match');
+    const weakPasswordValidation = await pageA.evaluate(() => {
+      return document.body.innerText.includes('at least 8 characters');
     });
 
     // Test smooth return to Sign In
     await pageA.click('#auth-switch-to-signin-btn');
     await pageA.waitForSelector('#email', { state: 'visible' });
     const returnedToSignIn = await pageA.evaluate(() => {
-      return !document.getElementById('confirmPassword') && Boolean(document.getElementById('auth-switch-to-signup-btn'));
+      return !document.getElementById('signup-submit-btn') && Boolean(document.getElementById('auth-switch-to-signup-btn'));
     });
 
     const passB = signUpFields.hasName &&
                   signUpFields.hasEmail &&
                   signUpFields.hasPassword &&
-                  signUpFields.hasConfirmPassword &&
+                  signUpFields.asksOnce &&
                   !signUpFields.hasTabs &&
                   !signUpFields.hasStoryBtn &&
                   signUpFields.hasReturnLink &&
                   emptyValidation &&
-                  mismatchValidation &&
+                  weakPasswordValidation &&
                   returnedToSignIn;
 
-    recordResult('TEST_B', 'Sign Up Navigation & 4-Field Validation', passB, {
-      message: `4 fields present, tabs removed, empty validation passed, password mismatch rejected, smooth return to Sign In`,
+    recordResult('TEST_B', 'Sign Up Navigation & 3-Field Validation', passB, {
+      message: `3 fields present, tabs removed, empty validation passed, weak password rejected, smooth return to Sign In`,
       timingMs: signUpTransitionTime
     });
     report.metrics.signUpTransitionTimeMs = signUpTransitionTime;
 
     // Save screenshot of SignUp form
     await pageA.click('#auth-switch-to-signup-btn');
-    await pageA.waitForSelector('#confirmPassword');
+    await pageA.waitForSelector('#signup-submit-btn');
     await pageA.screenshot({ path: path.join(__dirname, 'screenshots', 'master_auth_signup_form.png') });
     await pageA.click('#auth-switch-to-signin-btn');
     await pageA.waitForSelector('#email');

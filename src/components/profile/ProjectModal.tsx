@@ -1,3 +1,4 @@
+import FieldError from '../FieldError';
 import React, { useState, useRef } from 'react';
 import AuthInput from '../AuthInput';
 import { useToast } from '../../context/ToastContext';
@@ -34,6 +35,7 @@ export default function ProjectModal({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,8 +55,13 @@ export default function ProjectModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldError(null);
     if (!title.trim()) {
-      setError('Please enter a project title.');
+      setFieldError({ field: 'title', message: 'Please enter a project title.' });
+      return;
+    }
+    if (!isCurrent && startDate && endDate && new Date(startDate) > new Date(endDate)) {
+      setFieldError({ field: 'end', message: 'End date cannot be earlier than start date' });
       return;
     }
 
@@ -108,7 +115,7 @@ export default function ProjectModal({
     >
       <div
         style={{
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--bg-card)',
           borderRadius: '24px',
           width: '100%',
           maxWidth: '540px',
@@ -125,18 +132,18 @@ export default function ProjectModal({
         <div
           style={{
             padding: '18px 24px',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--border-color)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            backgroundColor: '#f8fafc'
+            backgroundColor: 'var(--bg-surface-secondary)'
           }}
         >
           <div>
             <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: 'var(--text-main, #1e3860)' }}>
               {isEditing ? 'Edit Project' : 'Add Project'}
             </h2>
-            <p style={{ margin: '2px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
+            <p style={{ margin: '2px 0 0 0', fontSize: '12.5px', color: 'var(--text-muted)' }}>
               {isEditing ? 'Update details of your project' : 'Showcase your work and technologies'}
             </p>
           </div>
@@ -148,7 +155,7 @@ export default function ProjectModal({
               background: 'none',
               border: 'none',
               fontSize: '20px',
-              color: '#64748b',
+              color: 'var(--text-muted)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -158,7 +165,7 @@ export default function ProjectModal({
               borderRadius: '8px',
               transition: 'background-color 0.15s'
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#e2e8f0'; }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--sinc-border)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
           >
             ✕
@@ -166,16 +173,16 @@ export default function ProjectModal({
         </div>
 
         {/* Modal Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto' }}>
+        <form onSubmit={handleSubmit} onChange={() => fieldError && setFieldError(null)} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto' }}>
           <div style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {error && (
               <div
                 style={{
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  backgroundColor: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#dc2626',
+                  backgroundColor: 'var(--sinc-danger-surface)',
+                  border: '1px solid var(--danger-border)',
+                  color: 'var(--sinc-danger)',
                   fontSize: '13px',
                   fontWeight: '600'
                 }}
@@ -186,13 +193,14 @@ export default function ProjectModal({
 
             {/* Project Title */}
             <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Project Title *
               </label>
               <AuthInput
                 type="text"
                 placeholder="e.g. Distributed Task Engine"
                 value={title}
+                error={fieldError?.field === 'title' ? fieldError.message : undefined}
                 onChange={(e: any) => setTitle(e.target.value)}
                 required
               />
@@ -200,7 +208,7 @@ export default function ProjectModal({
 
             {/* Short Description */}
             <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Description
               </label>
               <textarea
@@ -224,7 +232,7 @@ export default function ProjectModal({
 
             {/* Technologies */}
             <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Technologies / Skills (comma separated)
               </label>
               <AuthInput
@@ -237,7 +245,7 @@ export default function ProjectModal({
 
             {/* Project URL */}
             <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Project URL (Optional)
               </label>
               <AuthInput
@@ -250,7 +258,7 @@ export default function ProjectModal({
 
             {/* Project Image / Thumbnail */}
             <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Project Thumbnail / Image (Optional)
               </label>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -267,9 +275,9 @@ export default function ProjectModal({
                   style={{
                     padding: '8px 14px',
                     borderRadius: '10px',
-                    backgroundColor: '#eff6ff',
-                    border: '1.5px solid #bfdbfe',
-                    color: '#2563eb',
+                    backgroundColor: 'var(--sinc-brand-surface)',
+                    border: '1.5px solid var(--brand-border)',
+                    color: 'var(--text-link)',
                     fontSize: '12.5px',
                     fontWeight: '700',
                     cursor: 'pointer'
@@ -288,8 +296,8 @@ export default function ProjectModal({
                       padding: '8px 12px',
                       borderRadius: '10px',
                       backgroundColor: 'transparent',
-                      border: '1px solid #cbd5e1',
-                      color: '#64748b',
+                      border: '1px solid var(--sinc-border-strong)',
+                      color: 'var(--text-muted)',
                       fontSize: '12.5px',
                       fontWeight: '600',
                       cursor: 'pointer'
@@ -300,7 +308,7 @@ export default function ProjectModal({
                 )}
               </div>
               {imageUrl && (
-                <div style={{ marginTop: '10px', width: '100%', height: '110px', borderRadius: '10px', overflow: 'hidden', border: '1px solid #e2e8f0' }}>
+                <div style={{ marginTop: '10px', width: '100%', height: '110px', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
                   <img src={imageUrl} alt="Project Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 </div>
               )}
@@ -309,7 +317,7 @@ export default function ProjectModal({
             {/* Date Range & In Progress checkbox */}
             <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: '130px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#475569', marginBottom: '4px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                   Start Date
                 </label>
                 <input
@@ -322,7 +330,7 @@ export default function ProjectModal({
                     borderRadius: '10px',
                     border: '1.5px solid var(--border-app, #b5d2fd)',
                     fontSize: '13px',
-                    color: '#1e293b',
+                    color: 'var(--text-primary)',
                     outline: 'none',
                     boxSizing: 'border-box'
                   }}
@@ -330,11 +338,13 @@ export default function ProjectModal({
               </div>
 
               <div style={{ flex: 1, minWidth: '130px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#475569', marginBottom: '4px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                   End Date
                 </label>
                 <input
                   type="date"
+                  aria-invalid={fieldError?.field === 'end'}
+                  aria-describedby={fieldError?.field === 'end' ? 'ProjectModal-end-error' : undefined}
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   disabled={isCurrent}
@@ -344,18 +354,19 @@ export default function ProjectModal({
                     borderRadius: '10px',
                     border: '1.5px solid var(--border-app, #b5d2fd)',
                     fontSize: '13px',
-                    color: isCurrent ? '#94a3b8' : '#1e293b',
-                    backgroundColor: isCurrent ? '#f1f5f9' : '#ffffff',
+                    color: isCurrent ? 'var(--text-muted)' : 'var(--text-primary)',
+                    backgroundColor: isCurrent ? 'var(--bg-surface-secondary)' : 'var(--bg-input)',
                     outline: 'none',
                     boxSizing: 'border-box',
                     cursor: isCurrent ? 'not-allowed' : 'auto'
                   }}
                 />
+                <FieldError id="ProjectModal-end-error" message={fieldError?.field === 'end' ? fieldError.message : null} />
               </div>
             </div>
 
             {/* Currently working on it */}
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: '#334155' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: 'var(--text-secondary)' }}>
               <input
                 type="checkbox"
                 checked={isCurrent}
@@ -370,8 +381,8 @@ export default function ProjectModal({
           <div
             style={{
               padding: '16px 24px',
-              borderTop: '1px solid #e2e8f0',
-              backgroundColor: '#f8fafc',
+              borderTop: '1px solid var(--border-color)',
+              backgroundColor: 'var(--bg-surface-secondary)',
               display: 'flex',
               justifyContent: 'flex-end',
               gap: '10px'
@@ -384,9 +395,9 @@ export default function ProjectModal({
               style={{
                 padding: '9px 18px',
                 borderRadius: '12px',
-                border: '1.5px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#475569',
+                border: '1.5px solid var(--sinc-border-strong)',
+                backgroundColor: 'var(--bg-card)',
+                color: 'var(--text-secondary)',
                 fontSize: '13.5px',
                 fontWeight: '700',
                 cursor: isSubmitting ? 'not-allowed' : 'pointer'
@@ -401,7 +412,7 @@ export default function ProjectModal({
                 padding: '9px 24px',
                 borderRadius: '12px',
                 border: 'none',
-                backgroundColor: '#2563eb',
+                backgroundColor: 'var(--sinc-brand)',
                 color: '#ffffff',
                 fontSize: '13.5px',
                 fontWeight: '700',

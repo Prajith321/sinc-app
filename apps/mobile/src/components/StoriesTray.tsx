@@ -85,7 +85,7 @@ export function StoriesTray() {
         onPress={() => router.push('/story-compose')}
         accessibilityRole="button"
         accessibilityLabel="Create a story"
-        hitSlop={8}
+        hitSlop={10}
         bg={t.c.brand}
         pressedBg={t.c.brandHover}
         scaleTo={0.9}

@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { getUserPrivateDetails, upsertUserPrivateDetails } from '../lib/profileService';
+import { isPrivateVisibility, normalizePrivacySettings } from '../lib/privacySettings';
 import { getBlockedUserList, unblockUser } from '../lib/blockService';
 import { playSincIntro } from '../lib/sinc-intro';
 import {
@@ -44,6 +45,13 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import DeleteAccountCard from '../components/settings/DeleteAccountCard';
+
+const DEFAULT_PUSH_PREFS: { [key: string]: boolean } = { direct_messages: true, follow_requests: true, interactions: true };
+
+const describeSignIn = (providers?: string[]): string => {
+  const names = (providers || []).map((p) => (p === 'google' ? 'Google' : p === 'email' ? 'Email & Password' : p));
+  return names.length > 0 ? names.join(' and ') : 'Not available';
+};
 
 export interface SettingsProps {
   currentUser?: any;
@@ -83,11 +91,9 @@ export default function Settings({
   const [activeSection, setActiveSection] = useState('appearance');
 
   // Privacy state
-  const [privacySettings, setPrivacySettings] = useState(() => ({
-    profile_visibility: currentProfile?.privacy_settings?.profile_visibility || 'everyone',
-    dob_visibility: currentProfile?.privacy_settings?.dob_visibility || 'followers',
-    location_visibility: currentProfile?.privacy_settings?.location_visibility || 'followers'
-  }));
+  const [privacySettings, setPrivacySettings] = useState(() =>
+    normalizePrivacySettings(currentProfile?.privacy_settings, currentProfile?.is_private)
+  );
   const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [privacySavedMsg, setPrivacySavedMsg] = useState<string | boolean>(false);
 
@@ -122,12 +128,16 @@ export default function Settings({
       if (!currentUser?.id) return;
       try {
         const { data } = await getUserPrivateDetails(currentUser.id);
+        if (data?.notification_preferences && isMounted) {
+          setPushPrefs({ ...DEFAULT_PUSH_PREFS, ...data.notification_preferences });
+        }
         if (data?.privacy_settings && isMounted) {
-          setPrivacySettings({
-            profile_visibility: data.privacy_settings.profile_visibility || 'everyone',
-            dob_visibility: data.privacy_settings.dob_visibility || 'followers',
-            location_visibility: data.privacy_settings.location_visibility || 'followers'
-          });
+          const { data: account } = await supabase
+            .from('profiles')
+            .select('is_private')
+            .eq('id', currentUser.id)
+            .maybeSingle();
+          if (isMounted) setPrivacySettings(normalizePrivacySettings(data.privacy_settings, account?.is_private));
         }
       } catch (e) {
         console.warn('[Settings] Error loading private settings:', e);
@@ -141,17 +151,10 @@ export default function Settings({
 
   // Sync privacy settings when profile updates
   useEffect(() => {
-    if (currentProfile?.privacy_settings) {
-      setPrivacySettings({
-        profile_visibility: currentProfile.privacy_settings.profile_visibility || (currentProfile?.is_private ? 'followers' : 'everyone'),
-        dob_visibility: currentProfile.privacy_settings.dob_visibility || 'followers',
-        location_visibility: currentProfile.privacy_settings.location_visibility || 'followers'
-      });
-    } else if (currentProfile?.is_private !== undefined) {
-      setPrivacySettings((prev) => ({
-        ...prev,
-        profile_visibility: currentProfile.is_private ? 'followers' : 'everyone'
-      }));
+    if (currentProfile?.privacy_settings || currentProfile?.is_private !== undefined) {
+      setPrivacySettings((prev) =>
+        normalizePrivacySettings(currentProfile.privacy_settings || prev, currentProfile.is_private)
+      );
     }
   }, [currentProfile]);
 
@@ -203,30 +206,22 @@ export default function Settings({
     setSavingPrivacy(true);
     setPrivacySavedMsg(false);
     try {
-      const isPrivateAccount = nextSettings.profile_visibility === 'followers' || nextSettings.profile_visibility === 'private';
+      const changesAccount = updated.profile_visibility !== undefined;
+      const isPrivateAccount = isPrivateVisibility(nextSettings.profile_visibility);
 
-      // 1. Persist private settings into user_private_details
-      const privPromise = upsertUserPrivateDetails(currentUser.id, {
-        privacy_settings: nextSettings
-      });
-
-      // 2. Persist account-level is_private flag on public.profiles
-      const profilePromise = isSupabaseConfigured
-        ? supabase.from('profiles').update({ is_private: isPrivateAccount }).eq('id', currentUser.id)
-        : Promise.resolve({ error: null });
-
-      const [resPriv, resProfile] = await Promise.all([privPromise, profilePromise]);
-
-      if (resProfile?.error) {
-        throw new Error(resProfile.error.message);
+      // 1. The private-account flag, which the database enforces
+      if (changesAccount && isSupabaseConfigured) {
+        const { error } = await supabase.from('profiles').update({ is_private: isPrivateAccount }).eq('id', currentUser.id);
+        if (error) throw new Error(error.message);
+        updateAuthProfile?.({ is_private: isPrivateAccount, isPrivate: isPrivateAccount });
       }
-      if (!resPriv.success && !resPriv.pendingMigration) {
+
+      // 2. The detailed choices. The flag above is enough for the account setting on its own.
+      const resPriv = await upsertUserPrivateDetails(currentUser.id, { privacy_settings: nextSettings });
+      if (!resPriv.success && !(changesAccount && resPriv.pendingMigration)) {
         throw new Error(resPriv.error || 'Failed to update private settings');
       }
-
-      if (updateAuthProfile) {
-        updateAuthProfile({ is_private: isPrivateAccount, privacy_settings: nextSettings });
-      }
+      if (resPriv.success) updateAuthProfile?.({ privacy_settings: nextSettings });
 
       setPrivacySavedMsg('Saved to server!');
       toast.success('Privacy settings saved successfully.');
@@ -245,13 +240,8 @@ export default function Settings({
   const [isTogglingPush, setIsTogglingPush] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
   const [testPushStatus, setTestPushStatus] = useState<string | null>(null);
-  const [pushPrefs, setPushPrefs] = useState<{ [key: string]: boolean }>(() => {
-    try {
-      const saved = typeof window !== 'undefined' ? localStorage.getItem('sinc_push_preferences') : null;
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return { direct_messages: true, follow_requests: true, interactions: true };
-  });
+  const [pushPrefs, setPushPrefs] = useState<{ [key: string]: boolean }>(DEFAULT_PUSH_PREFS);
+  const [savingPref, setSavingPref] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -306,16 +296,23 @@ export default function Settings({
     }
   };
 
-  const handleTogglePref = (key: string) => {
-    setPushPrefs((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('sinc_push_preferences', JSON.stringify(next));
-        }
-      } catch (e) {}
-      return next;
-    });
+  // Stored on the account, because the server decides whether to send each push
+  const handleTogglePref = async (key: string) => {
+    if (!currentUser?.id || savingPref) return;
+    const previous = pushPrefs;
+    const next = { ...previous, [key]: !previous[key] };
+    setPushPrefs(next);
+    setSavingPref(true);
+    try {
+      const res = await upsertUserPrivateDetails(currentUser.id, { notification_preferences: next });
+      if (!res.success) throw new Error(res.error);
+    } catch (e) {
+      console.warn('[Settings] Notification preference not saved:', e);
+      setPushPrefs(previous);
+      toast.error('Could not save your notification choice. Please try again later.');
+    } finally {
+      setSavingPref(false);
+    }
   };
 
   const handleSendTestPush = async () => {
@@ -558,14 +555,24 @@ export default function Settings({
                     </div>
                     <p className="theme-desc">
                       Automatically follows your operating system's dark or light mode setting. Currently resolved to:{' '}
-                      <strong style={{ color: 'var(--color-primary-blue)' }}>{resolvedTheme} mode</strong>.
+                      <strong style={{ color: 'var(--text-link)' }}>{resolvedTheme} mode</strong>.
                     </p>
                   </div>
                 </div>
               </div>
 
+              {/* Rarely changed, so closed until asked for */}
+              <details className="sinc-expandable">
+                <summary id="settings-advanced-toggle">
+                  <span>
+                    <span className="sinc-expandable-title">Advanced</span>
+                    <span className="sinc-expandable-hint">Choose which menus are shown, or replay the SINC intro</span>
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" className="sinc-expandable-chevron" />
+                </summary>
+
               {/* Navigation Component Preferences */}
-              <div className="settings-card" style={{ marginTop: '24px' }}>
+              <div className="settings-card" style={{ marginTop: '16px' }}>
                 <h3 className="card-heading">Navigation Layout & Visibility</h3>
                 <p className="card-subheading" style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '16px' }}>
                   Independently customize which SINC navigation controls are visible across the platform.
@@ -578,7 +585,7 @@ export default function Settings({
                       Floating Bottom Navigation Bar
                     </div>
                     <div className="setting-subtext" style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      Pill-shaped floating horizontal bar centered near the bottom with Home, Domains, Messages, Search, and Profile.
+                      Floating bar at the bottom with Home, Domains, Messages, Search, and Profile. It slides up when the side menu is collapsed.
                     </div>
                   </div>
                   <button
@@ -720,6 +727,7 @@ export default function Settings({
                   </button>
                 </div>
               </div>
+              </details>
             </div>
           )}
 
@@ -825,8 +833,8 @@ export default function Settings({
                           >
                             {copiedId ? (
                               <>
-                                <Check size={11} style={{ color: '#10B981' }} />
-                                <span style={{ color: '#10B981' }}>Copied</span>
+                                <Check size={11} style={{ color: 'var(--sinc-success)' }} />
+                                <span style={{ color: 'var(--sinc-success)' }}>Copied</span>
                               </>
                             ) : (
                               <>
@@ -859,7 +867,7 @@ export default function Settings({
                               month: 'long',
                               day: 'numeric'
                             })
-                          : 'Active Member'}
+                          : 'Not available'}
                       </div>
                     </div>
                   </div>
@@ -882,9 +890,7 @@ export default function Settings({
                       <div>
                         <div className="security-item-label">Sign-In Provider</div>
                         <div className="security-item-val">
-                          {currentUser?.app_metadata?.provider === 'google' || currentUser?.identities?.some((i: any) => i.provider === 'google')
-                            ? 'Google OAuth 2.0'
-                            : 'Email & Password'}
+                          {describeSignIn(currentUser?.sign_in_providers)}
                         </div>
                       </div>
                     </div>
@@ -933,7 +939,7 @@ export default function Settings({
                     className="saved-indicator"
                     style={
                       typeof privacySavedMsg === 'string' && privacySavedMsg.includes('locally')
-                        ? { backgroundColor: '#fef3c7', color: '#b45309', borderColor: '#fde68a' }
+                        ? { backgroundColor: 'var(--sinc-warning-surface)', color: 'var(--sinc-warning)', borderColor: 'var(--warning-border)' }
                         : {}
                     }
                   >
@@ -979,8 +985,7 @@ export default function Settings({
                   {/* Private / Followers Only */}
                   <label
                     className={`privacy-option-card ${
-                      privacySettings.profile_visibility === 'followers' ||
-                      privacySettings.profile_visibility === 'private'
+                      isPrivateVisibility(privacySettings.profile_visibility)
                         ? 'selected'
                         : ''
                     }`}
@@ -990,10 +995,9 @@ export default function Settings({
                       name="profile_visibility"
                       value="followers"
                       checked={
-                        privacySettings.profile_visibility === 'followers' ||
-                        privacySettings.profile_visibility === 'private'
+                        isPrivateVisibility(privacySettings.profile_visibility)
                       }
-                      onChange={() => handleSavePrivacy({ profile_visibility: 'followers' })}
+                      onChange={() => handleSavePrivacy({ profile_visibility: 'followers_only' })}
                       className="privacy-radio"
                     />
                     <div className="privacy-option-content">
@@ -1070,7 +1074,7 @@ export default function Settings({
                       height: '44px',
                       borderRadius: '12px',
                       backgroundColor: pushState === 'granted_subscribed' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(40, 120, 255, 0.12)',
-                      color: pushState === 'granted_subscribed' ? '#10B981' : 'var(--color-primary-blue)',
+                      color: pushState === 'granted_subscribed' ? 'var(--sinc-success)' : 'var(--color-primary-blue)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1101,9 +1105,9 @@ export default function Settings({
                               : 'rgba(245, 158, 11, 0.15)',
                           color:
                             pushState === 'granted_subscribed'
-                              ? '#10B981'
+                              ? 'var(--sinc-success)'
                               : pushState === 'denied'
-                              ? '#EF4444'
+                              ? 'var(--sinc-danger)'
                               : pushState === 'unsupported'
                               ? '#94A3B8'
                               : '#F59E0B'
@@ -1155,7 +1159,7 @@ export default function Settings({
                     borderRadius: '8px',
                     padding: '12px 14px',
                     fontSize: '13px',
-                    color: '#EF4444',
+                    color: 'var(--sinc-danger)',
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: '10px',
@@ -1178,7 +1182,7 @@ export default function Settings({
                     borderRadius: '8px',
                     padding: '12px 14px',
                     fontSize: '13px',
-                    color: '#EF4444',
+                    color: 'var(--sinc-danger)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '10px',
@@ -1210,7 +1214,7 @@ export default function Settings({
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       {testPushStatus && (
-                        <span style={{ fontSize: '12.5px', color: 'var(--color-primary-blue)', fontWeight: '500' }}>
+                        <span style={{ fontSize: '12.5px', color: 'var(--text-link)', fontWeight: '500' }}>
                           {testPushStatus === 'sending' ? 'Sending...' : testPushStatus}
                         </span>
                       )}
@@ -1251,6 +1255,7 @@ export default function Settings({
                     type="button"
                     className={`toggle-switch ${pushPrefs.direct_messages ? 'active' : ''}`}
                     onClick={() => handleTogglePref('direct_messages')}
+                    disabled={savingPref}
                     role="switch"
                     aria-checked={pushPrefs.direct_messages}
                     aria-label="Toggle Direct Message Push Alerts"
@@ -1273,6 +1278,7 @@ export default function Settings({
                     type="button"
                     className={`toggle-switch ${pushPrefs.follow_requests ? 'active' : ''}`}
                     onClick={() => handleTogglePref('follow_requests')}
+                    disabled={savingPref}
                     role="switch"
                     aria-checked={pushPrefs.follow_requests}
                     aria-label="Toggle Follow Request Push Alerts"
@@ -1295,6 +1301,7 @@ export default function Settings({
                     type="button"
                     className={`toggle-switch ${pushPrefs.interactions ? 'active' : ''}`}
                     onClick={() => handleTogglePref('interactions')}
+                    disabled={savingPref}
                     role="switch"
                     aria-checked={pushPrefs.interactions}
                     aria-label="Toggle Interaction Push Alerts"

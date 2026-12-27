@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, TextInput, View } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -10,6 +10,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { STORY_CAPTION_MAX_LENGTH, STORY_CATEGORIES, STORY_MAX_VIDEO_SECONDS, validateStoryMedia } from '@sinc/shared';
 import { AppText, Button, Chip, FormError, PressableScale } from '@/components/ui';
 import { STORIES_KEY } from '@/components/StoriesTray';
+import { goBack } from '@/components/HeaderCancel';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { useToast } from '@/providers/ToastProvider';
 import { createStory, type PickedMedia } from '@/features/stories';
 import { useAuth } from '@/providers/AuthProvider';
 import { useCommunityTerms } from '@/components/CommunityTermsConsent';
@@ -40,7 +43,10 @@ export default function StoryCompose() {
   const [category, setCategory] = useState<string>('tech');
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [posted, setPosted] = useState(false);
   const busy = progress != null;
+  const toast = useToast();
+  const allowLeave = useDiscardGuard((!!caption.trim() || !!media) && !posted, { title: 'Discard this story?', body: 'Your photo or video and caption will not be posted.' });
   const terms = useCommunityTerms();
 
   const pick = async () => {
@@ -72,8 +78,10 @@ export default function StoryCompose() {
       await createStory({ userId: user.id, categoryId: category, caption, media, onProgress: setProgress });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       qc.invalidateQueries({ queryKey: STORIES_KEY });
-      if (router.canGoBack()) router.back();
-      else router.replace('/');
+      setPosted(true);
+      allowLeave();
+      goBack();
+      toast('Story shared');
     } catch (e) {
       setProgress(null);
       setError(friendlyError(e));
@@ -106,9 +114,9 @@ export default function StoryCompose() {
                   accessibilityRole="button"
                   accessibilityLabel="Remove media"
                   bg="rgba(5,8,13,0.7)"
-                  style={{ position: 'absolute', top: 10, right: 10, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ position: 'absolute', top: 8, right: 8, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <Ionicons name="close" size={18} color="#fff" />
+                  <Ionicons name="close" size={22} color="#fff" />
                 </PressableScale>
               ) : null}
             </>

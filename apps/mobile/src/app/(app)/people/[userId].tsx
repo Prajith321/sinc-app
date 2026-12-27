@@ -3,7 +3,7 @@ import { FlatList, RefreshControl, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { AppText, Avatar, EmptyState, ErrorState, PressableScale, RowSkeleton, SegmentedControl } from '@/components/ui';
+import { AppText, Avatar, Button, EmptyState, ErrorState, PressableScale, RowSkeleton, SegmentedControl } from '@/components/ui';
 import { fetchFollowList } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { friendlyError } from '@/lib/errors';
@@ -81,6 +81,15 @@ export default function People() {
                     ? 'When people follow you, they show up here.'
                     : 'People you follow show up here.'
                   : 'Nothing to show. If this profile is private, only its approved followers can see this list.'
+              }
+              action={
+                isMe ? (
+                  kind === 'followers' ? (
+                    <Button title="Write a post" variant="secondary" icon="create-outline" onPress={() => router.push('/compose')} />
+                  ) : (
+                    <Button title="Find people" variant="secondary" icon="search" onPress={() => router.navigate('/search')} />
+                  )
+                ) : undefined
               }
             />
           )

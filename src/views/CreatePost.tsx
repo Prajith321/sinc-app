@@ -1,10 +1,13 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { createPost as createPostService } from '../lib/postService';
 import { useCommunityTermsGate } from '../components/moderation/useCommunityTermsGate';
 import { FEED_CATEGORIES } from '../data/mockData';
+import Dialog from '../components/moderation/Dialog';
+import FieldError from '../components/FieldError';
+import { useToast } from '../context/ToastContext';
 
-const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100 MB
+const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB, the post-media bucket's limit
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;  // 20 MB
 
 export interface CreatePostProps {
@@ -30,6 +33,8 @@ export default function CreatePost({
   const terms = useCommunityTermsGate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const toast = useToast();
 
   const [description, setDescription] = useState('');
   const [feedDomain, setFeedDomain] = useState(initialDomain || 'tech');
@@ -65,8 +70,14 @@ export default function CreatePost({
   // Upload progress & submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ active: false, percent: 0, text: '' });
-  const [successMessage, setSuccessMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  // One message per place it can belong to, so each shows next to what needs fixing.
+  const [textError, setTextError] = useState('');
+  const [mediaError, setMediaError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const keepEditing = useCallback(() => setConfirmDiscard(false), []);
+  const hasDraft = !!(description.trim() || content.trim() || codeSnippet.trim() || linkUrl.trim() || selectedImages.length || videoFile);
 
   const initials = (user?.name || 'User')
     .split(' ')
@@ -87,10 +98,11 @@ export default function CreatePost({
       setVideoPreview('');
     }
 
+    setMediaError('');
     const currentCount = selectedImages.length;
     const incomingCount = files.length;
     if (currentCount + incomingCount > 5) {
-      setErrorMessage('You can select up to 5 images.');
+      setMediaError('You can add up to 5 photos. The rest were left out.');
     }
 
     const remainingSlots = Math.max(0, 5 - currentCount);
@@ -99,11 +111,11 @@ export default function CreatePost({
 
     for (const file of filesToProcess) {
       if (!file.type.startsWith('image/')) {
-        setErrorMessage('Only valid image files (PNG, JPG, WebP, GIF) are allowed.');
+        setMediaError('Only image files (PNG, JPG, WebP, GIF) can be added here.');
         continue;
       }
       if (file.size > MAX_IMAGE_SIZE) {
-        setErrorMessage(`Each image must be ${(MAX_IMAGE_SIZE / (1024 * 1024)).toFixed(0)} MB or smaller.`);
+        setMediaError(`Each image must be ${(MAX_IMAGE_SIZE / (1024 * 1024)).toFixed(0)} MB or smaller.`);
         continue;
       }
 
@@ -118,7 +130,7 @@ export default function CreatePost({
     if (newItems.length > 0) {
       setSelectedImages((prev) => [...prev, ...newItems]);
       setMediaType('image');
-      setErrorMessage('');
+      setTextError('');
     }
 
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -135,13 +147,13 @@ export default function CreatePost({
     });
   };
 
-  // Handle video upload (up to 100 MB)
+  // Handle video upload (up to 50 MB)
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (file.size > MAX_VIDEO_SIZE) {
-      setErrorMessage('Video must be 100 MB or smaller.');
+      setMediaError('Video must be 50 MB or smaller.');
       if (videoInputRef.current) videoInputRef.current.value = '';
       return;
     }
@@ -156,7 +168,8 @@ export default function CreatePost({
     const previewUrl = URL.createObjectURL(file);
     setVideoPreview(previewUrl);
     setMediaType('video');
-    setErrorMessage('');
+    setMediaError('');
+    setTextError('');
 
     if (videoInputRef.current) videoInputRef.current.value = '';
   };
@@ -171,21 +184,22 @@ export default function CreatePost({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage('');
-    setSuccessMessage('');
+    setTextError('');
+    setSubmitError('');
 
     if (!user || !user.id) {
-      setErrorMessage('You must be logged in to create a post.');
+      setSubmitError('You must be logged in to create a post.');
       return;
     }
 
     if (!feedDomain) {
-      setErrorMessage('Please select a feed / domain.');
+      setSubmitError('Please select a feed / domain.');
       return;
     }
 
     if (!description.trim() && !content.trim() && selectedImages.length === 0 && !videoFile) {
-      setErrorMessage('Please enter some text or attach media.');
+      setTextError('Write something, or attach a photo or video.');
+      contentRef.current?.focus();
       return;
     }
 
@@ -232,6 +246,7 @@ export default function CreatePost({
 
       if (!(await terms.ensureAccepted(user.id))) {
         setUploadProgress({ active: false, percent: 0, text: '' });
+        setIsSubmitting(false);
         return;
       }
       const newPost = await createPostService(payload);
@@ -239,7 +254,7 @@ export default function CreatePost({
       setIsSubmitting(false);
 
       if (newPost) {
-        setSuccessMessage('✓ Post published successfully!');
+        toast.success('Post published');
         setDescription('');
         setContent('');
         setSelectedImages([]);
@@ -247,25 +262,38 @@ export default function CreatePost({
         setVideoPreview('');
         setMediaType('none');
 
-        setTimeout(() => {
-          if (onPostCreated) {
-            onPostCreated(newPost);
-          } else if (onBack) {
-            onBack();
-          }
-        }, 800);
+        if (onPostCreated) {
+          onPostCreated(newPost);
+        } else if (onBack) {
+          onBack();
+        }
       }
     } catch (err: any) {
       console.error('[CreatePost] Form submission error:', err);
       setIsSubmitting(false);
       setUploadProgress({ active: false, percent: 0, text: '' });
-      setErrorMessage(err.message || 'Failed to create post. Please try again.');
+      setSubmitError(err.message || 'Failed to create post. Please try again.');
     }
   };
 
   return (
     <div className="main-content">
       {terms.dialog}
+      <Dialog
+        open={confirmDiscard}
+        onClose={keepEditing}
+        tone="danger"
+        title="Discard this post?"
+        description="What you wrote and attached will be lost."
+        footer={
+          <>
+            <button type="button" className="sinc-btn sinc-btn-secondary" onClick={keepEditing}>Keep editing</button>
+            <button type="button" className="sinc-btn sinc-btn-danger" onClick={() => onBack?.()}>Discard</button>
+          </>
+        }
+      >
+        {null}
+      </Dialog>
       <div className="content-card" style={{ padding: '24px 28px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
         {/* Top Header Bar */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px', flexShrink: 0 }}>
@@ -277,7 +305,7 @@ export default function CreatePost({
             <button
               type="button"
               className="back-btn"
-              onClick={onBack}
+              onClick={() => (hasDraft ? setConfirmDiscard(true) : onBack())}
               disabled={isSubmitting}
               style={{ padding: '6px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: '600' }}
             >
@@ -286,63 +314,28 @@ export default function CreatePost({
           )}
         </div>
 
-        {/* Status Alerts */}
-        {successMessage && (
-          <div
-            style={{
-              padding: '12px 16px',
-              backgroundColor: '#dcfce7',
-              color: '#15803d',
-              borderRadius: '12px',
-              fontWeight: '600',
-              fontSize: '14px',
-              marginBottom: '16px',
-              flexShrink: 0
-            }}
-          >
-            {successMessage}
-          </div>
-        )}
-
-        {errorMessage && (
-          <div
-            style={{
-              padding: '12px 16px',
-              backgroundColor: '#fef2f2',
-              color: '#dc2626',
-              borderRadius: '12px',
-              fontWeight: '600',
-              fontSize: '14px',
-              marginBottom: '16px',
-              flexShrink: 0
-            }}
-          >
-            {errorMessage}
-          </div>
-        )}
-
         {/* Upload Progress Indicator */}
         {uploadProgress.active && (
           <div
             style={{
               padding: '14px 16px',
-              backgroundColor: '#eff6ff',
+              backgroundColor: 'var(--sinc-brand-surface)',
               borderRadius: '14px',
-              border: '1.5px solid #bfdbfe',
+              border: '1.5px solid var(--brand-border)',
               marginBottom: '16px',
               flexShrink: 0
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', fontWeight: '700', color: '#1e40af', marginBottom: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-link)', marginBottom: '6px' }}>
               <span>{uploadProgress.text || 'Uploading media...'}</span>
               <span>{uploadProgress.percent}%</span>
             </div>
-            <div style={{ width: '100%', height: '8px', backgroundColor: '#dbeafe', borderRadius: '4px', overflow: 'hidden' }}>
+            <div style={{ width: '100%', height: '8px', backgroundColor: 'var(--sinc-brand-surface-strong)', borderRadius: '4px', overflow: 'hidden' }}>
               <div
                 style={{
                   width: `${uploadProgress.percent}%`,
                   height: '100%',
-                  backgroundColor: '#3b82f6',
+                  backgroundColor: 'var(--sinc-brand)',
                   borderRadius: '4px',
                   transition: 'width 0.2s ease'
                 }}
@@ -358,14 +351,14 @@ export default function CreatePost({
               width: '40px',
               height: '40px',
               borderRadius: '50%',
-              backgroundColor: '#bcd5fa',
-              border: '1.5px solid #b5d2fd',
+              backgroundColor: 'var(--sinc-brand-surface-strong)',
+              border: '1.5px solid var(--border-color)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontWeight: '700',
               fontSize: '14px',
-              color: '#1e3860',
+              color: 'var(--text-primary)',
               overflow: 'hidden',
               flexShrink: 0
             }}
@@ -390,10 +383,11 @@ export default function CreatePost({
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px', flex: 1 }}>
           {/* Domain Category Selector */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#475569', marginBottom: '6px' }}>
+            <label htmlFor="post-domain" style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Domain / Feed Topic
             </label>
             <select
+              id="post-domain"
               value={feedDomain}
               onChange={(e) => setFeedDomain(e.target.value)}
               disabled={isSubmitting}
@@ -401,10 +395,10 @@ export default function CreatePost({
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '12px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
+                border: '1px solid var(--sinc-border-strong)',
+                backgroundColor: 'var(--bg-card)',
                 fontSize: '13.5px',
-                color: '#1e293b',
+                color: 'var(--text-primary)',
                 outline: 'none',
                 cursor: 'pointer'
               }}
@@ -418,45 +412,50 @@ export default function CreatePost({
           </div>
 
           {/* Post Visibility Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--sinc-border-strong)', backgroundColor: 'var(--bg-surface-secondary)' }}>
             <div>
-              <div style={{ fontSize: '13.5px', fontWeight: '600', color: '#1e293b' }}>
+              <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
                 Post Visibility: {isPrivate ? 'Private (Followers Only)' : 'Public (Everyone)'}
               </div>
-              <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
                 {isPrivate ? 'Only approved followers can see this post in their feed and profile.' : 'Visible to all members of SINC across domain feeds.'}
               </div>
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '44px', minHeight: '44px', cursor: 'pointer' }}>
               <input
                 type="checkbox"
+                aria-label="Only my followers can see this post"
                 checked={isPrivate}
                 onChange={(e) => setIsPrivate(e.target.checked)}
                 disabled={isSubmitting}
-                style={{ width: '18px', height: '18px', accentColor: '#3b82f6', cursor: 'pointer' }}
+                style={{ width: '18px', height: '18px', accentColor: 'var(--sinc-brand)', cursor: 'pointer' }}
               />
             </label>
           </div>
 
           {/* Description / Summary Field */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#475569', marginBottom: '6px' }}>
+            <label htmlFor="post-title" style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Post Title / Summary
             </label>
             <input
+              id="post-title"
               type="text"
               placeholder="Give your post a punchy title or headline..."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (textError) setTextError('');
+              }}
               disabled={isSubmitting}
               style={{
                 width: '100%',
                 padding: '12px 16px',
                 borderRadius: '12px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#f8fafc',
+                border: '1px solid var(--sinc-border-strong)',
+                backgroundColor: 'var(--bg-surface-secondary)',
                 fontSize: '14px',
-                color: '#1e293b',
+                color: 'var(--text-primary)',
                 outline: 'none'
               }}
             />
@@ -464,35 +463,43 @@ export default function CreatePost({
 
           {/* Detailed Content Field */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#475569', marginBottom: '6px' }}>
+            <label htmlFor="post-content" style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Content
             </label>
             <textarea
+              id="post-content"
+              ref={contentRef}
+              aria-invalid={!!textError}
+              aria-describedby={textError ? 'post-content-error' : undefined}
               rows={4}
               placeholder="What's on your mind? Share detailed thoughts, insights, or code..."
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => {
+                setContent(e.target.value);
+                if (textError) setTextError('');
+              }}
               disabled={isSubmitting}
               style={{
                 width: '100%',
                 padding: '12px 16px',
                 borderRadius: '12px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#f8fafc',
+                border: '1px solid var(--sinc-border-strong)',
+                backgroundColor: 'var(--bg-surface-secondary)',
                 fontSize: '14px',
-                color: '#1e293b',
+                color: 'var(--text-primary)',
                 outline: 'none',
                 resize: 'vertical',
                 lineHeight: '1.5'
               }}
             />
+            <FieldError id="post-content-error" message={textError} />
           </div>
 
           {/* Media Attachments Toolbar */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#475569', marginBottom: '8px' }}>
-              Attach Media (Up to 5 Photos or 1 Video up to 100 MB)
-            </label>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+              Attach Media (Up to 5 Photos or 1 Video up to 50 MB)
+            </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
               {/* Photo Upload Trigger */}
               <button
@@ -502,9 +509,9 @@ export default function CreatePost({
                 style={{
                   padding: '8px 14px',
                   borderRadius: '10px',
-                  border: mediaType === 'image' ? '1.5px solid #3b82f6' : '1px solid #cbd5e1',
-                  backgroundColor: mediaType === 'image' ? '#eff6ff' : '#ffffff',
-                  color: mediaType === 'image' ? '#2563eb' : '#475569',
+                  border: mediaType === 'image' ? '1.5px solid var(--sinc-brand)' : '1px solid var(--sinc-border-strong)',
+                  backgroundColor: mediaType === 'image' ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                  color: mediaType === 'image' ? 'var(--text-link)' : 'var(--text-secondary)',
                   fontSize: '12px',
                   fontWeight: '600',
                   cursor: selectedImages.length >= 5 ? 'not-allowed' : 'pointer',
@@ -525,9 +532,9 @@ export default function CreatePost({
                 style={{
                   padding: '8px 14px',
                   borderRadius: '10px',
-                  border: mediaType === 'video' ? '1.5px solid #3b82f6' : '1px solid #cbd5e1',
-                  backgroundColor: mediaType === 'video' ? '#eff6ff' : '#ffffff',
-                  color: mediaType === 'video' ? '#2563eb' : '#475569',
+                  border: mediaType === 'video' ? '1.5px solid var(--sinc-brand)' : '1px solid var(--sinc-border-strong)',
+                  backgroundColor: mediaType === 'video' ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                  color: mediaType === 'video' ? 'var(--text-link)' : 'var(--text-secondary)',
                   fontSize: '12px',
                   fontWeight: '600',
                   cursor: 'pointer',
@@ -536,7 +543,7 @@ export default function CreatePost({
                   gap: '6px'
                 }}
               >
-                🎥 Video (Max 100 MB)
+                🎥 Video (Max 50 MB)
               </button>
 
               {/* Link Trigger */}
@@ -547,9 +554,9 @@ export default function CreatePost({
                 style={{
                   padding: '8px 14px',
                   borderRadius: '10px',
-                  border: mediaType === 'link' ? '1.5px solid #3b82f6' : '1px solid #cbd5e1',
-                  backgroundColor: mediaType === 'link' ? '#eff6ff' : '#ffffff',
-                  color: mediaType === 'link' ? '#2563eb' : '#475569',
+                  border: mediaType === 'link' ? '1.5px solid var(--sinc-brand)' : '1px solid var(--sinc-border-strong)',
+                  backgroundColor: mediaType === 'link' ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                  color: mediaType === 'link' ? 'var(--text-link)' : 'var(--text-secondary)',
                   fontSize: '12px',
                   fontWeight: '600',
                   cursor: 'pointer',
@@ -569,9 +576,9 @@ export default function CreatePost({
                 style={{
                   padding: '8px 14px',
                   borderRadius: '10px',
-                  border: mediaType === 'code' ? '1.5px solid #3b82f6' : '1px solid #cbd5e1',
-                  backgroundColor: mediaType === 'code' ? '#eff6ff' : '#ffffff',
-                  color: mediaType === 'code' ? '#2563eb' : '#475569',
+                  border: mediaType === 'code' ? '1.5px solid var(--sinc-brand)' : '1px solid var(--sinc-border-strong)',
+                  backgroundColor: mediaType === 'code' ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                  color: mediaType === 'code' ? 'var(--text-link)' : 'var(--text-secondary)',
                   fontSize: '12px',
                   fontWeight: '600',
                   cursor: 'pointer',
@@ -601,11 +608,13 @@ export default function CreatePost({
               />
             </div>
 
+            <FieldError id="post-media-error" message={mediaError} />
+
             {/* MULTIPLE IMAGE PREVIEWS (1-5 images) */}
             {mediaType === 'image' && selectedImages.length > 0 && (
-              <div style={{ marginTop: '10px', padding: '14px', backgroundColor: '#f8fafc', borderRadius: '14px', border: '1px solid #cbd5e1' }}>
+              <div style={{ marginTop: '10px', padding: '14px', backgroundColor: 'var(--bg-surface-secondary)', borderRadius: '14px', border: '1px solid var(--sinc-border-strong)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '700', color: '#1e3860' }}>
+                  <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-primary)' }}>
                     Selected: {selectedImages.length} / 5
                   </span>
                   {selectedImages.length < 5 && (
@@ -616,7 +625,7 @@ export default function CreatePost({
                       style={{
                         background: 'none',
                         border: 'none',
-                        color: '#2563eb',
+                        color: 'var(--text-link)',
                         fontSize: '12px',
                         fontWeight: '700',
                         cursor: 'pointer'
@@ -644,7 +653,7 @@ export default function CreatePost({
                         height: '90px',
                         borderRadius: '10px',
                         overflow: 'hidden',
-                        border: '1px solid #cbd5e1',
+                        border: '1px solid var(--sinc-border-strong)',
                         backgroundColor: '#0f172a'
                       }}
                     >
@@ -667,9 +676,9 @@ export default function CreatePost({
                           color: '#ffffff',
                           border: 'none',
                           borderRadius: '50%',
-                          width: '20px',
-                          height: '20px',
-                          fontSize: '11px',
+                          width: '32px',
+                          height: '32px',
+                          fontSize: '13px',
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
@@ -699,8 +708,8 @@ export default function CreatePost({
 
                 {/* LAYOUT CHOICE (COLLAGE vs SWIPEABLE) WHEN 2-5 IMAGES SELECTED */}
                 {selectedImages.length > 1 && (
-                  <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
-                    <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#1e3860', marginBottom: '8px' }}>
+                  <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '12px' }}>
+                    <div style={{ fontSize: '12.5px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px' }}>
                       How should these images be displayed?
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -715,18 +724,18 @@ export default function CreatePost({
                           alignItems: 'flex-start',
                           padding: '10px 14px',
                           borderRadius: '12px',
-                          border: layoutType === 'collage' ? '2px solid #3b82f6' : '1px solid #cbd5e1',
-                          backgroundColor: layoutType === 'collage' ? '#eff6ff' : '#ffffff',
+                          border: layoutType === 'collage' ? '2px solid var(--sinc-brand)' : '1px solid var(--sinc-border-strong)',
+                          backgroundColor: layoutType === 'collage' ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
                           cursor: 'pointer',
                           textAlign: 'left',
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', fontSize: '13px', color: layoutType === 'collage' ? '#1d4ed8' : '#334155' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', fontSize: '13px', color: layoutType === 'collage' ? 'var(--text-link)' : 'var(--text-secondary)' }}>
                           <span>⊞</span> Collage
-                          {layoutType === 'collage' && <span style={{ marginLeft: 'auto', color: '#2563eb' }}>✓</span>}
+                          {layoutType === 'collage' && <span style={{ marginLeft: 'auto', color: 'var(--text-link)' }}>✓</span>}
                         </div>
-                        <span style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
                           Adaptive grid showing all photos together
                         </span>
                       </button>
@@ -742,18 +751,18 @@ export default function CreatePost({
                           alignItems: 'flex-start',
                           padding: '10px 14px',
                           borderRadius: '12px',
-                          border: layoutType === 'carousel' ? '2px solid #3b82f6' : '1px solid #cbd5e1',
-                          backgroundColor: layoutType === 'carousel' ? '#eff6ff' : '#ffffff',
+                          border: layoutType === 'carousel' ? '2px solid var(--sinc-brand)' : '1px solid var(--sinc-border-strong)',
+                          backgroundColor: layoutType === 'carousel' ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
                           cursor: 'pointer',
                           textAlign: 'left',
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', fontSize: '13px', color: layoutType === 'carousel' ? '#1d4ed8' : '#334155' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', fontSize: '13px', color: layoutType === 'carousel' ? 'var(--text-link)' : 'var(--text-secondary)' }}>
                           <span>⇄</span> Swipeable Photos
-                          {layoutType === 'carousel' && <span style={{ marginLeft: 'auto', color: '#2563eb' }}>✓</span>}
+                          {layoutType === 'carousel' && <span style={{ marginLeft: 'auto', color: 'var(--text-link)' }}>✓</span>}
                         </div>
-                        <span style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
                           Single-view slider with arrow & swipe controls
                         </span>
                       </button>
@@ -765,10 +774,10 @@ export default function CreatePost({
 
             {/* VIDEO PREVIEW BOX */}
             {mediaType === 'video' && videoPreview && (
-              <div style={{ position: 'relative', marginTop: '10px', borderRadius: '14px', overflow: 'hidden', border: '1px solid #cbd5e1', backgroundColor: '#000000' }}>
+              <div style={{ position: 'relative', marginTop: '10px', borderRadius: '14px', overflow: 'hidden', border: '1px solid var(--sinc-border-strong)', backgroundColor: '#000000' }}>
                 <video src={videoPreview} controls style={{ width: '100%', maxHeight: '240px', display: 'block' }} />
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', backgroundColor: '#0f172a', color: '#ffffff', fontSize: '11.5px' }}>
-                  <span>🎥 {videoFile?.name || 'Attached Video'} ({videoSizeMb} MB / 100 MB max)</span>
+                  <span>🎥 {videoFile?.name || 'Attached Video'} ({videoSizeMb} MB / 50 MB max)</span>
                   <button
                     type="button"
                     onClick={handleRemoveVideo}
@@ -797,7 +806,8 @@ export default function CreatePost({
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
                   disabled={isSubmitting}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                  aria-label="Link address"
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--sinc-border-strong)', fontSize: '13px' }}
                 />
               </div>
             )}
@@ -809,7 +819,7 @@ export default function CreatePost({
                   value={codeLanguage}
                   onChange={(e) => setCodeLanguage(e.target.value)}
                   disabled={isSubmitting}
-                  style={{ width: '150px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                  style={{ width: '150px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--sinc-border-strong)', fontSize: '12px' }}
                 >
                   <option value="javascript">JavaScript</option>
                   <option value="typescript">TypeScript</option>
@@ -829,13 +839,15 @@ export default function CreatePost({
             )}
           </div>
 
+          <FieldError id="post-submit-error" message={submitError} />
+
           {/* Bottom Right Post Button */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
             <button
               type="submit"
               disabled={isSubmitting}
               style={{
-                backgroundColor: isSubmitting ? '#94a3b8' : '#3b82f6',
+                backgroundColor: isSubmitting ? '#94a3b8' : 'var(--sinc-brand)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '24px',

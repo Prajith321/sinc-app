@@ -1,4 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
+import { DOMAINS } from '@sinc/shared';
+import { normalizePrivacySettings } from '../../lib/privacySettings';
 import LocationSelector from './LocationSelector';
 import SkillMultiSelect from './SkillMultiSelect';
 import { validateLocationFields, NormalizedLocation } from '../../lib/locationService';
@@ -10,20 +12,8 @@ const POPULAR_LANGUAGES = [
   'Spanish', 'French', 'German', 'Mandarin', 'Japanese'
 ];
 
-const AVAILABLE_DOMAINS = [
-  { id: 'tech', name: 'Technology' },
-  { id: 'ai', name: 'Artificial Intelligence' },
-  { id: 'ml', name: 'Machine Learning' },
-  { id: 'cybersecurity', name: 'Cybersecurity' },
-  { id: 'marketing', name: 'Marketing' },
-  { id: 'finance', name: 'Finance' },
-  { id: 'design', name: 'Design & UI/UX' },
-  { id: 'business', name: 'Business & Entrepreneurship' },
-  { id: 'education', name: 'Education' },
-  { id: 'research', name: 'Research & Science' },
-  { id: 'social_media', name: 'Social Media' },
-  { id: 'food', name: 'Food & Culinary' }
-];
+// Same names and order as everywhere else in SINC
+const AVAILABLE_DOMAINS = DOMAINS;
 
 export interface ProfileEditModalProps {
   profileUser?: any;
@@ -111,12 +101,9 @@ export default function ProfileEditModal({
   const [preferredWorkLocation, setPreferredWorkLocation] = useState<string[]>(profileUser?.preferred_work_location || ['Remote']);
 
   // 7. Privacy
-  const [privacySettings, setPrivacySettings] = useState(() => ({
-    dob_visibility: profileUser?.privacy_settings?.dob_visibility || 'followers',
-    gender_visibility: profileUser?.privacy_settings?.gender_visibility || 'only_me',
-    location_visibility: profileUser?.privacy_settings?.location_visibility || 'followers',
-    profile_visibility: profileUser?.privacy_settings?.profile_visibility || 'everyone'
-  }));
+  const [privacySettings, setPrivacySettings] = useState(() =>
+    normalizePrivacySettings(profileUser?.privacy_settings, profileUser?.is_private)
+  );
 
   // 8. Domains
   const [selectedDomains, setSelectedDomains] = useState<string[]>(profileUser?.domains || ['tech']);
@@ -237,6 +224,8 @@ export default function ProfileEditModal({
         // Profession
         profession_type: professionType,
         profession_details: {
+          // Keep what only the setup wizard asks for, such as the graduation year
+          ...(profileUser?.profession_details || {}),
           jobTitle: roleTitle.trim(),
           company: companyOrSchool.trim(),
           institution: companyOrSchool.trim(),
@@ -287,8 +276,8 @@ export default function ProfileEditModal({
     { id: 'domains', label: 'Domains' }
   ];
 
-  const fieldLabel: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3860', marginBottom: '4px' };
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px', outline: 'none', boxSizing: 'border-box' };
+  const fieldLabel: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '4px' };
+  const inputStyle: React.CSSProperties = { width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--sinc-border-strong)', fontSize: '13.5px', outline: 'none', boxSizing: 'border-box' };
 
   return (
     <div
@@ -310,7 +299,7 @@ export default function ProfileEditModal({
     >
       <div
         style={{
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--bg-card)',
           borderRadius: '24px',
           width: '100%',
           maxWidth: '620px',
@@ -324,22 +313,22 @@ export default function ProfileEditModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ padding: '18px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc' }}>
+        <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-surface-secondary)' }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#1e3860' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: 'var(--text-primary)' }}>
               Edit Profile
             </h2>
-            <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#64748b' }}>
+            <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
               Manage all your question-based profile details
             </p>
           </div>
-          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '20px', color: '#64748b', cursor: 'pointer' }}>
+          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '20px', color: 'var(--text-muted)', cursor: 'pointer' }}>
             ✕
           </button>
         </div>
 
         {/* Tab Strip */}
-        <div style={{ display: 'flex', overflowX: 'auto', borderBottom: '1px solid #e2e8f0', backgroundColor: '#ffffff', padding: '0 12px' }}>
+        <div style={{ display: 'flex', overflowX: 'auto', borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-card)', padding: '0 12px' }}>
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -349,8 +338,8 @@ export default function ProfileEditModal({
                 padding: '12px 14px',
                 background: 'none',
                 border: 'none',
-                borderBottom: activeTab === t.id ? '2.5px solid #2563eb' : '2.5px solid transparent',
-                color: activeTab === t.id ? '#2563eb' : '#64748b',
+                borderBottom: activeTab === t.id ? '2.5px solid var(--sinc-brand)' : '2.5px solid transparent',
+                color: activeTab === t.id ? 'var(--text-link)' : 'var(--text-muted)',
                 fontWeight: activeTab === t.id ? '700' : '600',
                 fontSize: '13px',
                 cursor: 'pointer',
@@ -366,7 +355,7 @@ export default function ProfileEditModal({
         <form onSubmit={handleFormSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
           <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {error && (
-              <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', fontSize: '13px', fontWeight: '600' }}>
+              <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--sinc-danger-surface)', border: '1px solid var(--danger-border)', color: 'var(--sinc-danger)', fontSize: '13px', fontWeight: '600' }}>
                 {error}
               </div>
             )}
@@ -393,14 +382,14 @@ export default function ProfileEditModal({
                 <div>
                   <label style={fieldLabel}>Would you like to change your profile photo?</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '6px' }}>
-                    <div style={{ width: '48px', height: '48px', borderRadius: '50%', overflow: 'hidden', backgroundColor: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800' }}>
+                    <div style={{ width: '48px', height: '48px', borderRadius: '50%', overflow: 'hidden', backgroundColor: 'var(--sinc-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800' }}>
                       {avatarUrl ? <img src={avatarUrl} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : 'U'}
                     </div>
-                    <button type="button" onClick={() => fileInputRef.current?.click()} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #bfdbfe', backgroundColor: '#eff6ff', color: '#1e40af', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}>
+                    <button type="button" onClick={() => fileInputRef.current?.click()} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid var(--brand-border)', backgroundColor: 'var(--sinc-brand-surface)', color: 'var(--text-link)', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}>
                       Upload New
                     </button>
                     {avatarUrl && (
-                      <button type="button" onClick={() => setAvatarUrl('')} style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '12.5px', cursor: 'pointer' }}>
+                      <button type="button" onClick={() => setAvatarUrl('')} style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--danger-border)', backgroundColor: 'var(--sinc-danger-surface)', color: 'var(--sinc-danger)', fontSize: '12.5px', cursor: 'pointer' }}>
                         Remove
                       </button>
                     )}
@@ -415,7 +404,7 @@ export default function ProfileEditModal({
                   </div>
                   <div>
                     <label style={fieldLabel}>Derived Age</label>
-                    <div style={{ ...inputStyle, backgroundColor: '#f8fafc', fontWeight: '700', color: '#1e3860' }}>
+                    <div style={{ ...inputStyle, backgroundColor: 'var(--bg-surface-secondary)', fontWeight: '700', color: 'var(--text-primary)' }}>
                       {derivedAge !== null ? `${derivedAge} yrs` : 'Calculated automatically'}
                     </div>
                   </div>
@@ -453,18 +442,18 @@ export default function ProfileEditModal({
                 {/* Professional Photo */}
                 <div>
                   <label style={fieldLabel}>Would you like to change your professional photo?</label>
-                  <p style={{ margin: '0 0 8px 0', fontSize: '11.5px', color: '#64748b' }}>
+                  <p style={{ margin: '0 0 8px 0', fontSize: '11.5px', color: 'var(--text-muted)' }}>
                     This is separate from your profile avatar — a formal photo for your professional profile.
                   </p>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '4px' }}>
-                    <div style={{ width: '56px', height: '56px', borderRadius: '12px', overflow: 'hidden', backgroundColor: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed #94a3b8', fontSize: '11px', color: '#64748b', fontWeight: '700', textAlign: 'center' }}>
+                    <div style={{ width: '56px', height: '56px', borderRadius: '12px', overflow: 'hidden', backgroundColor: 'var(--bg-surface-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed var(--sinc-border-strong)', fontSize: '11px', color: 'var(--text-muted)', fontWeight: '700', textAlign: 'center' }}>
                       {professionalPhotoUrl ? <img src={professionalPhotoUrl} alt="Professional" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '10px' }} /> : <span>📸</span>}
                     </div>
-                    <button type="button" onClick={() => professionalPhotoInputRef.current?.click()} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', color: '#0369a1', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}>
+                    <button type="button" onClick={() => professionalPhotoInputRef.current?.click()} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid var(--brand-border)', backgroundColor: 'var(--sinc-brand-surface)', color: 'var(--text-link)', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}>
                       Upload Professional
                     </button>
                     {professionalPhotoUrl && (
-                      <button type="button" onClick={() => setProfessionalPhotoUrl('')} style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '12.5px', cursor: 'pointer' }}>
+                      <button type="button" onClick={() => setProfessionalPhotoUrl('')} style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--danger-border)', backgroundColor: 'var(--sinc-danger-surface)', color: 'var(--sinc-danger)', fontSize: '12.5px', cursor: 'pointer' }}>
                         Remove
                       </button>
                     )}
@@ -609,9 +598,9 @@ export default function ProfileEditModal({
                           padding: '8px 14px',
                           borderRadius: '8px',
                           border: '1.5px solid',
-                          borderColor: sel ? '#2563eb' : '#cbd5e1',
-                          backgroundColor: sel ? '#eff6ff' : '#ffffff',
-                          color: sel ? '#1e40af' : '#334155',
+                          borderColor: sel ? 'var(--sinc-brand)' : 'var(--sinc-border-strong)',
+                          backgroundColor: sel ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                          color: sel ? 'var(--text-link)' : 'var(--text-secondary)',
                           fontWeight: '700',
                           fontSize: '13px',
                           cursor: 'pointer'
@@ -688,9 +677,9 @@ export default function ProfileEditModal({
                           padding: '10px 12px',
                           borderRadius: '8px',
                           border: '1.5px solid',
-                          borderColor: isSel ? '#2563eb' : '#e2e8f0',
-                          backgroundColor: isSel ? '#eff6ff' : '#ffffff',
-                          color: isSel ? '#1e40af' : '#334155',
+                          borderColor: isSel ? 'var(--sinc-brand)' : 'var(--border-color)',
+                          backgroundColor: isSel ? 'var(--sinc-brand-surface)' : 'var(--bg-card)',
+                          color: isSel ? 'var(--text-link)' : 'var(--text-secondary)',
                           fontWeight: '700',
                           fontSize: '12.5px',
                           cursor: 'pointer',
@@ -710,11 +699,11 @@ export default function ProfileEditModal({
           </div>
 
           {/* Modal Footer */}
-          <div style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px', backgroundColor: '#f8fafc' }}>
-            <button type="button" onClick={onClose} disabled={isSubmitting} style={{ padding: '10px 18px', borderRadius: '10px', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', color: '#475569', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
+          <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', gap: '10px', backgroundColor: 'var(--bg-surface-secondary)' }}>
+            <button type="button" onClick={onClose} disabled={isSubmitting} style={{ padding: '10px 18px', borderRadius: '10px', backgroundColor: 'var(--bg-surface-secondary)', border: '1px solid var(--sinc-border-strong)', color: 'var(--text-secondary)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
               Cancel
             </button>
-            <button type="submit" disabled={isSubmitting} style={{ padding: '10px 22px', borderRadius: '10px', backgroundColor: '#2563eb', border: 'none', color: '#ffffff', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
+            <button type="submit" disabled={isSubmitting} style={{ padding: '10px 22px', borderRadius: '10px', backgroundColor: 'var(--sinc-brand)', border: 'none', color: '#ffffff', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
               {isSubmitting ? 'Saving...' : 'Save Changes'}
             </button>
           </div>

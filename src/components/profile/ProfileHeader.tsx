@@ -36,7 +36,6 @@ export interface ProfileHeaderProps {
   followInfo?: {
     status?: string;
     isBlocked?: boolean;
-    incomingRequest?: boolean;
     [key: string]: any;
   } | null;
   loadingAction?: boolean;
@@ -91,10 +90,10 @@ export default function ProfileHeader({
   const username = profileUser?.username || (profileUser?.name ? profileUser.name.toLowerCase().replace(/\s+/g, '') : 'user');
   const role = profileUser?.role || profileUser?.profession || 'Member';
   const followStatus = followInfo?.status || 'none';
-  const isPending = followStatus === 'pending';
+  const isPending = followStatus === 'pending_sent';
   const isFollowing = followStatus === 'accepted';
   const isBlocked = followInfo?.isBlocked || followStatus === 'blocked';
-  const hasIncomingRequest = followInfo?.incomingRequest;
+  const hasIncomingRequest = followStatus === 'pending_received';
 
   return (
     <div className="profile-header-card-v2">
@@ -181,55 +180,58 @@ export default function ProfileHeader({
               >
                 <span>Unblock User</span>
               </button>
-            ) : hasIncomingRequest ? (
-              <div className="incoming-request-actions">
-                <span className="incoming-req-label">Requested to follow you:</span>
-                <button
-                  type="button"
-                  className="profile-btn profile-primary-btn"
-                  onClick={onAccept}
-                  disabled={loadingAction}
-                >
-                  <Check size={14} />
-                  <span>Accept</span>
-                </button>
-                <button
-                  type="button"
-                  className="profile-btn profile-danger-btn"
-                  onClick={onReject}
-                  disabled={loadingAction}
-                >
-                  <X size={14} />
-                  <span>Decline</span>
-                </button>
-              </div>
             ) : (
               <>
-                <button
-                  type="button"
-                  className={`profile-btn ${isFollowing ? 'profile-secondary-btn' : isPending ? 'profile-secondary-btn' : 'profile-primary-btn'}`}
-                  onClick={onFollow}
-                  disabled={loadingAction}
-                >
-                  {loadingAction ? (
-                    <span className="btn-spinner" />
-                  ) : isFollowing ? (
-                    <>
-                      <UserCheck size={15} />
-                      <span>Following</span>
-                    </>
-                  ) : isPending ? (
-                    <>
-                      <Clock size={15} />
-                      <span>Requested</span>
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={15} />
-                      <span>Follow</span>
-                    </>
-                  )}
-                </button>
+                {hasIncomingRequest ? (
+                  <div className="incoming-request-actions">
+                    <span className="incoming-req-label">Requested to follow you:</span>
+                    <button
+                      type="button"
+                      className="profile-btn profile-primary-btn"
+                      onClick={onAccept}
+                      disabled={loadingAction}
+                    >
+                      <Check size={14} />
+                      <span>Accept</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="profile-btn profile-danger-btn"
+                      onClick={onReject}
+                      disabled={loadingAction}
+                    >
+                      <X size={14} />
+                      <span>Decline</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className={`profile-btn ${isFollowing ? 'profile-secondary-btn' : isPending ? 'profile-secondary-btn' : 'profile-primary-btn'}`}
+                    onClick={onFollow}
+                    disabled={loadingAction}
+                    title={isPending ? 'Cancel follow request' : undefined}
+                  >
+                    {loadingAction ? (
+                      <span className="btn-spinner" />
+                    ) : isFollowing ? (
+                      <>
+                        <UserCheck size={15} />
+                        <span>Following</span>
+                      </>
+                    ) : isPending ? (
+                      <>
+                        <Clock size={15} />
+                        <span>Requested</span>
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus size={15} />
+                        <span>Follow</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="button"
