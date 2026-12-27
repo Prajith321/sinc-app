@@ -5,10 +5,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { brandMark } from '@/brand';
 import { Ionicons } from '@expo/vector-icons';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DOMAINS, compactNumber, formatLocation, professionLabel, profileCompletion } from '@sinc/shared';
 import { AppText, Avatar, Button, EmptyState, EnterItem, ErrorState, IconButton, PostSkeleton, PressableScale, SegmentedControl, Skeleton } from './ui';
 import { PostCard } from './PostCard';
+import { FollowActions } from './FollowActions';
 import { goBack } from './HeaderCancel';
 import { fetchFollowCounts, fetchProfile, fetchSavedPosts, fetchUserPosts } from '@/features/api';
 import { getOrCreateDirectConversation } from '@/features/messaging';
@@ -138,6 +139,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
   const { user } = useAuth();
   const isMe = user?.id === userId;
   const moderation = useModeration();
+  const qc = useQueryClient();
   const { toggleLike, toggleSave } = usePostMutations();
   const [tab, setTab] = useState<'posts' | 'saved'>('posts');
 
@@ -209,7 +211,9 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
         </View>
 
         {!isMe ? (
-          <Button title="Message" icon="chatbubble-ellipses-outline" loading={message.isPending} onPress={() => message.mutate()} />
+          <FollowActions userId={userId} name={p.name ?? 'this member'}>
+            <Button title="Message" variant="secondary" icon="chatbubble-ellipses-outline" loading={message.isPending} onPress={() => message.mutate()} style={{ flex: 1 }} />
+          </FollowActions>
         ) : null}
         {message.isError ? (
           <AppText tone="danger" variant="footnote">
@@ -300,6 +304,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
             profile.refetch();
             list.refetch();
             counts.refetch();
+            void qc.invalidateQueries({ queryKey: ['follow', userId] });
           }}
           tintColor={t.c.brandBright}
         />
