@@ -147,7 +147,7 @@ eas submit --profile production --platform ios     # TestFlight [owner approval]
 scripts in `package.json`; undo that part. Then:
 
 1. In `android/app/build.gradle`, inside `defaultConfig`, add
-   `externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=240" } }`. Without it the build
+   `externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=250" } }`. Without it the build
    stops with "Filename longer than 260 characters".
 2. With 16 GB of memory or less, add `org.gradle.workers.max=2` on its own line in `android/gradle.properties`.
 3. Set the live `EXPO_PUBLIC_*` values as environment variables of the shell, then run `gradlew assembleRelease` in

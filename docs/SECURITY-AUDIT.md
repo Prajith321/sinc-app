@@ -111,6 +111,7 @@ Checked again: row-level security is on for every table, functions that run with
 | S24 | A search with a comma or bracket changed the database filter it was put into (still limited by row-level security) | Low | Those characters are stripped | Fixed |
 | S25 | Android app asked for `SYSTEM_ALERT_WINDOW` and could be copied into cloud backups | Low | Permission blocked, `allowBackup: false` | Fixed |
 | S26 | After logging out, data the last member had loaded stayed in memory for the next one on the same phone | Medium (privacy) | The cache is cleared on log out | Fixed |
+| S27 | React Native has no Web Crypto, so the proof used for Google sign-in and emailed links came from a weak random source and was sent unhashed | Low (Google sign-in is still off) | `expo-crypto`; the proof is now random and hashed | Fixed |
 | O8 | `is_blocked`, `is_member_of`, `can_view_post` and `can_view_user_content` accept any pair of ids, also without login. Someone who knows two member ids can ask if one blocked the other | Low | Migration that checks `auth.uid()` or removes the grant from `anon` | Open: needs a production migration |
 | O9 | 3 moderate npm warnings in the mobile build tools (`minimatch` through `@expo/fingerprint`). Not part of the app | Low | Wait for the Expo release | Open |
 | O10 | Preview APKs are signed with the public Android debug key, so anyone could build an app that installs over one | Medium | A private upload key before any public release | Open: owner |
