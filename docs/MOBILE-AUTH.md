@@ -19,7 +19,7 @@ Login uses the email address only. Finding an account by username or phone would
 
 ## Links in emails
 
-Links are opened in a browser and finished by the website, so the app asks for them with the `implicit` flow. With PKCE only the app that asked could finish them: in version 1.0.0 a password reset started in the app ended in an error on the website. Google comes back to the app itself and does use PKCE (`createOAuthClient` in `lib/supabase.ts`).
+Links are opened in a browser and finished by the website, so the app asks for them with the `implicit` flow. With PKCE only the app that asked could finish them: in version 1.0.0 a password reset started in the app ended in an error on the website. Google comes back to the app itself and does use PKCE (`createUnsavedClient` in `lib/supabase.ts`).
 
 ## Two switches
 

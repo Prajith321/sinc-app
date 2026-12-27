@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { isAuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { createOAuthClient, storedSession, supabase } from '@/lib/supabase';
+import { createUnsavedClient, storedSession, supabase } from '@/lib/supabase';
 import { env } from '@/lib/env';
 import { errorCode } from '@/lib/errors';
 import { queryClient } from '@/providers/QueryProvider';
@@ -94,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [holdBack, setHoldBack] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const leaving = useRef(false);
+  const recovery = useRef<ReturnType<typeof createUnsavedClient> | null>(null);
 
   const loadProfile = useCallback(async (userId: string | undefined) => {
     if (!userId) {
@@ -191,7 +192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       async signInWithGoogle() {
         const redirectTo = Linking.createURL('auth-callback');
-        const oauth = createOAuthClient();
+        const oauth = createUnsavedClient();
         const { data, error } = await oauth.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } } });
         if (error) throw error;
         const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
@@ -229,6 +230,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setOnboarding(null);
           throw error;
         }
+        // The server does not say that an account exists, and gives one without identities. It is not a new member.
+        if (!data.user?.identities?.length) setOnboarding(null);
         if (!data.session) setPending({ email: address, password });
         return { needsConfirmation: !data.session };
       },
@@ -261,22 +264,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) throw error;
       },
       async startPasswordReset(email, code) {
-        setHoldBack(true);
-        const { error } = await supabase.auth.verifyOtp({ email: normalizeEmail(email), token: code, type: 'recovery' });
-        if (error) {
-          setHoldBack(false);
-          throw error;
-        }
+        const client = createUnsavedClient();
+        const { error } = await client.auth.verifyOtp({ email: normalizeEmail(email), token: code, type: 'recovery' });
+        if (error) throw error;
+        recovery.current = client;
       },
       async cancelPasswordReset() {
-        await signOut();
-        setHoldBack(false);
+        const { error } = (await recovery.current?.auth.signOut({ scope: 'local' })) ?? {};
+        if (error) console.warn('[auth] the unfinished reset was not ended on the server:', error.message);
+        recovery.current = null;
       },
       async finishPasswordReset(password) {
-        const { error } = await supabase.auth.updateUser({ password });
+        if (!recovery.current) throw new Error('Start again with your email.');
+        const { error } = await recovery.current.auth.updateUser({ password });
         if (error) throw error;
-        await signOut();
-        setHoldBack(false);
+        // Also on other phones and computers: whoever knew the old password is out.
+        const { error: signOutError } = await recovery.current.auth.signOut();
+        if (signOutError) console.warn('[auth] other devices may still be logged in:', signOutError.message);
+        recovery.current = null;
       },
 
       async confirmTerms() {

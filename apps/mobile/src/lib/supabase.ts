@@ -68,10 +68,11 @@ export async function storedSession(): Promise<Session | null> {
 }
 
 /**
- * For Google only, where the answer comes back to this app: PKCE makes a stolen answer useless.
- * Nothing is stored; the session it returns is handed to the main client.
+ * For a login that is not finished yet. Nothing is stored, so closing the app halfway leaves no one logged in.
+ * Google: the answer comes back to this app, and PKCE makes a stolen answer useless.
+ * Password reset: the code opens a session that may only be used to choose the new password.
  */
-export function createOAuthClient() {
+export function createUnsavedClient() {
   // React Native has no Web Crypto. Without it the PKCE secret would be weak and sent unhashed.
   if (typeof globalThis.crypto?.subtle === 'undefined') {
     Object.defineProperty(globalThis, 'crypto', {
@@ -79,7 +80,7 @@ export function createOAuthClient() {
       value: { getRandomValues: Crypto.getRandomValues, subtle: { digest: Crypto.digest } },
     });
   }
-  return createClient(url, key, { auth: { storageKey: 'sinc-oauth', flowType: 'pkce', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  return createClient(url, key, { auth: { storageKey: 'sinc-unsaved', flowType: 'pkce', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }
 
 // Refresh tokens only while the app is in the foreground (Supabase + Expo guidance).
