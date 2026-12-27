@@ -78,8 +78,6 @@ async function setupAuthenticatedContext(browser) {
     };
     localStorage.setItem('sb-vctwzlsatqsuinmosnzo-auth-token', JSON.stringify(mockSession));
     localStorage.setItem('sb-gcvsmecyodmddyffpuzn-auth-token', JSON.stringify(mockSession));
-    localStorage.setItem('sincWelcomeSeen', 'true');
-    sessionStorage.setItem('sincIntroSeen', 'true');
   });
 
   return context;
@@ -166,8 +164,8 @@ async function runRouteVerification() {
         contentSpecific = matchCount > 0;
         directNavPass = true;
 
-        // Check no full 16.9s welcome animation replay leaked
-        const welcomeDialogCount = await activePage.locator('.sinc-intro-welcome').count();
+        // Check no opening animation plays
+        const welcomeDialogCount = await activePage.locator('div[role="dialog"] canvas').count();
         if (welcomeDialogCount > 0) {
           noAnimationReplay = false;
         }
@@ -178,7 +176,7 @@ async function runRouteVerification() {
         const matchAfterReload = await activePage.locator(r.expectedSelector).count();
         refreshPass = matchAfterReload > 0;
 
-        const welcomeDialogAfterReload = await activePage.locator('.sinc-intro-welcome').count();
+        const welcomeDialogAfterReload = await activePage.locator('div[role="dialog"] canvas').count();
         if (welcomeDialogAfterReload > 0) {
           noAnimationReplay = false;
         }

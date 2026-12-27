@@ -46,7 +46,7 @@ async function runMasterAuthExperienceVerification() {
     await pageA.goto('http://localhost:3000/', { waitUntil: 'domcontentloaded' });
 
     // 1. Wait for emblem
-    await pageA.waitForSelector('.sinc-welcome-emblem img', { state: 'visible', timeout: 5000 });
+    await pageA.waitForSelector('.login-page .sinc-logo-mark img', { state: 'visible', timeout: 5000 });
     const logoVisibleTime = Date.now() - tStartA;
 
     // 2. Check obsolete elements
@@ -59,7 +59,7 @@ async function runMasterAuthExperienceVerification() {
       const footerText = footerBtn ? (footerBtn.parentElement?.textContent || '') : '';
       const hasCorrectFooter = footerText.includes("Don't have an account?") && footerBtn.textContent.includes('Sign Up');
       
-      const emblemImg = document.querySelector('.sinc-welcome-emblem img');
+      const emblemImg = document.querySelector('.login-page .sinc-logo-mark img');
       const emblemSrc = emblemImg ? emblemImg.getAttribute('src') : '';
 
       return {
@@ -164,100 +164,39 @@ async function runMasterAuthExperienceVerification() {
     await pageA.waitForSelector('#email');
 
     // =========================================================================
-    // TEST C: Password Sign-In & Automatic Full Welcome Story Playback
+    // TEST C: Password Sign-In & Entry Into The App
     // =========================================================================
-    console.log('\n--- TEST C: Password Sign-In & Post-Auth Welcome Film ---');
+    console.log('\n--- TEST C: Password Sign-In ---');
     await pageA.fill('#email', 'user.a.test@gmail.com');
     await pageA.fill('#password', (process.env.SINC_TEST_PASSWORD || ''));
 
     const tSubmit = Date.now();
     await pageA.click('button[type="submit"]');
 
-    // Wait for the full welcome story canvas overlay to appear
-    await pageA.waitForSelector('div[role="dialog"] canvas', { state: 'visible', timeout: 8000 });
-    const authToStoryStart = Date.now() - tSubmit;
-
-    // Check that dashboard is NOT visible underneath the animation stage
-    const stageCheck = await pageA.evaluate(() => {
-      const hasStage = Boolean(document.querySelector('.sinc-welcome-story-stage'));
-      const hasFeed = Boolean(document.querySelector('.feed-container, .feed-wrapper'));
-      const hasHeader = Boolean(document.querySelector('.top-header, .header-container'));
-      const hasSkip = Boolean(Array.from(document.querySelectorAll('button')).some(b => b.textContent.trim() === 'Skip'));
-      return { hasStage, hasFeed, hasHeader, hasSkip };
-    });
-
-    recordResult('TEST_C_CANVAS', 'Automatic Full Welcome Film on Password Sign-In', stageCheck.hasSkip && !stageCheck.hasFeed, {
-      message: `Full welcome canvas launched automatically in ${authToStoryStart}ms. Dashboard decoupled from stage (hasFeed: ${stageCheck.hasFeed}). Skip button verified.`,
-      timingMs: authToStoryStart
-    });
-    report.metrics.authToStoryStartMs = authToStoryStart;
-
-    // Save screenshot during welcome story
-    await pageA.screenshot({ path: path.join(__dirname, 'screenshots', 'master_auth_welcome_story_canvas.png') });
-
-    // Test Skip behavior: Click Skip to enter application smoothly
-    const tSkip = Date.now();
-    const skipBtn = await pageA.locator('button:has-text("Skip")').first();
-    await skipBtn.click();
-
-    // Wait for authenticated shell to appear and overlay to detach
     await pageA.waitForSelector('.sinc-app-shell', { state: 'visible', timeout: 8000 });
-    await pageA.waitForSelector('div[role="dialog"]', { state: 'detached', timeout: 5000 });
-    const skipToDashboardTime = Date.now() - tSkip;
-
-    const inApp = await pageA.evaluate(() => {
-      const hasShell = Boolean(document.querySelector('.sinc-app-shell'));
-      const hasStoryStage = Boolean(document.querySelector('.sinc-welcome-story-stage'));
-      const hasCanvas = Boolean(document.querySelector('div[role="dialog"] canvas'));
-      return hasShell && !hasStoryStage && !hasCanvas;
+    const signInTime = Date.now() - tSubmit;
+    const noAnimation = (await pageA.locator('div[role="dialog"] canvas').count()) === 0;
+    recordResult('TEST_C', 'Password Sign-In Opens The App Directly', noAnimation, {
+      message: `Application shell shown ${signInTime}ms after submitting`,
+      timingMs: signInTime
     });
-
-    recordResult('TEST_C_SKIP', 'Skip Welcome Story & Smooth Transition to App', inApp, {
-      message: `Welcome film dismissed cleanly in ${skipToDashboardTime}ms; entered authenticated application shell`,
-      timingMs: skipToDashboardTime
-    });
-    report.metrics.skipToDashboardTimeMs = skipToDashboardTime;
+    report.metrics.signInTimeMs = signInTime;
 
     // Save screenshot of authenticated dashboard
     await pageA.screenshot({ path: path.join(__dirname, 'screenshots', 'master_auth_dashboard_entered.png') });
 
     // =========================================================================
-    // TEST F: Authenticated Page Reload (Logo-Only Splash Flourish)
+    // TEST F: Authenticated Page Reload
     // =========================================================================
-    console.log('\n--- TEST F: Authenticated Reload: Short Logo-Only Entrance ---');
+    console.log('\n--- TEST F: Authenticated Reload ---');
     const tReloadStart = Date.now();
     await pageA.reload({ waitUntil: 'domcontentloaded' });
 
-    // Check for short logo splash
-    let sawLogoSplash = false;
-    let sawFullWelcomeStory = false;
-
-    // Poll rapidly for 1.5 second to inspect the initialization phase
-    for (let i = 0; i < 20; i++) {
-      const state = await pageA.evaluate(() => {
-        const dialog = document.querySelector('div[role="dialog"]');
-        const hasSkip = Boolean(Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Skip'));
-        return {
-          hasLogoSplash: Boolean(document.querySelector('.sinc-logo-splash, .sinc-intro-quick') || (dialog && !hasSkip)),
-          hasFullStory: Boolean(hasSkip || dialog?.dataset?.introMode === 'welcome'),
-          hasShell: Boolean(document.querySelector('.sinc-app-shell'))
-        };
-      });
-      if (state.hasLogoSplash) sawLogoSplash = true;
-      if (state.hasFullStory) sawFullWelcomeStory = true;
-      if (state.hasShell && !state.hasLogoSplash) break;
-      await pageA.waitForTimeout(50);
-    }
-
-    // Wait for authenticated app shell to be fully visible and splash to finish
-    await pageA.waitForSelector('div[role="dialog"]', { state: 'detached', timeout: 5000 });
     await pageA.waitForSelector('.sinc-app-shell', { state: 'visible', timeout: 8000 });
     const reloadTotalTime = Date.now() - tReloadStart;
-
-    const passF = !sawFullWelcomeStory && sawLogoSplash;
-
-    recordResult('TEST_F', 'Authenticated Reload: Short Logo-Only Entrance Flourish', passF, {
-      message: `Logo splash entrance observed (${sawLogoSplash}), 16.9s full welcome film NOT played (${!sawFullWelcomeStory}), total reload time ${reloadTotalTime}ms`,
+    const passF = (await pageA.locator('div[role="dialog"] canvas').count()) === 0;
+    recordResult('TEST_F', 'Authenticated Reload Opens The App Directly', passF, {
+      message: `Application shell shown ${reloadTotalTime}ms after reload`,
       timingMs: reloadTotalTime
     });
     report.metrics.reloadTotalTimeMs = reloadTotalTime;
@@ -324,7 +263,7 @@ async function runMasterAuthExperienceVerification() {
       const vpStatus = await pageA.evaluate(() => {
         const email = document.getElementById('email');
         const signupBtn = document.getElementById('auth-switch-to-signup-btn');
-        const emblem = document.querySelector('.sinc-welcome-emblem img');
+        const emblem = document.querySelector('.login-page .sinc-logo-mark img');
         
         const emailBox = email ? email.getBoundingClientRect() : null;
         const btnBox = signupBtn ? signupBtn.getBoundingClientRect() : null;

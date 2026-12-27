@@ -3,10 +3,9 @@
  * (src/lib/updatesService.ts): public.updates (24 h, enforced by the database),
  * public.update_views (seen state, shared across devices) and the private updates-media bucket.
  */
-import { Platform } from 'react-native';
 import { STORY_BUCKET, STORY_SIGNED_URL_TTL_SECONDS, storyMediaPath, storyMediaPathFromUrl, type StoryMediaType } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
-import { env } from '@/lib/env';
+import { uploadFile } from '@/lib/upload';
 import type { Author } from './api';
 
 export interface Story {
@@ -114,42 +113,13 @@ export interface PickedMedia {
   kind: 'image' | 'video';
 }
 
-/**
- * Uploads to the private bucket with real progress (XHR upload events), then returns the path.
- * Native sends the file by URI inside multipart form data, so it is never read into JS memory.
- */
-function uploadWithProgress(path: string, media: PickedMedia, token: string, onProgress: (f: number) => void): Promise<void> {
-  const url = `${env.supabaseUrl}/storage/v1/object/${STORY_BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`;
-  return new Promise(async (resolve, reject) => {
-    const form = new FormData();
-    if (Platform.OS === 'web') {
-      const blob = await (await fetch(media.uri)).blob();
-      form.append('file', blob, media.fileName);
-    } else {
-      form.append('file', { uri: media.uri, name: media.fileName, type: media.mimeType } as unknown as Blob);
-    }
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.setRequestHeader('apikey', env.supabaseAnonKey);
-    xhr.setRequestHeader('x-upsert', 'false');
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(xhr.status === 413 ? 'That file is too large.' : 'Upload failed. Try again.')));
-    xhr.onerror = () => reject(new Error('Connection lost while uploading.'));
-    xhr.send(form);
-  });
-}
-
 /** Creates a story. Media goes up first; if the row cannot be written, the media is removed again. */
 export async function createStory(input: { userId: string; categoryId: string; caption: string; media: PickedMedia | null; onProgress?: (f: number) => void }): Promise<void> {
   const id = globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); });
   let path: string | null = null;
   if (input.media) {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) throw new Error('Sign in again to post.');
     path = storyMediaPath(input.userId, id, input.media.fileName);
-    await uploadWithProgress(path, input.media, token, (f) => input.onProgress?.(f));
+    await uploadFile(STORY_BUCKET, path, { uri: input.media.uri, name: input.media.fileName, mime: input.media.mimeType }, (f) => input.onProgress?.(f));
   }
   const { error } = await supabase.from('updates').insert({
     id,

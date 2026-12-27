@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import AuthInput from '../components/AuthInput';
 import PasswordInput from '../components/PasswordInput';
 import AuthButton from '../components/AuthButton';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import TermsCheckbox, { TERMS_ERROR } from '../components/TermsCheckbox';
 import BrandLogo from '../components/brand/BrandLogo';
 import { validatePassword, PASSWORD_POLICY_HINT } from '../lib/passwordPolicy';
 
@@ -13,14 +14,16 @@ export default function SignUp() {
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string }>({});
+  const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
+  const termsRef = useRef<HTMLInputElement>(null);
+  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; acceptedTerms?: string }>({});
   const [apiError, setApiError] = useState<string>('');
   const [confirmationNotice, setConfirmationNotice] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
 
   const validate = (): boolean => {
-    const newErrors: { name?: string; email?: string; password?: string } = {};
+    const newErrors: { name?: string; email?: string; password?: string; acceptedTerms?: string } = {};
     if (!name.trim()) {
       newErrors.name = 'Full name is required';
     }
@@ -40,18 +43,28 @@ export default function SignUp() {
       }
     }
 
+    if (!acceptedTerms) {
+      newErrors.acceptedTerms = TERMS_ERROR;
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleGoogleSignUp = async () => {
     if (isGoogleLoading || isLoading) return;
+    // Google sign-up skips the form, so it needs the same confirmation.
+    if (!acceptedTerms) {
+      setErrors((prev) => ({ ...prev, acceptedTerms: TERMS_ERROR }));
+      termsRef.current?.focus();
+      return;
+    }
     setApiError('');
     if (clearOauthError) clearOauthError();
     setIsGoogleLoading(true);
 
     try {
-      const res = await signInWithGoogle();
+      const res = await signInWithGoogle(true);
       if (res && !res.success && res.error) {
         setApiError(res.error);
         setIsGoogleLoading(false);
@@ -211,6 +224,16 @@ export default function SignUp() {
                   {PASSWORD_POLICY_HINT}
                 </p>
               )}
+
+              <TermsCheckbox
+                ref={termsRef}
+                checked={acceptedTerms}
+                onChange={(checked) => {
+                  setAcceptedTerms(checked);
+                  if (errors.acceptedTerms) setErrors({ ...errors, acceptedTerms: '' });
+                }}
+                error={errors.acceptedTerms}
+              />
 
               <AuthButton type="submit" isLoading={isLoading} id="signup-submit-btn">
                 Create Account

@@ -4,14 +4,6 @@
  */
 
 // 1. Auth Types
-export type AuthEventType = 'login' | 'session_restored' | null;
-
-export interface AuthEvent {
-  id: string;
-  type: 'login' | 'session_restored';
-  timestamp: number;
-}
-
 export interface AuthUser {
   id: string;
   email?: string;
@@ -44,6 +36,8 @@ export interface UserProfile {
   onboarding_completed?: boolean;
   profile_setup_completed_steps?: number[];
   isNewUser?: boolean;
+  /** True until a member who signed up without the form (Google) confirms 18+ and the terms. */
+  terms_required?: boolean;
   created_at?: string;
   updated_at?: string;
   /** How the member signs in, e.g. ['email', 'google']. Only set for your own account. */

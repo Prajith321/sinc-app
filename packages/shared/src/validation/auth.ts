@@ -38,6 +38,7 @@ export const signUpSchema = z.object({
   name: displayNameSchema,
   email: emailSchema,
   password: passwordSchema,
+  acceptedTerms: z.literal(true, { error: 'Confirm you are 18 or older and agree to the Terms and Privacy Policy' }),
 });
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });

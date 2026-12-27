@@ -9,16 +9,16 @@ This directory contains the automated test suites, end-to-end verification scrip
 ```text
 tests/
 ├── e2e/                               # End-to-End Browser Automation Tests (Playwright)
-│   ├── verify_quick_2s_intro.cjs      # 10/10 test suite: 2s quick intro, 16.9s welcome, session reset
-│   ├── verify_all_chat_layout_requirements.cjs # Chat layout, mobile DM viewports, real-time message bubbles
-│   ├── verify_auth_welcome_flow.cjs   # Login, signup, password validation, welcome flow
+│   ├── verify_auth_welcome_flow.cjs   # Login, signup, password validation
 │   ├── verify_sidebar_bottom_nav_master.cjs # Left sidebar desktop/mobile toggle and bottom nav
 │   ├── verify_transparent_logo.cjs    # Official logo transparency and color blending
 │   ├── verify_zoom_and_motion.cjs     # Accessibility, browser zoom (100%-200%), reduced motion
 │   ├── verify_avatar_only_header.cjs  # Header layout and avatar dropdown interactions
 │   ├── verify_master_ui_ux_optimization.cjs # Master UX, responsive layout across all breakpoints
 │   ├── verify_master_auth_experience.cjs    # Master authentication transition tests
-│   ├── e2e_dm_playwright_test.cjs     # Two-user live direct messaging verification
+│   ├── auth-entry.mjs                 # Opening the site, sign-in, reload and sign-out
+│   ├── messaging.mjs                  # Messaging on the website: two and three accounts, every screen size
+│   ├── messaging-mobile.mjs           # Messaging between the mobile app and the website
 │   ├── e2e_two_accounts_test.js       # Cross-account live interaction test
 │   ├── e2e_web_push_test.cjs          # VAPID encrypted web push notification end-to-end
 │   └── playwright.config.js           # Playwright runner configuration
@@ -55,24 +55,19 @@ npm run dev
 
 ## 3. Running Key Verification Suites
 
-### A. SINC Intro & Session Lifecycle (10/10 Verification)
-Verifies:
-1. First-time visitors receive the 16.9-second welcome film with Skip button.
-2. Returning authenticated visitors receive the 2-second quick animation without Skip button.
-3. Tab reloads and route navigation inside the same tab suppress replaying.
-4. Logging out calls `resetSincIntroSession()` and resets session storage.
-5. Logging back in within the same tab triggers the 2-second quick animation.
-6. Signed-out visitors on `/login` and `/signup` never trigger the intro.
-7. Responsive viewports (390×844, 844×390, 768×1024, 1366×768, 1920×1080) and dynamic mid-animation rotation resize properly.
-8. All six `sinc-piece-1..6.webp` logo assets load cleanly from `/sinc-intro/`.
-
+### A. Opening, Sign-in & Sign-out
+Checks that the site opens straight to the page with no intro, that signing in returns to the page first asked for, and that reload, a wrong password and signing out behave. Needs the website running as in B.
 ```bash
-node tests/e2e/verify_quick_2s_intro.cjs
+node tests/e2e/auth-entry.mjs
 ```
 
-### B. Chat & Layout Verification
+### B. Messaging
+Against the local Supabase stack only (`npm run db:start`). Start the two apps first, each in its own terminal.
 ```bash
-node tests/e2e/verify_all_chat_layout_requirements.cjs
+node scripts/web-local.mjs dev        # website on port 3100
+node scripts/mobile-web-local.mjs     # mobile app in a browser on port 8090
+node tests/e2e/messaging.mjs
+node tests/e2e/messaging-mobile.mjs
 ```
 
 ### C. Sidebar & Bottom Navigation Verification

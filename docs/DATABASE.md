@@ -22,10 +22,13 @@ migrate and push scripts are deliberately disabled.
 | `20261211000004_content_reports_and_account_deletion.sql` | **New.** `content_reports` table, validation trigger and RLS; `storage_objects_for_user()` for account deletion. |
 | `20261211000005_realtime_publication.sql` | **New.** Adds the 10 tables the apps subscribe to to the `supabase_realtime` publication. |
 | `20261211000006_trigger_function_search_path.sql` | **New.** Pins `search_path` on `update_posts_updated_at()` and `set_follow_request_accepted_at()`. |
+| `20261223000011_signup_terms.sql` | Applied to the hosted project on 27 December 2026. `user_private_details.terms_accepted_at` / `terms_required`, set by `handle_new_user()`; `confirm_signup_terms()` for Google sign-ups. |
 | `20261226000001_notification_preferences.sql` | Notification switches stored on the account (`user_private_details.notification_preferences`). |
 | `20261226000002_private_profile_fields.sql` | Date of birth, gender, exact address and privacy choices in `user_private_details` (owner-only). |
 | `20261226000003_location_visibility.sql` | **Privacy.** Location is held in `user_private_details`; `profiles` has a copy only when it is shown to everyone. `get_profile_location()` for owners and followers. |
 | `20261226000004_profile_form_fields.sql` | Everything Edit Profile collects is stored. Name parts, languages, skill groups and professional photo in `profiles`; profession details and work preferences in `user_private_details` (owner-only). |
+| `20261227000001_messaging_v2.sql` | Messaging: unread counts, delivery and read receipts, replies, edits, deletes, reactions, attachments, groups, per-member settings (`conversation_settings`), presence, search, private realtime topics and the private `chat-attachments` bucket. Adds to existing data; removes none. |
+| `20261227000002_push_idempotency_columns.sql` | Adds `push_idempotency_keys.result`, which the web push fallback stores its outcome in. |
 
 ## Hosted project
 

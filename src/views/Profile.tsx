@@ -531,7 +531,7 @@ export default function Profile({
     if (!onOpenConversation || isSelf || !currentUser?.id || !activeUserId) return;
     setLoadingAction(true);
     try {
-      const conversation = await getOrCreateDirectConversation(currentUser.id, activeUserId, profileData);
+      const conversation = await getOrCreateDirectConversation(currentUser.id, activeUserId);
       setLoadingAction(false);
       if (conversation?.error) {
         toast.error(conversation.error);

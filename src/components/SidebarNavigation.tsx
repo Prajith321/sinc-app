@@ -1,6 +1,5 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useConversations } from '../messaging/hooks/useConversations';
 import {
   Home,
   Compass,
@@ -42,9 +41,9 @@ export default function SidebarNavigation({
   isOpen = true,
   onCloseMobile,
   unreadNotificationsCount,
+  unreadMessagesCount,
 }: SidebarNavigationProps) {
   const { user, logout } = useAuth();
-  const { unreadCount: messagesUnread } = useConversations(user?.id);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   // On desktop the rail is always interactive; on smaller screens only while the drawer is open.
   const interactive = isDesktop || isOpen;
@@ -53,7 +52,7 @@ export default function SidebarNavigation({
   const primary = [
     { id: 'home', label: 'Home', icon: Home },
     { id: 'domains', label: 'Domains', icon: Compass },
-    { id: 'messages', label: 'Messages', icon: MessageSquare, badge: fmtBadge(messagesUnread) },
+    { id: 'messages', label: 'Messages', icon: MessageSquare, badge: fmtBadge(unreadMessagesCount) },
     { id: 'notifications', label: 'Notifications', icon: Bell, badge: fmtBadge(unreadNotificationsCount) },
     { id: 'search', label: 'Search', icon: Search },
   ];

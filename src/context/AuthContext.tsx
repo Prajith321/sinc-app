@@ -1,35 +1,35 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getOAuthRedirectUrl } from '../lib/authConfig';
-import { resetSincIntroSession } from '../lib/sinc-intro';
-import { markPendingLogin, clearPendingLogin, clearTabInitialized, isPendingLogin } from '../lib/animationController';
+import { markPendingLogin, clearPendingLogin } from '../lib/sessionStartup';
 import { queryClient } from '../lib/queryClient';
 import { useNavigationStore } from '../stores/useNavigationStore';
 import { disconnectSocket } from '../lib/socketService';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
-import type { AuthEvent, AuthEventType, UserProfile } from '../types';
+import type { UserProfile } from '../types';
 
 export interface AuthContextType {
   isAuthenticated: boolean;
   user: UserProfile | null;
   authRoute: string;
   loadingSession: boolean;
-  authEvent: AuthEvent | null;
-  authEventType: AuthEventType;
-  consumeAuthEvent: () => AuthEvent | null;
   oauthError: string;
   clearOauthError: () => void;
-  signInWithGoogle: () => Promise<{ success: boolean; error?: string; data?: any }>;
+  signInWithGoogle: (acceptedTerms?: boolean) => Promise<{ success: boolean; error?: string; data?: any }>;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signup: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean; message?: string; user?: any }>;
   forgotPassword: (email: string) => Promise<{ success: boolean }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string; data?: any }>;
   updateProfile: (updatedFields: Partial<UserProfile>) => Promise<void>;
+  confirmTerms: () => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   navigateAuth: (route: string) => void;
 }
+
+// Set when the sign-up box was ticked before leaving for Google, so the member is not asked twice.
+const TERMS_TICKED_KEY = 'sinc_signup_terms_ticked';
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -42,9 +42,6 @@ const getSignInProviders = (authUser: any): string[] => {
   if (Array.isArray(meta?.providers) && meta.providers.length > 0) return meta.providers;
   return meta?.provider ? [meta.provider] : [];
 };
-
-// Global generation counter for uniquely identifying every authentication event lifecycle
-let globalAuthEventCounter = 0;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const getInitialAuthRoute = (): string => {
@@ -73,34 +70,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authRoute, setAuthRoute] = useState<string>(getInitialAuthRoute);
   const [loadingSession, setLoadingSession] = useState<boolean>(true);
   const [oauthError, setOauthError] = useState<string>('');
-  const [authEvent, setAuthEventState] = useState<AuthEvent | null>(null);
-
-  const authEventRef = useRef<AuthEvent | null>(null);
-  authEventRef.current = authEvent;
-
-  const setAuthEvent = (type: 'login' | 'session_restored' | null) => {
-    if (!type) {
-      authEventRef.current = null;
-      setAuthEventState(null);
-      return;
-    }
-    const eventObj: AuthEvent = {
-      id: `auth_evt_${Date.now()}_${++globalAuthEventCounter}`,
-      type,
-      timestamp: Date.now()
-    };
-    authEventRef.current = eventObj;
-    setAuthEventState(eventObj);
-  };
-
-  const consumeAuthEvent = (): AuthEvent | null => {
-    const current = authEventRef.current;
-    authEventRef.current = null;
-    setAuthEventState(null);
-    return current;
-  };
-
-  const authEventType: AuthEventType = authEvent?.type || null;
 
   // Listen to popstate when unauthenticated to sync login / signup routes
   useEffect(() => {
@@ -185,6 +154,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (privData) privateDetails = privData;
         } catch (_) {}
 
+        // Missing column (migration not deployed yet) or a failed read: do not lock the member out.
+        let termsRequired = privateDetails?.terms_required === true;
+        if (termsRequired && sessionStorage.getItem(TERMS_TICKED_KEY) === '1') {
+          const { error: termsError } = await supabase.rpc('confirm_signup_terms');
+          if (!termsError) termsRequired = false;
+        }
+        sessionStorage.removeItem(TERMS_TICKED_KEY);
+
         if (dbProfile) {
           const userAvatar = dbProfile.avatar_url || rawGoogleAvatar || null;
 
@@ -206,7 +183,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             privacy_settings: privateDetails?.privacy_settings || null,
             onboarding_completed: Boolean(dbProfile.onboarding_completed),
             profile_setup_completed_steps: dbProfile.profile_setup_completed_steps || [],
-            isNewUser: false
+            isNewUser: false,
+            terms_required: termsRequired
           };
 
           if (!dbProfile.avatar_url && rawGoogleAvatar) {
@@ -334,12 +312,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
 
           if (session?.user && isMounted) {
-            let isOAuthReturn = false;
             try {
               const pendingOAuth = sessionStorage.getItem('sinc_pending_oauth');
               const hasOAuthHash = window.location.hash.includes('access_token=') || window.location.hash.includes('refresh_token=');
               if (pendingOAuth === '1' || hasOAuthHash) {
-                isOAuthReturn = true;
                 markPendingLogin();
                 sessionStorage.removeItem('sinc_pending_oauth');
               }
@@ -348,7 +324,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const profile = await fetchUserProfile(session.user);
             if (isMounted && profile) {
               setUser(profile);
-              setAuthEvent(isOAuthReturn ? 'login' : 'session_restored');
               setIsAuthenticated(true);
             }
           }
@@ -377,10 +352,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isMounted) return;
 
           if (session?.user && (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION')) {
-            let isOAuth = false;
             try {
               if (sessionStorage.getItem('sinc_pending_oauth') === '1') {
-                isOAuth = true;
                 markPendingLogin();
                 sessionStorage.removeItem('sinc_pending_oauth');
               }
@@ -412,10 +385,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   };
                   setUser(fallbackProfile);
                 }
-                const newlyLoggedIn = isOAuth || isPendingLogin();
-                if (!authEventRef.current) {
-                  setAuthEvent(newlyLoggedIn ? 'login' : 'session_restored');
-                }
                 setIsAuthenticated(true);
                 setLoadingSession(false);
               }
@@ -429,7 +398,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (isMounted) {
               setUser(null);
               setIsAuthenticated(false);
-              setAuthEvent(null);
               setLoadingSession(false);
             }
           }
@@ -449,7 +417,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (acceptedTerms = false) => {
     setOauthError('');
 
     if (!isSupabaseConfigured) {
@@ -461,6 +429,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       try {
         sessionStorage.setItem('sinc_pending_oauth', '1');
+        if (acceptedTerms) sessionStorage.setItem(TERMS_TICKED_KEY, '1');
+        else sessionStorage.removeItem(TERMS_TICKED_KEY);
         markPendingLogin();
       } catch (e) {}
       const redirectUrl = getOAuthRedirectUrl();
@@ -497,6 +467,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      sessionStorage.removeItem(TERMS_TICKED_KEY); // a tick only counts for the Google sign-up it was made for
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password: password
@@ -510,7 +481,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         markPendingLogin();
         const profile = await fetchUserProfile(data.user);
         setUser(profile);
-        setAuthEvent('login');
         setIsAuthenticated(true);
         return { success: true };
       }
@@ -538,7 +508,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         options: {
           data: {
             name: trimmedName,
-            username: username
+            username: username,
+            // The form requires the 18+ and terms box; the database records the date.
+            terms_accepted: true
           }
         }
       });
@@ -561,7 +533,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // of public.profiles and public.user_private_details.
         const profile = await fetchUserProfile(data.user);
         setUser(profile ? { ...profile, isNewUser: true, onboarding_completed: false } : null);
-        setAuthEvent('login');
         setIsAuthenticated(true);
         return { success: true, user: data.user };
       }
@@ -640,15 +611,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } : null));
   };
 
+  const confirmTerms = async (): Promise<{ success: boolean; error?: string }> => {
+    const { error } = await supabase.rpc('confirm_signup_terms');
+    if (error) {
+      console.error('Confirm terms error:', error.message);
+      return { success: false, error: 'Could not save your confirmation. Check your connection and try again.' };
+    }
+    setUser((prev) => (prev ? { ...prev, terms_required: false } : null));
+    return { success: true };
+  };
+
   const logout = async (): Promise<void> => {
     // 0. Purge all user cached entities from localStorage so the next user on this device never sees them
     try {
       clearAllUserLocalCache(user?.id);
     } catch (_) {}
 
-    // 1. Reset animation session state and per-tab markers
-    resetSincIntroSession();
-    clearTabInitialized();
+    // 1. Reset per-tab sign-in markers
     clearPendingLogin();
 
     // 2. Clear TanStack Query server cache to prevent private data leakage
@@ -676,7 +655,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     // 6. Reset local state
-    setAuthEvent(null);
     setIsAuthenticated(false);
     setUser(null);
     setAuthRoute('login');
@@ -707,9 +685,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authRoute,
         loadingSession,
-        authEvent,
-        authEventType,
-        consumeAuthEvent,
         oauthError,
         clearOauthError,
         signInWithGoogle,
@@ -718,6 +693,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         forgotPassword,
         updatePassword,
         updateProfile,
+        confirmTerms,
         logout,
         navigateAuth
       }}

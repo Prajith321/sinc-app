@@ -1,0 +1,194 @@
+/* Sign-in page: SINC's story on the left, the form on the right. One column below 960px. */
+.app-shell:has(> .login-page) {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  overflow-y: auto;
+}
+
+/* The tablet layout frames the app; this page runs edge to edge. */
+body:has(.login-page) { padding: 0; }
+
+.login-page {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(420px, 34vw, 640px);
+  color: var(--sinc-text-primary);
+}
+
+.login-story {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(20px, 3.5vh, 40px);
+  padding: clamp(24px, 4vh, 44px) clamp(24px, 3vw, 56px);
+  box-sizing: border-box;
+}
+
+.login-story .sinc-logo { align-self: flex-start; }
+
+.login-headline {
+  max-width: 12em;
+  margin: 0;
+  font: 800 clamp(32px, min(3.6vw, 6.4vh), 60px)/1.08 var(--sinc-font-sans);
+  letter-spacing: -0.03em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The photos scale with the space left under the headline, whichever way it is tight. */
+.login-collage {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+.login-photos {
+  position: relative;
+  width: min(94cqw, 144cqh, 900px);
+  aspect-ratio: 3 / 2;
+}
+
+.login-photo {
+  position: absolute;
+  margin: 0;
+  aspect-ratio: 3 / 4;
+}
+
+.login-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--sinc-bg-elevated);
+  border-radius: clamp(16px, 3cqw, 28px);
+  box-shadow: var(--sinc-shadow-lg);
+}
+
+.login-photo--front { z-index: 1; left: 25%; width: 50%; }
+.login-photo--left { left: 1%; top: 13%; width: 37%; transform: rotate(-6deg); }
+.login-photo--right { right: 1%; top: 13%; width: 37%; transform: rotate(6deg); }
+
+.login-chip,
+.login-message {
+  position: absolute;
+  z-index: 2;
+  white-space: nowrap;
+  font: 600 clamp(12px, 1.9cqw, 16px)/1.3 var(--sinc-font-sans);
+  box-shadow: 0 6px 18px -6px rgba(4, 12, 28, 0.45);
+}
+
+.login-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.55em 0.95em;
+  border-radius: var(--sinc-radius-full);
+  background: #ffffff;
+  color: #0b1426;
+}
+
+.login-chip svg { width: 1.15em; height: 1.15em; color: #1f6bf0; }
+.login-photo--left .login-chip { left: -5%; bottom: 9%; }
+.login-photo--right .login-chip { right: -5%; top: 11%; }
+.login-photo--front .login-chip { left: 6%; bottom: 5%; }
+
+.login-message {
+  right: -13%;
+  bottom: 17%;
+  padding: 0.7em 1.05em;
+  border-radius: 1.3em 1.3em 0.35em 1.3em;
+  background: #1f6bf0;
+  color: #ffffff;
+}
+
+.login-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px clamp(24px, 3vw, 56px) 28px;
+  box-sizing: border-box;
+  background: var(--sinc-bg-surface);
+  border-left: 1px solid var(--sinc-border);
+}
+
+.login-form-area {
+  width: 100%;
+  max-width: 440px;
+  margin: auto 0;
+}
+
+.login-title {
+  margin: 0 0 24px;
+  font: var(--sinc-text-title2);
+  letter-spacing: var(--sinc-tracking-title2);
+}
+
+.login-panel .auth-input,
+.login-panel .auth-btn,
+.login-panel .auth-google-btn,
+.login-signup-btn { height: 50px; }
+
+.login-forgot { display: flex; justify-content: center; margin: 14px 0 0; }
+.login-forgot .auth-inline-link { min-height: 32px; font-size: 14px; }
+
+.login-panel .auth-divider { margin: 18px 0; }
+
+.login-signup-btn {
+  width: 100%;
+  margin-top: 12px;
+  border: 1.5px solid var(--sinc-brand-bright);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-link);
+  font: 600 14px/1 var(--sinc-font-sans);
+  cursor: pointer;
+  transition: background-color var(--sinc-duration-fast) ease;
+}
+
+.login-signup-btn:hover { background: var(--sinc-brand-surface); }
+
+.login-legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 20px;
+  margin-top: 28px;
+}
+
+.login-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--sinc-text-muted);
+  font: var(--sinc-text-footnote);
+  text-decoration: none;
+}
+
+.login-legal a:hover { color: var(--sinc-text-primary); text-decoration: underline; }
+
+@media (max-width: 959px) {
+  .login-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    background: var(--sinc-bg-surface);
+  }
+  .login-story {
+    position: static;
+    height: auto;
+    gap: 16px;
+    padding: clamp(28px, 7vh, 72px) 24px 0;
+  }
+  .login-story .sinc-logo { align-self: center; }
+  .login-headline { font-size: 26px; }
+  .login-collage { display: none; }
+  .login-panel { padding-top: 32px; border-left: 0; }
+  .login-form-area { margin: 0 0 auto; }
+  .login-legal a { min-height: 44px; }
+}

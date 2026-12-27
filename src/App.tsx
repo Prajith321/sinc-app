@@ -2,21 +2,18 @@
 
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { useCentralAnimationController, saveReturnUrl } from './lib/animationController';
+import { useSessionStartup, saveReturnUrl } from './lib/sessionStartup';
 import TopHeader from './components/TopHeader';
 import SidebarNavigation from './components/SidebarNavigation';
 import DomainShortcutRail from './components/DomainShortcutRail';
 import BottomNav from './components/BottomNav';
 import BrandLogo from './components/brand/BrandLogo';
-import SincIntro from './components/common/SincIntro';
 import ErrorBoundary from './components/common/ErrorBoundary';
 
 import Feed from './views/Feed';
 import DomainList from './views/DomainList';
 import Domain from './views/Domain';
 import DomainChat from './views/DomainChat';
-import MessagesList from './views/MessagesList';
-import MessageDetail from './views/MessageDetail';
 import MessagesPage from './views/MessagesPage';
 import PostView from './views/PostView';
 import Search from './views/Search';
@@ -24,6 +21,7 @@ import Profile from './views/Profile';
 import Notifications from './views/Notifications';
 import Login from './views/Login';
 import SignUp from './views/SignUp';
+import ConfirmTerms from './views/ConfirmTerms';
 
 // Route-level code splitting for non-critical pages (Phase 5: Bundle Optimization)
 const Settings = lazy(() => import('./views/Settings'));
@@ -77,7 +75,8 @@ import { useConversations } from './messaging/hooks/useConversations';
 import { useNotifications } from './notifications/hooks/useNotifications';
 import { checkIsDomainMember } from './lib/domainUtils';
 import { isPrivateVisibility } from './lib/privacySettings';
-import { getOrCreateDirectConversation, markConversationAsRead } from './messaging/services/conversationService';
+import { useMessagingSession } from './messaging/hooks/useChat';
+import { getOrCreateDirectConversation } from './messaging/services/conversationService';
 import { domains, FEED_CATEGORIES } from './data/mockData';
 import { parseRoute, pushRoute, replaceRoute } from './lib/routeUtils';
 import { useMediaQuery, DESKTOP_QUERY } from './lib/useMediaQuery';
@@ -93,9 +92,9 @@ export function MainAppContent() {
   const { user, isAuthenticated, authRoute, loadingSession, logout, updateProfile: updateAuthProfile } = useAuth();
   const toast = useToast();
   const currentUserId = isAuthenticated ? user?.id : null;
-  const { conversations: rawConversations, hasUnreadMessages, unreadTotal: unreadMessagesCount } = useConversations(currentUserId);
+  useMessagingSession(currentUserId);
+  const { unreadCount: unreadMessagesCount } = useConversations(currentUserId);
   const { unreadCount: unreadNotificationsCount } = useNotifications(currentUserId);
-  const conversations = rawConversations || [];
 
   // Parse initial route from address bar on page load or refresh
   const initialRoute = React.useMemo(() => {
@@ -134,14 +133,12 @@ export function MainAppContent() {
   }, []);
 
   const {
-    state: animState,
     startupTimedOut,
     handleRetry,
     handleGoToSignIn
-  } = useCentralAnimationController({
+  } = useSessionStartup({
     isAuthenticated,
     loadingSession,
-    authRoute,
     onNavigateToReturnUrl: handleNavigateToReturnUrl
   });
 
@@ -293,13 +290,6 @@ export function MainAppContent() {
   // Any hub can be opened, joined or not; DomainChat enforces membership for the conversations.
   const activeDomain = domains.find((d) => d.id === activeDomainId) || domains[0];
 
-  // Resolve active conversation by merging with fetched list if available
-  const activeConversation = React.useMemo(() => {
-    if (!selectedConversation) return null;
-    const found = (conversations as any[]).find((c: any) => c.id === (selectedConversation as any)?.id);
-    return found ? { ...(selectedConversation as any), ...found } : selectedConversation;
-  }, [conversations, selectedConversation]);
-
   // The profile view loads authoritative data itself; no demo-data merge.
   const activeProfileUser = selectedProfileUser ?? null;
 
@@ -403,9 +393,9 @@ export function MainAppContent() {
     }
   }, [isAuthenticated, user?.isNewUser, user?.onboarding_completed]);
 
-  // 1. BOOTSTRAPPING & ERROR States
-  if (animState === 'BOOTSTRAPPING' || animState === 'ERROR') {
-    if (startupTimedOut || animState === 'ERROR') {
+  // Checking the session
+  if (loadingSession) {
+    if (startupTimedOut) {
       return (
         <div className="app-shell" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-app, #080E18)', padding: '24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px', maxWidth: '420px', textAlign: 'center' }}>
@@ -464,53 +454,29 @@ export function MainAppContent() {
     );
   }
 
-  // 2. UNAUTHENTICATED_INTRO: Welcome film is playing. Login page must not be visible underneath or flash before film starts.
-  if (animState === 'UNAUTHENTICATED_INTRO') {
-    return (
-      <div
-        className="app-shell"
-        style={{
-          minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  // 3. Unauthenticated views (Login, SignUp, ForgotPassword)
-  if (!isAuthenticated || animState === 'LOGIN_PAGE' || animState === 'SIGNUP_PAGE' || animState === 'FORGOT_PASSWORD_PAGE') {
+  // Signed out: Login, SignUp, ForgotPassword
+  if (!isAuthenticated) {
     return (
       <div className="app-shell">
-        {(animState === 'SIGNUP_PAGE' || authRoute === 'signup') && <SignUp />}
-        {(animState === 'FORGOT_PASSWORD_PAGE' || authRoute === 'forgot-password') && (
+        {authRoute === 'signup' ? (
+          <SignUp />
+        ) : authRoute === 'forgot-password' ? (
           <Suspense fallback={<PageLoadingFallback />}>
             <ForgotPassword />
           </Suspense>
+        ) : (
+          <Login />
         )}
-        {(animState === 'LOGIN_PAGE' || (authRoute === 'login' && animState !== 'SIGNUP_PAGE' && animState !== 'FORGOT_PASSWORD_PAGE')) && <Login />}
       </div>
     );
   }
 
-  // 4. LOGO_ANIMATION state (POST_LOGIN_LOGO or AUTHENTICATED_ENTRY_LOGO)
-  // Mutually exclusive: display ONLY the animated logo overlay. The static BrandLogo is completely unmounted.
-  if (animState === 'POST_LOGIN_LOGO' || animState === 'AUTHENTICATED_ENTRY_LOGO') {
+  // Accounts created with Google skip the sign-up form, so they confirm 18+ and the terms here once
+  if (user?.terms_required) {
     return (
-      <div
-        className="app-shell"
-        style={{
-          minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}
-        aria-hidden="true"
-      />
+      <div className="app-shell">
+        <ConfirmTerms />
+      </div>
     );
   }
 
@@ -765,7 +731,6 @@ export function MainAppContent() {
       convOrUser.isConversation === true;
 
     if (isConv && convOrUser.id) {
-      if (user?.id && isUuid(convOrUser.id)) markConversationAsRead(convOrUser.id, user.id);
       setSelectedConversation(convOrUser);
       setActiveTab('messages');
       setMessagesSubView('detail');
@@ -778,18 +743,16 @@ export function MainAppContent() {
     if (user?.id && targetUserId) {
       setIsResolvingConversation(true);
       try {
-        const resolved = await getOrCreateDirectConversation(user.id, targetUserId, convOrUser.otherUser || convOrUser);
+        const resolved = await getOrCreateDirectConversation(user.id, targetUserId);
         setIsResolvingConversation(false);
 
         if (resolved && resolved.id && !resolved.error) {
-          if (user?.id && isUuid(resolved.id)) markConversationAsRead(resolved.id, user.id);
           setSelectedConversation(resolved);
           setActiveTab('messages');
           setMessagesSubView('detail');
           pushRoute({ tab: 'messages', messagesSubView: 'detail', conversationId: resolved.id });
           return;
         } else if (resolved?.error) {
-          console.error('[CHAT NAV DEBUG] conversation error:', resolved.error);
           toast.error(resolved.error);
         }
       } catch (err) {
@@ -918,17 +881,10 @@ export function MainAppContent() {
       case 'messages':
         return (
           <MessagesPage
-            selectedConversation={selectedConversation}
-            onSelectConversation={handleSelectConversation}
-            onBackToList={() => {
-              setSelectedConversation(null);
-              setMessagesSubView('list');
-              pushRoute({ tab: 'messages', messagesSubView: 'list' });
-            }}
-            initialConversationId={(selectedConversation as any)?.id}
+            conversationId={selectedConversation?.id ?? null}
+            onOpenConversation={(id) => handleSelectConversation(id ? { id, isConversation: true } : null)}
             onNavigateToProfile={handleSelectProfileFromSearch}
-            onNavigateToPostView={handleNavigateToPostView}
-            onFindPeople={() => handleTabChange('search')}
+            onNavigateToPostView={(postId) => handleNavigateToPostView(postId, { activeTab: 'messages', conversation: selectedConversation })}
           />
         );
 
@@ -1214,10 +1170,11 @@ export function MainAppContent() {
   const isDirectChatOpen = activeTab === 'messages' && Boolean(selectedConversation?.id);
   // Applies at every width: on desktop the bar slides up when the side menu is collapsed to icons.
   const shouldShowBottomNav = showBottomNav && !isLeftSidebarOpen && !isDirectChatOpen;
-  const screenKey = `${activeTab}:${profileSubView}:${domainSubView}:${messagesSubView}:${selectedProfileUser?.id || ''}`;
+  // Opening a chat stays on the same screen, so the list keeps its scroll position and loaded chats.
+  const screenKey = activeTab === 'messages' ? 'messages' : `${activeTab}:${profileSubView}:${domainSubView}:${selectedProfileUser?.id || ''}`;
 
   return (
-    <div className="sinc-app-shell">
+    <div className={`sinc-app-shell${isDirectChatOpen ? ' has-open-chat' : ''}`}>
       {/* Top Header Bar */}
       <TopHeader
         onSelectTab={handleTabChange}
@@ -1324,7 +1281,7 @@ export function MainAppContent() {
                   : activeTab
               }
               onSelectTab={handleTabChange}
-              hasUnreadMessages={hasUnreadMessages}
+              hasUnreadMessages={unreadMessagesCount > 0}
               unreadMessagesCount={unreadMessagesCount}
             />
           )}

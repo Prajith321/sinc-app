@@ -6,6 +6,8 @@ import '../styles/tokens.css';
 import '../styles/refinements.css';
 import '../styles/system.css';
 import '../styles/stories.css';
+import '../styles/messaging.css';
+import '../styles/login.css';
 import QueryProvider from '@/providers/QueryProvider';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -63,6 +65,8 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   viewportFit: 'cover',
+  // The on-screen keyboard shrinks the page instead of covering the message box.
+  interactiveWidget: 'resizes-content',
   themeColor: [
     { media: '(prefers-color-scheme: dark)', color: '#0B1017' },
     { media: '(prefers-color-scheme: light)', color: '#F4F7FB' },

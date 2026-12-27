@@ -185,6 +185,24 @@ serve(async (req: Request) => {
       // If table doesn't have notification_preferences column yet, proceed
     }
 
+    // A muted conversation stays quiet. Keep in step with src/lib/serverPushDispatcher.cjs
+    if (type === 'message') {
+      const { data: muted, error: muteError } = await supabaseAdmin
+        .from('conversation_settings')
+        .select('conversation_id')
+        .eq('conversation_id', entityId)
+        .eq('user_id', recipientId)
+        .gt('muted_until', new Date().toISOString())
+        .maybeSingle();
+      if (muteError) console.warn('[send-web-push] Mute lookup failed:', muteError.message);
+      if (muted) {
+        return new Response(
+          JSON.stringify({ success: true, message: 'Conversation muted by recipient', delivered: 0 }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
     // 7. Fetch active push subscriptions for the recipient
     const { data: subscriptions, error: subsError } = await supabaseAdmin
       .from('push_subscriptions')

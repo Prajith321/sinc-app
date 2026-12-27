@@ -1,430 +1,145 @@
-import React, { useState, useEffect, useRef } from 'react';
+'use client';
+
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { MessagesSquare } from 'lucide-react';
+import { chatErrorText, type ChatConversation, type ChatMessage } from '@sinc/shared';
 import { useAuth } from '../context/AuthContext';
-import { useConversations, ConversationItem } from '../messaging/hooks/useConversations';
-import { useMessages } from '../messaging/hooks/useMessages';
-import { usePresence } from '../messaging/hooks/usePresence';
-import { markConversationAsRead } from '../messaging/services/conversationService';
-import { getPostById, FormattedPost } from '../lib/postService';
-import {
-  MessageSquare,
-  Search,
-  ArrowLeft,
-  Send,
-  Sparkles,
-  CheckCheck,
-  Circle
-} from 'lucide-react';
-
-function getInitials(name?: string) {
-  if (!name) return 'U';
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .map((n) => n[0])
-    .join('')
-    .substring(0, 2)
-    .toUpperCase();
-}
-
-function formatMsgTime(isoString?: string | null) {
-  if (!isoString) return '';
-  const date = new Date(isoString);
-  const now = new Date();
-  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } else if (diffDays === 1) {
-    return 'Yesterday';
-  } else if (diffDays < 7) {
-    return date.toLocaleDateString([], { weekday: 'short' });
-  }
-  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
-interface SharedPostEmbedProps {
-  postId: string;
-  text?: string;
-  onNavigateToPostView?: (postId: string, options?: any) => void;
-  conversation?: any;
-}
-
-function SharedPostEmbed({ postId, text, onNavigateToPostView, conversation }: SharedPostEmbedProps) {
-  const [postData, setPostData] = useState<FormattedPost | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    async function loadPost() {
-      if (!postId) return;
-      try {
-        const data = await getPostById(postId);
-        if (isMounted && data) {
-          setPostData(data);
-        }
-      } catch (e) {}
-      if (isMounted) setLoading(false);
-    }
-    loadPost();
-    return () => { isMounted = false; };
-  }, [postId]);
-
-  if (loading) {
-    return <div className="shared-post-loading">Loading shared post...</div>;
-  }
-
-  if (!postData) {
-    return (
-      <div className="shared-post-deleted">
-        <span>Post is no longer available</span>
-      </div>
-    );
-  }
-
-  const authorName = postData.author || (postData as any).profiles?.name || 'User';
-
-  return (
-    <div
-      className="shared-post-card"
-      onClick={() => onNavigateToPostView && onNavigateToPostView(postId, { activeTab: 'messages', conversation })}
-    >
-      <div className="shared-post-kicker">
-        <span>↗</span> {text || 'Shared a post with you'}
-      </div>
-      <div className="shared-post-author-row">
-        <span className="shared-author-name">{authorName}</span>
-      </div>
-      <p className="shared-post-snippet">{postData.content?.substring(0, 80)}...</p>
-      <span className="shared-post-btn">View Post</span>
-    </div>
-  );
-}
+import { ChatContext, type ChatContextValue } from '../messaging/ChatContext';
+import { getChatClient } from '../messaging/services/chatClient';
+import { useConversations } from '../messaging/hooks/useConversations';
+import { useConversation } from '../messaging/hooks/useChat';
+import ConversationList from '../messaging/components/ConversationList';
+import ChatRoom, { type JumpTarget } from '../messaging/components/ChatRoom';
+import InfoPanel from '../messaging/components/InfoPanel';
+import { NewChatDialog } from '../messaging/components/Dialogs';
 
 export interface MessagesPageProps {
-  selectedConversation?: ConversationItem | null;
-  onSelectConversation?: (conversation: ConversationItem) => void;
-  onNavigateToPostView?: (postId: string, options?: any) => void;
-  onBackToList?: () => void;
-  initialConversationId?: string | null;
-  onNavigateToProfile?: (user: any) => void;
-  onFindPeople?: () => void;
+  conversationId: string | null;
+  onOpenConversation: (id: string | null) => void;
+  onNavigateToProfile: (user: { id: string }) => void;
+  onNavigateToPostView: (postId: string) => void;
 }
 
-export default function MessagesPage({
-  selectedConversation,
-  onSelectConversation,
-  onNavigateToPostView,
-  onBackToList,
-  initialConversationId,
-  onNavigateToProfile,
-  onFindPeople
-}: MessagesPageProps) {
-  const { user } = useAuth();
-  const currentUserId = user?.id;
+interface OpenChatProps {
+  id: string;
+  conversations: ChatConversation[];
+  me: string;
+  jump: JumpTarget | null;
+  onJumped: () => void;
+  onBack: () => void;
+}
 
-  const { conversations, loading: loadingConversations, markAsRead } = useConversations(currentUserId);
-  const [searchFilter, setSearchFilter] = useState('');
-  const [inputText, setInputText] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
-
-  const conversationId = selectedConversation?.id || initialConversationId;
-
-  // Resolve active conversation details from loaded conversations or selectedConversation
-  const matchedConv = conversations.find((c) => c.id === conversationId);
-  const activeConversation = (selectedConversation?.otherUser || selectedConversation?.name)
-    ? selectedConversation
-    : (matchedConv || selectedConversation);
-
-  // Sync full details to parent if selectedConversation only had an ID (e.g. from reload or route param)
-  useEffect(() => {
-    if (conversationId && matchedConv && !selectedConversation?.otherUser && onSelectConversation) {
-      onSelectConversation(matchedConv);
-    }
-  }, [conversationId, matchedConv, selectedConversation, onSelectConversation]);
-
-  // Mark active conversation read
-  useEffect(() => {
-    if (conversationId && currentUserId) {
-      markConversationAsRead(conversationId, currentUserId);
-    }
-  }, [conversationId, currentUserId]);
-
-  // Hook for message stream
-  const { messages, loading: loadingMessages, sendMessage, setTyping, isTyping } = useMessages(
-    conversationId,
-    currentUserId
-  );
-
-  // Participant info
-  const targetUser = activeConversation?.otherUser || {};
-  const targetUserId = targetUser.id || activeConversation?.targetUserId;
-  const targetName = activeConversation?.name || targetUser.name || 'User';
-  const targetAvatar = activeConversation?.avatarUrl || targetUser.avatar_url || targetUser.avatarUrl;
-  const targetInitials = getInitials(targetName);
-
-  const presence = usePresence(targetUserId, currentUserId);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping]);
-
-  const handleSend = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const textToSend = inputText.trim();
-    if (!textToSend || !conversationId) return;
-    setInputText('');
-    setTyping(false);
-    const sent = await sendMessage(textToSend);
-    if (!sent) {
-      // Preserve input text on failure so user never loses their drafted message
-      setInputText(textToSend);
-    }
-  };
-
-  const filteredConversations = conversations.filter((c) => {
-    if (!searchFilter.trim()) return true;
-    const q = searchFilter.toLowerCase();
-    const nameMatch = c.name?.toLowerCase().includes(q);
-    const lastMsgMatch = c.lastMessage?.toLowerCase().includes(q);
-    return nameMatch || lastMsgMatch;
-  });
-
-  return (
-    <div className="messaging-desktop-container">
-      {/* ── LEFT PANEL: CONVERSATION LIST ── */}
-      <div className={`messaging-sidebar-panel ${selectedConversation ? 'mobile-hidden' : ''}`}>
-        <div className="messaging-sidebar-header">
-          <div className="header-title-row">
-            <h1 className="messaging-title">Messages</h1>
-            <span className="conv-count-badge">
-              {conversations.length}
-            </span>
-          </div>
-
-          {/* Conversation Search Box */}
-          <div className="conv-search-box">
-            <Search size={15} className="conv-search-icon" />
-            <input
-              type="text"
-              aria-label="Search conversations"
-              placeholder="Search conversations..."
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="conv-search-input"
-            />
-          </div>
-        </div>
-
-        {/* Conversation List */}
-        <div className="conv-list-scroll">
-          {loadingConversations ? (
-            <div className="conv-loading-text">Loading conversations...</div>
-          ) : filteredConversations.length === 0 ? (
-            <div className="conv-empty-state">
-              <MessageSquare size={26} className="text-muted" />
-              {searchFilter.trim() ? (
-                <>
-                  <p>No matching conversations</p>
-                  <span>Nothing matches “{searchFilter.trim()}”.</span>
-                  <button type="button" className="sinc-btn sinc-btn-secondary sinc-empty-action" onClick={() => setSearchFilter('')}>
-                    Clear search
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p>No conversations yet</p>
-                  <span>Find someone, open their profile and send the first message.</span>
-                  {onFindPeople && (
-                    <button type="button" className="sinc-btn sinc-btn-primary sinc-empty-action" onClick={onFindPeople}>
-                      Find people
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          ) : (
-            filteredConversations.map((conv) => {
-              const isSelected = selectedConversation?.id === conv.id;
-              const isUnread = !!(conv.isUnread || (conv.unreadCount && conv.unreadCount > 0));
-              const cInitials = getInitials(conv.name);
-
-              return (
-                <div
-                  key={conv.id}
-                  className={`conv-row-item ${isSelected ? 'active' : ''} ${isUnread ? 'unread' : ''}`}
-                  onClick={() => {
-                    markAsRead(conv.id);
-                    onSelectConversation?.(conv);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                >
-                  <div className="conv-avatar-wrapper">
-                    {conv.avatarUrl ? (
-                      <img src={conv.avatarUrl} alt={conv.name} className="conv-avatar-img" />
-                    ) : (
-                      <span className="conv-avatar-initials">{cInitials}</span>
-                    )}
-                    {conv.isOnline && <span className="online-presence-indicator" />}
-                  </div>
-
-                  <div className="conv-item-content">
-                    <div className="conv-content-top">
-                      <span className="conv-participant-name">{conv.name}</span>
-                      <span className="conv-timestamp">{formatMsgTime(conv.updated_at || conv.lastMessageTime)}</span>
-                    </div>
-
-                    <div className="conv-content-bottom">
-                      <p className="conv-snippet-text">
-                        {conv.lastMessage || 'Started a new conversation'}
-                      </p>
-                      {isUnread && <span className="conv-unread-dot" />}
-                    </div>
-                  </div>
-                </div>
-              );
-            })
+function OpenChat({ id, conversations, me, jump, onJumped, onBack }: OpenChatProps) {
+  const [infoOpen, setInfoOpen] = useState(false);
+  const { conversation, loading, failed, retry } = useConversation(me, id, conversations);
+  if (!conversation) {
+    return (
+      <section className="chat-room" aria-label="Conversation">
+        <div className="chat-empty">
+          {loading ? <span className="chat-spinner" role="status" aria-label="Loading conversation" /> : (
+            <>
+              <h2>{failed ? 'This conversation did not load' : 'This conversation is not available'}</h2>
+              <p>{failed ? 'Check your connection and try again.' : 'It may have been removed, or you are no longer part of it.'}</p>
+              <button type="button" className="sinc-btn sinc-btn-primary" onClick={failed ? () => void retry() : onBack}>{failed ? 'Try again' : 'Back to messages'}</button>
+            </>
           )}
         </div>
-      </div>
+      </section>
+    );
+  }
+  return (
+    <>
+      <ChatRoom conversation={conversation} conversations={conversations} jump={jump} onJumped={onJumped} onBack={onBack} infoOpen={infoOpen} onToggleInfo={() => setInfoOpen((v) => !v)} />
+      {infoOpen && <InfoPanel conversation={conversation} conversations={conversations} onClose={() => setInfoOpen(false)} />}
+    </>
+  );
+}
 
-      {/* ── RIGHT PANEL: CHAT DETAIL ── */}
-      <div className={`messaging-chat-panel ${!conversationId ? 'mobile-hidden' : ''}`}>
-        {!conversationId ? (
-          <div className="chat-placeholder-view">
-            <div className="placeholder-icon-circle">
-              <MessageSquare size={36} className="text-blue" />
-            </div>
-            <h3>Your Messages</h3>
-            <p>Select an ongoing conversation from the left, or explore members to start messaging.</p>
-          </div>
+export default function MessagesPage({ conversationId, onOpenConversation, onNavigateToProfile, onNavigateToPostView }: MessagesPageProps) {
+  const { user } = useAuth();
+  const me = user?.id;
+  const { conversations, loading, error, retry } = useConversations(me);
+  const [composing, setComposing] = useState(false);
+  const [jump, setJump] = useState<(JumpTarget & { conversationId: string }) | null>(null);
+  // Chats opened from the list go back through history, so the browser's Back button never loops.
+  const cameFromList = useRef(false);
+
+  // The shell passes new callbacks on every render; the chat only needs the latest ones.
+  const actions = useRef({ onOpenConversation, onNavigateToProfile, onNavigateToPostView, conversationId });
+  React.useEffect(() => {
+    actions.current = { onOpenConversation, onNavigateToProfile, onNavigateToPostView, conversationId };
+  });
+  const open = useCallback((id: string | null) => {
+    if (id === actions.current.conversationId) return;
+    cameFromList.current = !!id && !actions.current.conversationId;
+    actions.current.onOpenConversation(id);
+  }, []);
+  const back = useCallback(() => {
+    if (cameFromList.current) {
+      cameFromList.current = false;
+      window.history.back();
+    } else open(null);
+  }, [open]);
+
+  const openProfile = useCallback((p: { id: string }) => actions.current.onNavigateToProfile(p), []);
+  const openPost = useCallback((id: string) => actions.current.onNavigateToPostView(id), []);
+
+  // iOS keeps the page full height behind the keyboard, so make room for it here.
+  const root = useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const fit = () => {
+      const covered = viewport.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - viewport.height);
+      root.current?.style.setProperty('--chat-keyboard', `${covered > 80 ? covered : 0}px`);
+      if (covered > 80) window.scrollTo(0, 0);
+    };
+    viewport.addEventListener('resize', fit);
+    return () => viewport.removeEventListener('resize', fit);
+  }, []);
+
+  const context = useMemo<ChatContextValue | null>(() => me ? {
+    me,
+    client: getChatClient(me),
+    openConversation: open,
+    openProfile,
+    openPost,
+  } : null, [me, open, openProfile, openPost]);
+  const onJumped = useCallback(() => setJump(null), []);
+  const openMessage = (m: ChatMessage) => {
+    setJump({ id: m.id, createdAt: m.created_at, conversationId: m.conversation_id });
+    open(m.conversation_id);
+  };
+
+  if (!user || !context) return null;
+  return (
+    <ChatContext.Provider value={context}>
+      <div ref={root} className="messaging-desktop-container chat-app" data-view={conversationId ? 'chat' : 'list'}>
+        <ConversationList
+          conversations={conversations}
+          loading={loading}
+          error={error}
+          onRetry={() => void retry()}
+          activeId={conversationId}
+          onOpen={open}
+          onOpenMessage={openMessage}
+          onNewChat={() => setComposing(true)}
+          user={{ id: user.id, name: user.name || user.username || 'You', avatarUrl: user.avatarUrl ?? user.avatar_url }}
+        />
+        {conversationId ? (
+          <OpenChat key={conversationId} id={conversationId} me={context.me} conversations={conversations} jump={jump?.conversationId === conversationId ? jump : null} onJumped={onJumped} onBack={back} />
         ) : (
-          <div className="active-chat-container">
-            {/* Active Chat Header */}
-            <div className="active-chat-header">
-              <div className="chat-header-left">
-                <button
-                  type="button"
-                  className="mobile-back-to-convs-btn"
-                  onClick={onBackToList}
-                  aria-label="Back to conversations list"
-                  title="Back to conversations list"
-                >
-                  <ArrowLeft size={18} />
-                </button>
-
-                <div className="active-chat-avatar">
-                  {targetAvatar ? (
-                    <img src={targetAvatar} alt={targetName} className="avatar-img" />
-                  ) : (
-                    <span className="avatar-initials">{targetInitials}</span>
-                  )}
-                </div>
-
-                <div className="active-chat-user-meta">
-                  <span className="active-chat-name">{targetName}</span>
-                  <span className="active-chat-status">
-                    <Circle
-                      size={8}
-                      className={presence.status === 'online' ? 'status-online-dot' : 'status-offline-dot'}
-                    />
-                    <span>{presence.status === 'online' ? 'Online' : 'Offline'}</span>
-                  </span>
-                </div>
-              </div>
+          <section className="chat-room chat-welcome" aria-label="No conversation selected">
+            <div className="chat-empty">
+              <MessagesSquare size={44} strokeWidth={1.5} aria-hidden="true" />
+              <h2>{error && !conversations.length ? 'Messages did not load' : 'Your messages'}</h2>
+              <p>{error && !conversations.length ? chatErrorText(error) : 'Pick a conversation, or start a new one.'}</p>
+              <button type="button" className="sinc-btn sinc-btn-primary" onClick={() => setComposing(true)}>Start a conversation</button>
             </div>
-
-            {/* Scrollable Message History Area */}
-            <div className="active-chat-stream">
-              {loadingMessages ? (
-                <div className="stream-loading-text">Loading message history...</div>
-              ) : messages.length === 0 ? (
-                <div className="stream-empty-prompt">
-                  <Sparkles size={24} className="text-blue" />
-                  <h4>This is the start of your direct conversation with {targetName}.</h4>
-                  <p>Send a message below to say hello!</p>
-                </div>
-              ) : (
-                messages.map((msg: any) => {
-                  const isSent = msg.type === 'sent';
-
-                  let parsedShared: any = null;
-                  if (typeof msg.text === 'string' && msg.text.startsWith('{') && msg.text.includes('shared_post')) {
-                    try {
-                      const p = JSON.parse(msg.text);
-                      if (p && p.type === 'shared_post' && p.post_id) {
-                        parsedShared = p;
-                      }
-                    } catch (e) {}
-                  }
-
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`chat-bubble-row ${isSent ? 'sent-row' : 'received-row'}`}
-                    >
-                      <div className={`chat-bubble ${isSent ? 'bubble-sent' : 'bubble-received'}`}>
-                        {parsedShared ? (
-                          <SharedPostEmbed
-                            postId={parsedShared.post_id}
-                            text={parsedShared.text}
-                            onNavigateToPostView={onNavigateToPostView}
-                            conversation={selectedConversation}
-                          />
-                        ) : (
-                          <p className="bubble-text">{msg.text}</p>
-                        )}
-
-                        <div className="bubble-footer-meta">
-                          <span className="bubble-time">
-                            {msg.created_at
-                              ? new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                              : 'Just now'}
-                          </span>
-                          {isSent && <CheckCheck size={12} className="sent-check-icon" />}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-
-              {/* Typing indicator */}
-              {isTyping && (
-                <div className="chat-bubble-row received-row">
-                  <div className="chat-bubble bubble-received typing-bubble">
-                    <span>{targetName} is typing...</span>
-                  </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Bottom Composer */}
-            <form className="active-chat-composer" onSubmit={handleSend}>
-              <input
-                type="text"
-                placeholder="Type a message..."
-                value={inputText}
-                onChange={(e) => {
-                  setInputText(e.target.value);
-                  setTyping(e.target.value.length > 0);
-                }}
-                className="chat-composer-input"
-              />
-              <button
-                type="submit"
-                disabled={!inputText.trim()}
-                className="chat-send-btn"
-                aria-label="Send message"
-              >
-                <Send size={16} />
-              </button>
-            </form>
-          </div>
+          </section>
         )}
       </div>
-    </div>
+      {composing && <NewChatDialog conversations={conversations} onClose={() => setComposing(false)} />}
+    </ChatContext.Provider>
   );
 }
