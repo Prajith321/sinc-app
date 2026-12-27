@@ -616,3 +616,16 @@ p {
   .auth-inline-link,
   .auth-link-bold { padding: 0 10px; }
 }
+
+/* Follow request waiting for your answer, on the other member's profile */
+.profile-actions-toolbar { flex-wrap: wrap; justify-content: flex-end; }
+.incoming-request-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.incoming-req-label { font-size: 13px; color: var(--text-secondary); }
+.incoming-request-actions .profile-danger-btn { height: auto; min-height: 0; width: auto; }
+.profile-avatar-row .profile-main-avatar { flex-shrink: 0; }
+@media (max-width: 600px) {
+  /* Start under the cover so wrapped buttons never sit on top of it. */
+  .profile-avatar-row { align-items: flex-start; }
+  .profile-pinned-header-container .profile-actions-toolbar { margin-top: 56px; }
+  .incoming-req-label { flex-basis: 100%; text-align: right; }
+}

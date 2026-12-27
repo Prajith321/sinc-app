@@ -202,6 +202,10 @@ export default function ProfileDetails({
     try {
       if (followInfo.status === 'none') {
         const req = await sendFollowRequest(currentUser.id, activeUserId);
+        if (!req?.success) {
+          toast.error(req?.error || 'Failed to send follow request.');
+          return;
+        }
         setFollowInfo({ status: req.status === 'accepted' ? 'accepted' : 'pending_sent', request: req });
         if (req.status === 'accepted') {
           setStats((prev) => ({ ...prev, followersCount: prev.followersCount + 1 }));
