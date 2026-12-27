@@ -45,19 +45,20 @@ export default function PostDetail() {
         contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[4] }}
         ListHeaderComponent={
           <View style={{ gap: t.space[4] }}>
-            <PostCard post={post.data} onToggleLike={toggleLike} onToggleSave={toggleSave} />
+            <PostCard post={post.data} onToggleLike={toggleLike} onToggleSave={toggleSave} onDeleted={goBack} />
             <AppText variant="title3">Comments{comments.data?.length ? <AppText variant="title3" tone="muted"> · {comments.data.length}</AppText> : null}</AppText>
           </View>
         }
         renderItem={({ item }) => {
-          const canModerate = !!item.author?.id && item.author.id !== user?.id;
+          const isMine = !!user && item.author?.id === user.id;
+          const hasMenu = !!item.author?.id;
           const menu = () => moderation.openMenu({ type: 'comment', id: item.id, authorId: item.author?.id, authorName: item.author?.name });
           return (
           <Pressable
-            onLongPress={canModerate ? menu : undefined}
+            onLongPress={hasMenu ? menu : undefined}
             delayLongPress={350}
-            accessibilityActions={canModerate ? [{ name: 'moderate', label: 'Report or block' }] : undefined}
-            onAccessibilityAction={canModerate ? (e) => e.nativeEvent.actionName === 'moderate' && menu() : undefined}
+            accessibilityActions={hasMenu ? [{ name: 'moderate', label: isMine ? 'Delete' : 'Report or block' }] : undefined}
+            onAccessibilityAction={hasMenu ? (e) => e.nativeEvent.actionName === 'moderate' && menu() : undefined}
             style={{ flexDirection: 'row', gap: t.space[3] }}
           >
             <Avatar uri={item.author?.avatar_url} name={item.author?.name} size={34} />
@@ -71,7 +72,7 @@ export default function PostDetail() {
           </Pressable>
           );
         }}
-        ListEmptyComponent={comments.isPending ? <LoadingState label="Loading comments" /> : comments.isError ? <ErrorState message={friendlyError(comments.error)} onRetry={() => comments.refetch()} /> : <EmptyState icon="chatbubbles-outline" title="No comments yet" body="Start the discussion in the box below. Long-press a comment to report it." />}
+        ListEmptyComponent={comments.isPending ? <LoadingState label="Loading comments" /> : comments.isError ? <ErrorState message={friendlyError(comments.error)} onRetry={() => comments.refetch()} /> : <EmptyState icon="chatbubbles-outline" title="No comments yet" body="Start the discussion in the box below. Long-press a comment to report it, or to delete your own." />}
       />
       {add.isError ? <AppText tone="danger" variant="footnote" style={{ paddingHorizontal: t.space[4] }}>{friendlyError(add.error)}</AppText> : null}
       <Composer placeholder="Add a comment" maxLength={COMMENT_MAX_LENGTH} onSend={(c) => add.mutateAsync(c)} sending={add.isPending} />

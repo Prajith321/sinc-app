@@ -126,6 +126,22 @@ export async function createPost(userId: string, content: string, domain?: strin
   if (error) throw error;
 }
 
+/** Only the member's own posts: the database refuses any other. Its uploaded images go with it, as on the website. */
+export async function deletePost(postId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('posts').delete().eq('id', postId).eq('user_id', userId);
+  if (error) throw error;
+  const folder = `posts/${userId}/${postId}`;
+  // The post is already gone, so a file left behind is not the member's problem.
+  const { data: files, error: listError } = await supabase.storage.from('post-media').list(folder);
+  const { error: filesError } = files?.length ? await supabase.storage.from('post-media').remove(files.map((f) => `${folder}/${f.name}`)) : { error: listError };
+  if (filesError) console.warn('Images of a deleted post were left in storage:', filesError.message);
+}
+
+export async function deleteComment(commentId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('post_comments').delete().eq('id', commentId).eq('user_id', userId);
+  if (error) throw error;
+}
+
 export interface Comment {
   id: string;
   content: string;
