@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadProfileFields, saveProfileRow, toProfileColumns, unsavedNotice } from '../../src/lib/profileFields.ts';
+import { loadProfileFields, needsProfileSetup, saveProfileRow, toProfileColumns, unsavedNotice } from '../../src/lib/profileFields.ts';
 
 /** A database that has only these columns. */
 const database = (columns, message = (c) => ({ code: 'PGRST204', message: `Could not find the '${c}' column of 'profiles' in the schema cache` })) => {
@@ -76,4 +76,11 @@ test('fields never filled in stay undefined so the forms use their defaults', ()
   const f = loadProfileFields({ name: 'A', skills: ['React'], languages: null, skills_technical: null });
   assert.equal(f.languages, undefined);
   assert.equal(f.skills_technical, undefined);
+});
+
+test('profile setup opens for new accounts only, until they finish or leave it', () => {
+  assert.equal(needsProfileSetup('2027-01-05T09:00:00.123456Z', false), true);
+  assert.equal(needsProfileSetup('2027-01-05T09:00:00.123456Z', true), false);
+  assert.equal(needsProfileSetup('2026-11-02T09:00:00Z', false), false);
+  assert.equal(needsProfileSetup(undefined, false), false);
 });

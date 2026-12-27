@@ -1,10 +1,11 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, openedFromResetLink } from '../lib/supabase';
 import { getOAuthRedirectUrl } from '../lib/authConfig';
 import { markPendingLogin, clearPendingLogin } from '../lib/sessionStartup';
 import { queryClient } from '../lib/queryClient';
+import { needsProfileSetup } from '../lib/profileFields';
 import { useNavigationStore } from '../stores/useNavigationStore';
 import { disconnectSocket } from '../lib/socketService';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
@@ -20,7 +21,10 @@ export interface AuthContextType {
   signInWithGoogle: (acceptedTerms?: boolean) => Promise<{ success: boolean; error?: string; data?: any }>;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signup: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean; message?: string; user?: any }>;
-  forgotPassword: (email: string) => Promise<{ success: boolean }>;
+  forgotPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
+  /** Opened from a reset email and still has to choose a new password. */
+  isResettingPassword: boolean;
+  finishPasswordReset: () => void;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string; data?: any }>;
   updateProfile: (updatedFields: Partial<UserProfile>) => Promise<void>;
   confirmTerms: () => Promise<{ success: boolean; error?: string }>;
@@ -70,6 +74,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authRoute, setAuthRoute] = useState<string>(getInitialAuthRoute);
   const [loadingSession, setLoadingSession] = useState<boolean>(true);
   const [oauthError, setOauthError] = useState<string>('');
+  const [isResettingPassword, setIsResettingPassword] = useState<boolean>(openedFromResetLink);
+  const finishPasswordReset = () => setIsResettingPassword(false);
 
   // Listen to popstate when unauthenticated to sync login / signup routes
   useEffect(() => {
@@ -183,7 +189,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             privacy_settings: privateDetails?.privacy_settings || null,
             onboarding_completed: Boolean(dbProfile.onboarding_completed),
             profile_setup_completed_steps: dbProfile.profile_setup_completed_steps || [],
-            isNewUser: false,
+            isNewUser: needsProfileSetup(authUser.created_at, Boolean(dbProfile.onboarding_completed)),
             terms_required: termsRequired
           };
 
@@ -532,7 +538,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Trigger handle_new_user (migration 004) is the authoritative single creator
         // of public.profiles and public.user_private_details.
         const profile = await fetchUserProfile(data.user);
-        setUser(profile ? { ...profile, isNewUser: true, onboarding_completed: false } : null);
+        setUser(profile);
         setIsAuthenticated(true);
         return { success: true, user: data.user };
       }
@@ -542,13 +548,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const forgotPassword = async (email: string): Promise<{ success: boolean }> => {
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.auth.resetPasswordForEmail(email.trim());
-      } catch (e) {}
-    }
-    return { success: true };
+  const forgotPassword = async (email: string): Promise<{ success: boolean; error?: string }> => {
+    if (!isSupabaseConfigured) return { success: false, error: 'Authentication service not configured' };
+    // Supabase reports success for unknown addresses too, so an error never reveals who has an account.
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: getOAuthRedirectUrl() });
+    if (!error) return { success: true };
+    if (error.status === 429) return { success: false, error: 'Too many requests. Wait a minute, then ask for another link.' };
+    return { success: false, error: 'We could not send the link. Check your connection and try again.' };
   };
 
   const updatePassword = async (newPassword: string): Promise<{ success: boolean; error?: string; data?: any }> => {
@@ -656,6 +662,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // 6. Reset local state
     setIsAuthenticated(false);
+    setIsResettingPassword(false);
     setUser(null);
     setAuthRoute('login');
     setOauthError('');
@@ -691,6 +698,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         signup,
         forgotPassword,
+        isResettingPassword,
+        finishPasswordReset,
         updatePassword,
         updateProfile,
         confirmTerms,

@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { isPrivateVisibility } from './privacySettings';
-import { saveProfileRow, toProfileColumns, unsavedNotice } from './profileFields';
+import { saveProfileRow, toProfileColumns, unsavedNotice, loadProfileFields } from './profileFields';
 
 const profileListeners = new Set<() => void>();
 export const notifyProfileListeners = (): void => {
@@ -577,6 +577,17 @@ export const getUserPrivateDetails = async (userId: string | null | undefined): 
     console.error('[ProfileService] getUserPrivateDetails exception:', err);
     return { data: cached, error: err?.message, serverLoaded: false };
   }
+};
+
+/** Everything the member has saved so far, in the shape the profile forms expect. Owner only. */
+export const getSavedProfileForm = async (userId: string): Promise<Record<string, any>> => {
+  const [profile, own] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', userId).single(),
+    supabase.from('user_private_details').select('*').eq('user_id', userId).maybeSingle()
+  ]);
+  if (profile.error) throw profile.error;
+  if (own.error) throw own.error;
+  return { ...profile.data, ...own.data, ...loadProfileFields(profile.data, own.data) };
 };
 
 // Another member's location, or null when they don't share it with the viewer. The database decides.

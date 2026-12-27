@@ -600,7 +600,6 @@ p {
   .btn-unblock,
   .btn-edit-profile,
   .auth-inline-link,
-  .auth-link-bold,
   .incomplete-sec-pill {
     min-height: 44px !important;
   }
@@ -613,8 +612,7 @@ p {
   }
   .password-toggle-btn { right: 2px; }
   .sinc-inline-action,
-  .auth-inline-link,
-  .auth-link-bold { padding: 0 10px; }
+  .auth-inline-link { padding: 0 10px; }
 }
 
 /* Follow request waiting for your answer, on the other member's profile */

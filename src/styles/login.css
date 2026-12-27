@@ -1,4 +1,5 @@
-/* Sign-in page: SINC's story on the left, the form on the right. One column below 960px. */
+/* Sign-in, sign-up, password reset and terms step (AuthLayout): SINC's story on the left, the form on the
+   right. One column below 960px. */
 .app-shell:has(> .login-page) {
   display: block;
   padding: 0;
@@ -75,6 +76,11 @@ body:has(.login-page) { padding: 0; }
 .login-photo--left { left: 1%; top: 13%; width: 37%; transform: rotate(-6deg); }
 .login-photo--right { right: 1%; top: 13%; width: 37%; transform: rotate(6deg); }
 
+/* One landscape photo instead of three */
+.login-photo--wide { inset: 0; aspect-ratio: auto; }
+.login-photo--wide .login-chip { left: 4%; bottom: 6%; }
+.login-photo--wide .login-message { right: -2%; bottom: 16%; }
+
 .login-chip,
 .login-message {
   position: absolute;
@@ -128,6 +134,22 @@ body:has(.login-page) { padding: 0; }
   margin: 0 0 24px;
   font: var(--sinc-text-title2);
   letter-spacing: var(--sinc-tracking-title2);
+}
+
+.login-intro {
+  margin: -14px 0 24px;
+  color: var(--sinc-text-secondary);
+  font: var(--sinc-text-body);
+  overflow-wrap: anywhere;
+}
+
+.login-panel .auth-label { font-size: 14px; }
+.login-panel .auth-error { font-size: 12px; }
+
+.auth-hint {
+  margin: 0;
+  color: var(--sinc-text-muted);
+  font: var(--sinc-text-footnote);
 }
 
 .login-panel .auth-input,

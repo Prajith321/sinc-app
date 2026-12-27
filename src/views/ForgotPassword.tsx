@@ -1,262 +1,155 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import AuthLayout, { AuthPhoto } from '../components/AuthLayout';
 import AuthInput from '../components/AuthInput';
 import PasswordInput from '../components/PasswordInput';
 import AuthButton from '../components/AuthButton';
-import BrandLogo from '../components/brand/BrandLogo';
 import { validatePassword, PASSWORD_POLICY_HINT } from '../lib/passwordPolicy';
 
+const LAYOUT = {
+  headline: 'Let’s get you back in',
+  picture: <AuthPhoto name="desk" size={[1280, 853]} place="wide" message="Good to have you back" />,
+};
+
+/** Asks for the email address and sends the reset link. */
 export default function ForgotPassword() {
-  const { forgotPassword, updatePassword, navigateAuth } = useAuth();
-
-  // Detect recovery mode from URL hash or query params (from Supabase password reset link)
-  const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const hash = window.location.hash || '';
-    const search = window.location.search || '';
-    return hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token=');
-  });
-
-  // Request Reset Link state
+  const { forgotPassword, navigateAuth } = useAuth();
   const [email, setEmail] = useState<string>('');
   const [emailError, setEmailError] = useState<string>('');
-  const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
-
-  // Set New Password state
-  const [newPassword, setNewPassword] = useState<string>('');
-  const [confirmPassword, setConfirmPassword] = useState<string>('');
-  const [passwordErrors, setPasswordErrors] = useState<{ newPassword?: string; confirmPassword?: string }>({});
-  const [isPasswordResetSuccess, setIsPasswordResetSuccess] = useState<boolean>(false);
-
-  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [generalError, setGeneralError] = useState<string>('');
+  const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Check URL params on mount
-  useEffect(() => {
-    try {
-      const hash = window.location.hash || '';
-      const search = window.location.search || '';
-      if (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token=')) {
-        setIsRecoveryMode(true);
-      }
-    } catch (e) {}
-  }, []);
-
-  const validateEmailForm = (): boolean => {
-    if (!email.trim()) {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGeneralError('');
+    const address = email.trim();
+    if (!address) {
       setEmailError('Email is required');
-      return false;
+      return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
       setEmailError('Please enter a valid email address');
-      return false;
+      return;
     }
-    setEmailError('');
-    return true;
-  };
-
-  const validatePasswordForm = (): boolean => {
-    const errs: { newPassword?: string; confirmPassword?: string } = {};
-    const pwdErr = validatePassword(newPassword);
-    if (pwdErr) {
-      errs.newPassword = pwdErr;
-    }
-    if (!confirmPassword) {
-      errs.confirmPassword = 'Please confirm your password';
-    } else if (newPassword !== confirmPassword) {
-      errs.confirmPassword = 'Passwords do not match';
-    }
-    setPasswordErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const handleSendResetEmail = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setGeneralError('');
-    if (!validateEmailForm()) return;
 
     setIsLoading(true);
-    try {
-      if (forgotPassword) await forgotPassword(email);
-      setIsSubmitted(true);
-    } catch (err) {
-      setGeneralError('Something went wrong. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await forgotPassword(address);
+    setIsLoading(false);
+    if (res.success) setIsSubmitted(true);
+    else setGeneralError(res.error || '');
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setGeneralError('');
-    if (!validatePasswordForm()) return;
-
-    setIsLoading(true);
-    try {
-      if (updatePassword) {
-        const res = await updatePassword(newPassword);
-        if (res && res.error) {
-          setGeneralError(res.error);
-        } else {
-          setIsPasswordResetSuccess(true);
-        }
-      }
-    } catch (err: any) {
-      setGeneralError(err.message || 'Unable to update password. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  if (isSubmitted) {
+    return (
+      <AuthLayout {...LAYOUT} title="Check your email">
+        <p className="login-intro" role="status">
+          If <strong>{email.trim()}</strong> has a SINC account, a reset link is on its way. It can take a minute, so check your spam folder too.
+        </p>
+        <AuthButton type="button" onClick={() => navigateAuth('login')}>Back to Sign In</AuthButton>
+        <button type="button" className="login-signup-btn" onClick={() => setIsSubmitted(false)}>
+          Use a different email
+        </button>
+      </AuthLayout>
+    );
+  }
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <div className="sinc-welcome-emblem-wrap" style={{ marginBottom: '16px' }}>
-          <div className="sinc-welcome-emblem-glow" aria-hidden="true" />
-          <div className="sinc-welcome-emblem">
-            <BrandLogo size={80} alt="SINC" priority={true} />
-          </div>
-        </div>
+    <AuthLayout {...LAYOUT} title="Reset your password" intro="Enter the email you signed up with and we’ll send you a link to choose a new password.">
+      {generalError && <div className="auth-general-error" role="alert">{generalError}</div>}
+      <form onSubmit={handleSubmit} className="auth-form" noValidate>
+        <AuthInput
+          label="Email"
+          id="forgot-email"
+          type="email"
+          autoComplete="email"
+          placeholder="Enter your email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setEmailError('');
+          }}
+          error={emailError}
+        />
+        <AuthButton type="submit" isLoading={isLoading}>Send Reset Link</AuthButton>
+      </form>
+      <button type="button" className="login-signup-btn" onClick={() => navigateAuth('login')}>
+        Back to Sign In
+      </button>
+    </AuthLayout>
+  );
+}
 
-        {isRecoveryMode ? (
-          <>
-            <h1 className="auth-title">Set new password</h1>
-            <p className="auth-subtitle">
-              Choose a strong password to secure your account.
-            </p>
+/** Shown after opening the emailed link, which has already signed the member in. */
+export function SetNewPassword() {
+  const { updatePassword, finishPasswordReset } = useAuth();
+  const [newPassword, setNewPassword] = useState<string>('');
+  const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [errors, setErrors] = useState<{ newPassword?: string; confirmPassword?: string }>({});
+  const [generalError, setGeneralError] = useState<string>('');
+  const [isDone, setIsDone] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
-            {generalError && <div className="auth-general-error">{generalError}</div>}
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGeneralError('');
+    const found = {
+      newPassword: validatePassword(newPassword) || '',
+      confirmPassword: !confirmPassword ? 'Please confirm your password' : newPassword !== confirmPassword ? 'Passwords do not match' : '',
+    };
+    setErrors(found);
+    if (found.newPassword || found.confirmPassword) return;
 
-            {isPasswordResetSuccess ? (
-              <div className="auth-success-box">
-                <p className="auth-success-text">
-                  Your password has been successfully updated! You can now sign in with your new password.
-                </p>
-                <AuthButton
-                  type="button"
-                  onClick={() => navigateAuth && navigateAuth('login')}
-                  style={{ marginTop: '16px' }}
-                >
-                  Sign In
-                </AuthButton>
-              </div>
-            ) : (
-              <form onSubmit={handleResetPassword} className="auth-form" noValidate>
-                <PasswordInput
-                  label="New Password"
-                  id="new-password"
-                  placeholder="Enter new password"
-                  value={newPassword}
-                  onChange={(e) => {
-                    setNewPassword(e.target.value);
-                    if (passwordErrors.newPassword) {
-                      setPasswordErrors((prev) => ({ ...prev, newPassword: '' }));
-                    }
-                  }}
-                  error={passwordErrors.newPassword}
-                />
-                {!passwordErrors.newPassword && (
-                  <p style={{ fontSize: '11.5px', color: 'var(--text-muted, #7E8EA7)', margin: '-10px 0 14px 2px', lineHeight: 1.4 }}>
-                    {PASSWORD_POLICY_HINT}
-                  </p>
-                )}
+    setIsLoading(true);
+    const res = await updatePassword(newPassword);
+    setIsLoading(false);
+    if (res.success) setIsDone(true);
+    else setGeneralError(res.error || 'Unable to update password. Please try again.');
+  };
 
-                <PasswordInput
-                  label="Confirm New Password"
-                  id="confirm-password"
-                  placeholder="Re-enter new password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (passwordErrors.confirmPassword) {
-                      setPasswordErrors((prev) => ({ ...prev, confirmPassword: '' }));
-                    }
-                  }}
-                  error={passwordErrors.confirmPassword}
-                />
+  if (isDone) {
+    return (
+      <AuthLayout {...LAYOUT} title="Password updated">
+        <p className="login-intro" role="status">You’re signed in. Use your new password next time.</p>
+        <AuthButton type="button" onClick={finishPasswordReset}>Continue to SINC</AuthButton>
+      </AuthLayout>
+    );
+  }
 
-                <AuthButton type="submit" isLoading={isLoading}>
-                  Update Password
-                </AuthButton>
-              </form>
-            )}
-          </>
-        ) : (
-          <>
-            <h1 className="auth-title">Reset password</h1>
-            <p className="auth-subtitle">
-              Enter your email and we'll send you instructions to reset your password.
-            </p>
-
-            {generalError && <div className="auth-general-error">{generalError}</div>}
-
-            {isSubmitted ? (
-              <div className="auth-success-box">
-                <p className="auth-success-text">
-                  Instructions have been sent to <strong>{email}</strong> if an account exists.
-                </p>
-                <AuthButton
-                  type="button"
-                  onClick={() => navigateAuth && navigateAuth('login')}
-                  style={{ marginTop: '16px' }}
-                >
-                  Back to Sign In
-                </AuthButton>
-              </div>
-            ) : (
-              <form onSubmit={handleSendResetEmail} className="auth-form" noValidate>
-                <AuthInput
-                  label="Email"
-                  id="forgot-email"
-                  type="email"
-                  placeholder="Enter your email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (emailError) setEmailError('');
-                  }}
-                  error={emailError}
-                />
-
-                <AuthButton type="submit" isLoading={isLoading}>
-                  Send Reset Link
-                </AuthButton>
-              </form>
-            )}
-          </>
-        )}
-
-        <div className="auth-footer-text" style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
-          <div>
-            Remembered your password?{' '}
-            <button
-              type="button"
-              className="auth-link-bold"
-              onClick={() => navigateAuth && navigateAuth('login')}
-            >
-              Sign In
-            </button>
-          </div>
-          <button
-            type="button"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-link)',
-              fontSize: '12px',
-              cursor: 'pointer',
-              padding: '4px',
-              textDecoration: 'underline'
-            }}
-            onClick={() => {
-              setIsRecoveryMode(!isRecoveryMode);
-              setGeneralError('');
-            }}
-          >
-            {isRecoveryMode ? 'Need a reset link instead?' : 'Already have a reset link / code?'}
-          </button>
-        </div>
-      </div>
-    </div>
+  return (
+    <AuthLayout {...LAYOUT} title="Choose a new password">
+      {generalError && <div className="auth-general-error" role="alert">{generalError}</div>}
+      <form onSubmit={handleSubmit} className="auth-form" noValidate>
+        <PasswordInput
+          label="New password"
+          id="new-password"
+          autoComplete="new-password"
+          placeholder="Enter a new password"
+          hint={PASSWORD_POLICY_HINT}
+          value={newPassword}
+          onChange={(e) => {
+            setNewPassword(e.target.value);
+            setErrors((prev) => ({ ...prev, newPassword: '' }));
+          }}
+          error={errors.newPassword}
+        />
+        <PasswordInput
+          label="Confirm new password"
+          id="confirm-password"
+          autoComplete="new-password"
+          placeholder="Enter it again"
+          value={confirmPassword}
+          onChange={(e) => {
+            setConfirmPassword(e.target.value);
+            setErrors((prev) => ({ ...prev, confirmPassword: '' }));
+          }}
+          error={errors.confirmPassword}
+        />
+        <AuthButton type="submit" isLoading={isLoading}>Update Password</AuthButton>
+      </form>
+      <button type="button" className="login-signup-btn" onClick={finishPasswordReset}>
+        Keep my current password
+      </button>
+    </AuthLayout>
   );
 }

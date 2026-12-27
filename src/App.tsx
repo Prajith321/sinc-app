@@ -37,7 +37,8 @@ const ItemUpdatesPage = lazy(() => import('./views/ItemUpdatesPage'));
 const CreatePost = lazy(() => import('./views/CreatePost'));
 const UpdateStoryViewer = lazy(() => import('./views/UpdateStoryViewer'));
 const ForgotPassword = lazy(() => import('./views/ForgotPassword'));
-const ProfileSetupWizard = lazy(() => import('./components/profile/ProfileSetupWizard'));
+const SetNewPassword = lazy(() => import('./views/ForgotPassword').then((m) => ({ default: m.SetNewPassword })));
+const NewMemberSetup = lazy(() => import('./components/profile/NewMemberSetup'));
 
 function PageLoadingFallback() {
   return (
@@ -89,7 +90,7 @@ function isUuid(str: string): boolean {
 }
 
 export function MainAppContent() {
-  const { user, isAuthenticated, authRoute, loadingSession, logout, updateProfile: updateAuthProfile } = useAuth();
+  const { user, isAuthenticated, isResettingPassword, authRoute, loadingSession, logout, updateProfile: updateAuthProfile } = useAuth();
   const toast = useToast();
   const currentUserId = isAuthenticated ? user?.id : null;
   useMessagingSession(currentUserId);
@@ -106,7 +107,6 @@ export function MainAppContent() {
   }, []);
 
   const [activeTab, setActiveTab] = useState(initialRoute.tab || 'home');
-  const [isOnboardingActive, setIsOnboardingActive] = useState(false);
 
   const handleNavigateToReturnUrl = useCallback((url: string) => {
     const parsed = parseRoute(url);
@@ -386,13 +386,6 @@ export function MainAppContent() {
     }
   }, [isAuthenticated, loadingSession]);
 
-  // Resume or start profile setup wizard for new users with incomplete setup
-  useEffect(() => {
-    if (isAuthenticated && user?.isNewUser && !user?.onboarding_completed) {
-      setIsOnboardingActive(true);
-    }
-  }, [isAuthenticated, user?.isNewUser, user?.onboarding_completed]);
-
   // Checking the session
   if (loadingSession) {
     if (startupTimedOut) {
@@ -471,6 +464,17 @@ export function MainAppContent() {
     );
   }
 
+  // The reset email signs the member in, so they choose a new password before anything else
+  if (isResettingPassword) {
+    return (
+      <div className="app-shell">
+        <Suspense fallback={<PageLoadingFallback />}>
+          <SetNewPassword />
+        </Suspense>
+      </div>
+    );
+  }
+
   // Accounts created with Google skip the sign-up form, so they confirm 18+ and the terms here once
   if (user?.terms_required) {
     return (
@@ -480,48 +484,43 @@ export function MainAppContent() {
     );
   }
 
-  // Resume profile setup wizard for new users with incomplete setup
-  if (isOnboardingActive) {
+  // New members set up their profile first, or choose to do it later
+  if (user?.isNewUser && !user.onboarding_completed) {
     return (
       <div className="app-shell">
-        <TopHeader
-          showSearchIcon={false}
-          onSearchClick={() => {}}
-          onNotificationClick={() => {}}
-          isNotificationActive={false}
-        />
-        <div className="app-body" style={{ justifyContent: 'center', padding: '24px 16px', overflowY: 'auto' }}>
-          <div className="main-content" style={{ maxWidth: '720px', margin: '0 auto', width: '100%' }}>
-            <Suspense fallback={<PageLoadingFallback />}>
-              <ProfileSetupWizard
-                profileUser={user as any}
-                initialStep={(user as any)?.firstIncompleteStep || 1}
-                onSave={async (updates: any) => {
-                  if (user?.id) {
-                    const saved = await updateBasicProfile(user.id, updates);
-                    if (saved?._notice) {
-                      toast.warning(saved._notice);
-                    }
+        <header className="profile-setup-header">
+          <BrandLogo size={32} variant="lockup" />
+        </header>
+        <div className="profile-wizard-page">
+          <Suspense fallback={<PageLoadingFallback />}>
+            <NewMemberSetup
+              profileUser={user as any}
+              onSave={async (updates: any) => {
+                if (user?.id) {
+                  const saved = await updateBasicProfile(user.id, updates);
+                  if (saved?._notice) {
+                    toast.warning(saved._notice);
                   }
-                  if (updateAuthProfile) {
-                    const isPrivate = isPrivateVisibility(updates.privacy_settings?.profile_visibility);
-                    updateAuthProfile({ ...updates, is_private: isPrivate, isPrivate, onboarding_completed: true, isNewUser: false });
-                  }
-                  setIsOnboardingActive(false);
-                  setActiveTab('home');
-                  pushRoute({ tab: 'home' });
-                }}
-                onCancel={() => {
-                  if (updateAuthProfile) {
-                    updateAuthProfile({ isNewUser: false, onboarding_completed: true });
-                  }
-                  setIsOnboardingActive(false);
-                  setActiveTab('home');
-                  pushRoute({ tab: 'home' });
-                }}
-              />
-            </Suspense>
-          </div>
+                }
+                if (updateAuthProfile) {
+                  const isPrivate = isPrivateVisibility(updates.privacy_settings?.profile_visibility);
+                  await updateAuthProfile({ ...updates, is_private: isPrivate, isPrivate, onboarding_completed: true, isNewUser: false });
+                }
+                setActiveTab('home');
+                pushRoute({ tab: 'home' });
+              }}
+              onCancel={async () => {
+                try {
+                  await updateAuthProfile({ isNewUser: false, onboarding_completed: true });
+                } catch {
+                  toast.error('We could not save that choice. Check your connection and try again.');
+                  return;
+                }
+                setActiveTab('home');
+                pushRoute({ tab: 'home' });
+              }}
+            />
+          </Suspense>
         </div>
       </div>
     );

@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import AuthLayout, { AuthPhoto } from '../components/AuthLayout';
 import AuthInput from '../components/AuthInput';
 import PasswordInput from '../components/PasswordInput';
 import AuthButton from '../components/AuthButton';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import TermsCheckbox, { TERMS_ERROR } from '../components/TermsCheckbox';
-import BrandLogo from '../components/brand/BrandLogo';
 import { validatePassword, PASSWORD_POLICY_HINT } from '../lib/passwordPolicy';
 
 export default function SignUp() {
@@ -18,7 +18,7 @@ export default function SignUp() {
   const termsRef = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; acceptedTerms?: string }>({});
   const [apiError, setApiError] = useState<string>('');
-  const [confirmationNotice, setConfirmationNotice] = useState<string>('');
+  const [confirmationEmail, setConfirmationEmail] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
 
@@ -78,7 +78,6 @@ export default function SignUp() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setApiError('');
-    setConfirmationNotice('');
     if (clearOauthError) clearOauthError();
     if (!validate()) return;
 
@@ -87,7 +86,7 @@ export default function SignUp() {
       const res = await signup(name.trim(), email.trim(), password);
       if (res?.requiresEmailConfirmation) {
         // Case B: Email confirmation required
-        setConfirmationNotice(res.message || 'Account created! Please check your email to confirm your account before signing in.');
+        setConfirmationEmail(email.trim());
       } else if (res && !res.success && res.error) {
         // Show a problem with the address next to the address.
         if (/already (been )?registered|already exists/i.test(res.error)) {
@@ -105,163 +104,100 @@ export default function SignUp() {
 
   const displayedError = apiError || oauthError;
 
+  const signInButton = (
+    <button type="button" className="login-signup-btn" id="auth-switch-to-signin-btn" onClick={() => navigateAuth('login')}>
+      {confirmationEmail ? 'Back to Sign In' : 'I already have an account'}
+    </button>
+  );
+
+  const layout = {
+    headline: 'Find people to build with',
+    picture: <AuthPhoto name="meetup" size={[1280, 853]} place="wide" domain={{ icon: 'business', label: 'Business' }} message="Can I join your project?" />,
+  };
+
+  if (confirmationEmail) {
+    return (
+      <AuthLayout {...layout} title="Check your email">
+        <p className="login-intro" role="status">
+          We sent a link to <strong>{confirmationEmail}</strong>. Open it to confirm your account, then sign in.
+        </p>
+        {signInButton}
+      </AuthLayout>
+    );
+  }
+
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        {/* SINC Official Welcome Hero */}
-        <div className="sinc-welcome-hero">
-          <div className="sinc-welcome-emblem-wrap">
-            <div className="sinc-welcome-emblem-glow" aria-hidden="true" />
-            <div className="sinc-welcome-emblem">
-              <BrandLogo size={80} alt="SINC" priority={true} />
-            </div>
-          </div>
-          <h1 className="sinc-welcome-title">SINC</h1>
-          <div className="sinc-welcome-fullname">Society for Innovation, Network &amp; Collaboration</div>
-          <p className="sinc-welcome-tagline">Where Ambition Finds Its People</p>
-        </div>
+    <AuthLayout {...layout} title="Create your account" intro="Share your work, join communities and message the people you meet.">
+      {displayedError && <div className="auth-general-error" role="alert">{displayedError}</div>}
 
-        {displayedError && (
-          <div
-            className="auth-general-error"
-            style={{
-              marginBottom: '16px',
-              padding: '10px 12px',
-              borderRadius: '8px',
-              backgroundColor: 'var(--sinc-danger-surface)',
-              border: '1px solid var(--danger-border)',
-              color: 'var(--sinc-danger)',
-              fontSize: '13px',
-              fontWeight: '500',
-              width: '100%',
-              boxSizing: 'border-box',
-              textAlign: 'center'
-            }}
-          >
-            {displayedError}
-          </div>
-        )}
+      <form onSubmit={handleSubmit} className="auth-form" noValidate>
+        <AuthInput
+          label="Email"
+          id="email"
+          type="email"
+          autoComplete="email"
+          placeholder="Enter your email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (errors.email) setErrors({ ...errors, email: '' });
+          }}
+          error={errors.email}
+        />
 
-        {confirmationNotice ? (
-          <div
-            style={{
-              margin: '12px 0 20px',
-              padding: '16px',
-              borderRadius: '10px',
-              backgroundColor: 'rgba(40, 120, 255, 0.08)',
-              border: '1px solid rgba(40, 120, 255, 0.25)',
-              color: 'var(--text-primary)',
-              fontSize: '14px',
-              lineHeight: 1.5,
-              textAlign: 'center'
-            }}
-          >
-            <div style={{ fontWeight: '600', marginBottom: '8px', color: 'var(--text-link)' }}>Check Your Email</div>
-            <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: '13px' }}>{confirmationNotice}</p>
-            <button
-              type="button"
-              className="auth-link-bold"
-              onClick={() => navigateAuth && navigateAuth('login')}
-              style={{ padding: '8px 16px', borderRadius: '6px', background: 'var(--sinc-brand)', color: '#fff', border: 'none', cursor: 'pointer' }}
-            >
-              Back to Sign In
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Continue with Google Action */}
-            <GoogleSignInButton
-              onClick={handleGoogleSignUp}
-              isLoading={isGoogleLoading}
-              disabled={isLoading}
-              text="Continue with Google"
-            />
+        <PasswordInput
+          label="Password"
+          id="password"
+          autoComplete="new-password"
+          placeholder="Create a password"
+          hint={PASSWORD_POLICY_HINT}
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.password) setErrors({ ...errors, password: '' });
+          }}
+          error={errors.password}
+        />
 
-            {/* Visual Divider */}
-            <div className="auth-divider">
-              <span>or create account with email</span>
-            </div>
+        <AuthInput
+          label="Full name"
+          id="name"
+          autoComplete="name"
+          placeholder="Enter your full name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (errors.name) setErrors({ ...errors, name: '' });
+          }}
+          error={errors.name}
+        />
 
-            <form onSubmit={handleSubmit} className="auth-form" noValidate>
-              <AuthInput
-                label="Full Name"
-                id="name"
-                placeholder="Enter your full name"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (errors.name) setErrors({ ...errors, name: '' });
-                }}
-                error={errors.name}
-              />
+        <TermsCheckbox
+          ref={termsRef}
+          checked={acceptedTerms}
+          onChange={(checked) => {
+            setAcceptedTerms(checked);
+            if (errors.acceptedTerms) setErrors({ ...errors, acceptedTerms: '' });
+          }}
+          error={errors.acceptedTerms}
+        />
 
-              <AuthInput
-                label="Email"
-                id="email"
-                type="email"
-                placeholder="Enter your email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (errors.email) setErrors({ ...errors, email: '' });
-                }}
-                error={errors.email}
-              />
+        <AuthButton type="submit" isLoading={isLoading} id="signup-submit-btn">
+          Create Account
+        </AuthButton>
+      </form>
 
-              <PasswordInput
-                label="Create Password"
-                id="password"
-                placeholder="Create a password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (errors.password) setErrors({ ...errors, password: '' });
-                }}
-                error={errors.password}
-              />
-              {!errors.password && (
-                <p style={{ fontSize: '11.5px', color: 'var(--text-muted, #7E8EA7)', margin: '-10px 0 14px 2px', lineHeight: 1.4 }}>
-                  {PASSWORD_POLICY_HINT}
-                </p>
-              )}
-
-              <TermsCheckbox
-                ref={termsRef}
-                checked={acceptedTerms}
-                onChange={(checked) => {
-                  setAcceptedTerms(checked);
-                  if (errors.acceptedTerms) setErrors({ ...errors, acceptedTerms: '' });
-                }}
-                error={errors.acceptedTerms}
-              />
-
-              <AuthButton type="submit" isLoading={isLoading} id="signup-submit-btn">
-                Create Account
-              </AuthButton>
-            </form>
-
-            {/* Opens in a new tab so the form keeps what was typed */}
-            <p style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center', margin: '14px 0 0', lineHeight: 1.5 }}>
-              Read our{' '}
-              <a href="/terms" target="_blank" rel="noreferrer" style={{ color: 'var(--text-link)', fontWeight: 600 }}>Terms</a>
-              {' '}and{' '}
-              <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: 'var(--text-link)', fontWeight: 600 }}>Privacy Policy</a>.
-            </p>
-          </>
-        )}
-
-        <div className="auth-footer-text">
-          Already have an account?{' '}
-          <button
-            type="button"
-            className="auth-link-bold"
-            id="auth-switch-to-signin-btn"
-            onClick={() => navigateAuth && navigateAuth('login')}
-          >
-            Sign In
-          </button>
-        </div>
+      <div className="auth-divider">
+        <span>or</span>
       </div>
-    </div>
+
+      <GoogleSignInButton
+        onClick={handleGoogleSignUp}
+        isLoading={isGoogleLoading}
+        disabled={isLoading}
+        text="Continue with Google"
+      />
+      {signInButton}
+    </AuthLayout>
   );
 }
