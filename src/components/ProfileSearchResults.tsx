@@ -61,7 +61,10 @@ export default function ProfileSearchResults({
         ...prev,
         [targetUser.id]: { status: 'pending_sent' }
       }));
-      await sendFollowRequest(activeUserId, targetUser.id);
+      const res = await sendFollowRequest(activeUserId, targetUser.id);
+      // Show what was really saved: put the button back if the request did not go through.
+      const saved = !res?.success ? currentInfo : res.status === 'accepted' ? { status: 'accepted' } : null;
+      if (saved) setFollowStatuses((prev) => ({ ...prev, [targetUser.id]: saved }));
     } else if (currentInfo.status === 'pending_received') {
       setFollowStatuses((prev) => ({
         ...prev,

@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
 import { checkBlockStatus, isBlockedSync } from './blockService';
+import { resolveFollowStatus } from './followStatus';
 
 // Dynamic database availability flag
 let dbTablesExist = false;
@@ -182,24 +183,9 @@ export const getFollowStatus = async (
       const { data, error } = await supabase
         .from('follow_requests')
         .select('*')
-        .or(`and(follower_user_id.eq.${currentUserId},following_user_id.eq.${targetUserId}),and(follower_user_id.eq.${targetUserId},following_user_id.eq.${currentUserId})`)
-        .maybeSingle();
+        .or(`and(follower_user_id.eq.${currentUserId},following_user_id.eq.${targetUserId}),and(follower_user_id.eq.${targetUserId},following_user_id.eq.${currentUserId})`);
 
-      if (!error && data) {
-        if (data.status === 'accepted') {
-          return { status: 'accepted', request: data };
-        }
-        if (data.status === 'pending') {
-          if (data.follower_user_id === currentUserId) {
-            return { status: 'pending_sent', request: data };
-          } else {
-            return { status: 'pending_received', request: data };
-          }
-        }
-        if (data.status === 'rejected') {
-          return { status: 'none', request: data };
-        }
-      }
+      if (!error && data) return resolveFollowStatus(data, currentUserId);
     } catch (e) {
       console.warn('Supabase getFollowStatus error:', e);
     }
@@ -246,13 +232,9 @@ export const getBatchFollowStatuses = async (
         );
 
       if (!error && data) {
-        data.forEach((req: any) => {
-          const otherId = req.follower_user_id === currentUserId ? req.following_user_id : req.follower_user_id;
-          if (req.status === 'accepted') {
-            statuses[otherId] = 'accepted';
-          } else if (req.status === 'pending') {
-            statuses[otherId] = req.follower_user_id === currentUserId ? 'pending_sent' : 'pending_received';
-          }
+        validTargetIds.forEach((id) => {
+          const rows = data.filter((r: any) => r.follower_user_id === id || r.following_user_id === id);
+          statuses[id] = resolveFollowStatus(rows, currentUserId).status;
         });
         return statuses;
       }
