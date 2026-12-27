@@ -69,7 +69,7 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const confirmationRedirect = () => (env.webUrl ? `${env.webUrl}/login` : Linking.createURL('/sign-in'));
+const CONFIRMATION_REDIRECT = `${env.webUrl}/login`;
 
 async function needsTerms(userId: string): Promise<boolean> {
   const { data, error } = await supabase.from('user_private_details').select('terms_required').eq('user_id', userId).maybeSingle();
@@ -223,7 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // The database trigger (handle_new_user) creates the profile row from this metadata, and
             // refuses under-18s and usernames someone else has. terms_accepted records the date.
             data: { full_name: name.trim(), name: name.trim(), username, date_of_birth: dateOfBirth, terms_accepted: true },
-            emailRedirectTo: confirmationRedirect(),
+            emailRedirectTo: CONFIRMATION_REDIRECT,
           },
         });
         if (error) {
@@ -254,13 +254,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       async resendConfirmation() {
         if (!pending) throw new Error('Start again with your email.');
-        const { error } = await supabase.auth.resend({ type: 'signup', email: pending.email, options: { emailRedirectTo: confirmationRedirect() } });
+        const { error } = await supabase.auth.resend({ type: 'signup', email: pending.email, options: { emailRedirectTo: CONFIRMATION_REDIRECT } });
         if (error) throw error;
       },
 
       async sendPasswordReset(email) {
-        const redirectTo = env.webUrl ? `${env.webUrl}/forgot-password` : Linking.createURL('/sign-in');
-        const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo });
+        const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: `${env.webUrl}/forgot-password` });
         if (error) throw error;
       },
       async startPasswordReset(email, code) {
