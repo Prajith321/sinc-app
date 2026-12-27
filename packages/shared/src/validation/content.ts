@@ -23,6 +23,18 @@ export const usernameProblem = (username: string): string => {
   return result.success ? '' : result.error.issues[0].message;
 };
 
+/**
+ * Other usernames to offer when the one typed is taken. They follow the rules, but only the database
+ * knows whether they are free. `random` is passed in by tests.
+ */
+export const usernameIdeas = (username: string, random: () => number = Math.random): string[] => {
+  const base = username.replace(/[^a-z0-9_]/g, '').replace(/_+$/, '').slice(0, 24);
+  if (base.length < 2) return [];
+  const digits = (count: number) => String(Math.floor(random() * 10 ** count)).padStart(count, '0');
+  const ideas = [`${base}_`, `${base}_${digits(2)}`, `the_${base}`, `${base}${digits(3)}`, `${base}_official`, `${base}_${digits(4)}`];
+  return [...new Set(ideas)].filter((idea) => idea !== username && usernameSchema.safeParse(idea).success);
+};
+
 export const postSchema = z.object({
   content: z
     .string()

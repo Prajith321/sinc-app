@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanUsername, usernameProblem } from '../../packages/shared/src/validation/content.ts';
+import { cleanUsername, usernameIdeas, usernameProblem } from '../../packages/shared/src/validation/content.ts';
 import { birthDateProblem, toBirthDate } from '../../packages/shared/src/validation/signup.ts';
+import { passwordChecks, passwordStrength, validatePassword } from '../../packages/shared/src/validation/auth.ts';
 
 test('usernames follow the same rule everywhere', () => {
   assert.equal(cleanUsername(' @Siva Kumar '), 'sivakumar');
@@ -31,4 +32,26 @@ test('members must be 18 on the day they join', () => {
   const leap = { day: '29', month: '2', year: '2008' };
   assert.match(birthDateProblem(leap, new Date(2026, 1, 28)), /18 or older/);
   assert.equal(birthDateProblem(leap, new Date(2026, 2, 1)), '');
+});
+
+test('usernames offered instead of a taken one follow the rules and are new', () => {
+  for (const typed of ['sincuser', 'a'.repeat(30), 'siva_', 'abc']) {
+    const ideas = usernameIdeas(typed, () => 0.42);
+    assert.ok(ideas.length >= 3, typed);
+    for (const idea of ideas) {
+      assert.equal(usernameProblem(idea), '', idea);
+      assert.notEqual(idea, typed);
+    }
+    assert.equal(new Set(ideas).size, ideas.length);
+  }
+  assert.deepEqual(usernameIdeas(''), []);
+});
+
+test('the password checklist agrees with the password rule', () => {
+  for (const password of ['', 'short1A', 'alllowercase1', 'ALLUPPER1', 'NoNumbersHere', 'Goodpass1', 'A much longer Passw0rd!']) {
+    assert.equal(passwordChecks(password).every((check) => check.met), validatePassword(password) === null, password);
+  }
+  assert.equal(passwordStrength('Goodpas'), 'weak');
+  assert.equal(passwordStrength('Goodpass1'), 'good');
+  assert.equal(passwordStrength('Goodpass1!x'), 'strong');
 });
