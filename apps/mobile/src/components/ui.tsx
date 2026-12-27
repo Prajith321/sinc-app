@@ -2,7 +2,7 @@
  * SINC native UI kit. Every component reads the shared design tokens through useTheme(),
  * so the app matches the website's color, type and spacing system.
  *
- * Motion rules (see docs/MOBILE-DESIGN-SYSTEM.md):
+ * Motion rules (see docs/DESIGN-SYSTEM.md):
  * - Press feedback: spring scale to 0.97 + background tint, 120 ms in / spring out.
  * - List entry: fade + 8 px rise, 40 ms stagger, capped at the first 8 items.
  * - Selection: sliding indicator on a spring.
@@ -91,11 +91,11 @@ export function PressableScale({
     <AnimatedPressable
       {...rest}
       onPressIn={(e) => {
-        p.value = withTiming(1, { duration: 120 });
+        p.set(withTiming(1, { duration: 120 }));
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        p.value = withSpring(0, SPRING);
+        p.set(withSpring(0, SPRING));
         onPressOut?.(e);
       }}
       style={[style, anim]}
@@ -105,7 +105,7 @@ export function PressableScale({
   );
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'tonal' | 'ghost' | 'danger';
 
 export function Button({
   title,
@@ -132,6 +132,7 @@ export function Button({
   const palette = {
     primary: { bg: t.c.brand, pressed: t.c.brandHover, fg: t.c.textOnBrand, border: undefined },
     secondary: { bg: t.c.bgCard, pressed: t.c.bgCardHover, fg: t.c.textPrimary, border: t.c.border },
+    outline: { bg: t.c.bgApp, pressed: t.c.bgCardHover, fg: t.c.textPrimary, border: t.c.borderStrong },
     tonal: { bg: t.c.brandSurface, pressed: t.c.brandSurfaceStrong, fg: t.x.accent, border: undefined },
     ghost: { bg: t.name === 'dark' ? 'rgba(0,0,0,0)' : 'rgba(255,255,255,0)', pressed: t.c.bgCardHover, fg: t.x.accent, border: undefined },
     danger: { bg: t.c.dangerSurface, pressed: t.c.dangerSurface, fg: t.c.danger, border: undefined },

@@ -21,8 +21,8 @@ Legend: ✅ done and verified · ⚠️ built, needs owner action or a device te
 
 | Requirement | Status | Evidence |
 |---|---|---|
-| Minimal permissions | ✅ | No camera, microphone, location or contacts. The photo picker uses PHPicker / Android Photo Picker (no library permission). `cameraPermission: false`, `microphonePermission: false`, `RECORD_AUDIO` blocked. **Verified on Android 16 (emulator):** the system picker opened with no permission prompt and stated that the app only gets the photos the member selects |
-| Permission purpose strings | ✅ | `photosPermission` text explains the story use (`app.config.ts`) |
+| Minimal permissions | ✅ | No microphone, location or contacts. The camera is asked for only when a member taps **Take a photo** for their profile. The photo picker uses PHPicker / Android Photo Picker (no library permission). `microphonePermission: false`; `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` blocked. **Verified on Android 16 (emulator):** the system picker opened with no permission prompt and stated that the app only gets the photos the member selects |
+| Permission purpose strings | ✅ | `photosPermission` and `cameraPermission` texts explain the profile photo and story use (`app.config.ts`) |
 | Secure media | ✅ | Private bucket + per-story storage policy + signed URLs (migration 0008, applied to the hosted project on 11 Dec 2026) |
 | Secure token storage | ✅ | Sessions in iOS Keychain / Android Keystore (chunked SecureStore), PKCE |
 | Account deletion in the app | ✅ | Settings → Delete account calls the `delete-account` Edge Function, deployed to production and verified (401 without token, 200 deletes the account, rows and files) |

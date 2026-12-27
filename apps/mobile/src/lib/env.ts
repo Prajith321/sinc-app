@@ -8,4 +8,9 @@ export const env = {
   supabaseAnonKey: anonKey,
   webUrl: process.env.EXPO_PUBLIC_WEB_URL ?? '',
   isConfigured: Boolean(url && anonKey),
+  // Both need a setting on the Supabase project first (docs/MOBILE-AUTH.md), so they are off unless a build turns them on.
+  /** "Continue with Google". Needs sinc://** in the project's redirect URLs. */
+  googleSignIn: process.env.EXPO_PUBLIC_GOOGLE_SIGN_IN === '1',
+  /** Six-digit codes instead of links. Needs the email templates in supabase/templates. */
+  emailCodes: process.env.EXPO_PUBLIC_EMAIL_CODES === '1',
 };

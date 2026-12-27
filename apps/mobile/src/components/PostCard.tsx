@@ -37,7 +37,7 @@ function Action({
   return (
     <PressableScale
       onPress={() => {
-        if (pop && !reduce) s.value = withSequence(withTiming(1.3, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 300 }));
+        if (pop && !reduce) s.set(withSequence(withTiming(1.3, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 300 })));
         onPress();
       }}
       accessibilityRole="button"

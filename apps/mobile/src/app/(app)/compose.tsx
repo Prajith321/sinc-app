@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FEED_CATEGORIES, POST_MAX_LENGTH, fieldErrors, postSchema } from '@sinc/shared';
@@ -49,7 +49,7 @@ export default function Compose() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.c.bgApp }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.c.bgApp }} behavior="padding">
       <Stack.Screen options={{ headerRight: () => <Button title="Post" size="sm" onPress={submit} loading={publish.isPending} disabled={!content.trim() || terms.loading || (terms.needed && !terms.checked)} /> }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[5] }}>
         <View style={{ flexDirection: 'row', gap: t.space[3] }}>

@@ -1,8 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '@/lib/supabase';
 import { env } from '@/lib/env';
+import { errorCode } from '@/lib/errors';
+import { queryClient } from '@/providers/QueryProvider';
 
 export interface Profile {
   id: string;
@@ -13,48 +16,122 @@ export interface Profile {
   avatar_url: string | null;
 }
 
+export interface SignUpDetails {
+  name: string;
+  email: string;
+  password: string;
+  username: string;
+  /** YYYY-MM-DD. Kept with the member's private details. */
+  dateOfBirth: string;
+}
+
+/** What a new member still has to do. Google cannot ask for the terms or a username, so those come after it. */
+export type Onboarding = 'email' | 'google';
+
+/** An account waiting for its email to be confirmed. Held in memory only, never stored. */
+interface PendingAccount {
+  email: string;
+  password: string;
+}
+
 interface AuthState {
   session: Session | null;
   user: User | null;
   profile: Profile | null;
   isLoading: boolean;
+  /** Signed in, and not in the middle of choosing a new password or checking a Google account. */
+  isSignedIn: boolean;
+  onboarding: Onboarding | null;
+  finishOnboarding: () => void;
+  /** The session ended without the member asking for it. */
+  sessionExpired: boolean;
+  clearSessionExpired: () => void;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
+  /** False when the member closed Google's page. */
+  signInWithGoogle: () => Promise<boolean>;
+  signUp: (details: SignUpDetails) => Promise<{ needsConfirmation: boolean }>;
+  pending: PendingAccount | null;
+  setPending: (account: PendingAccount | null) => void;
+  confirmWithCode: (code: string) => Promise<void>;
+  /** Signs in if the link in the email was opened. False when it was not opened yet. */
+  confirmWithLink: () => Promise<boolean>;
+  resendConfirmation: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
+  startPasswordReset: (email: string, code: string) => Promise<void>;
+  cancelPasswordReset: () => Promise<void>;
+  /** Saves the new password and signs out everywhere, so an old session cannot be used. */
+  finishPasswordReset: (password: string) => Promise<void>;
+  confirmTerms: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const confirmationRedirect = () => (env.webUrl ? `${env.webUrl}/login` : Linking.createURL('/sign-in'));
+
+async function needsTerms(userId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('user_private_details').select('terms_required').eq('user_id', userId).maybeSingle();
+  // A failed read does not lock the member out; it is read again the next time the app opens.
+  return !error && data?.terms_required === true;
+}
+
+/** Ends the session on the server, or only on this phone when the server cannot be reached. */
+async function endSession() {
+  const { error } = await supabase.auth.signOut();
+  if (!error) return;
+  await supabase.auth.signOut({ scope: 'local' });
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setLoading] = useState(true);
+  const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
+  const [pending, setPending] = useState<PendingAccount | null>(null);
+  /** Holds the app back while a session exists that is not ready to be used. */
+  const [holdBack, setHoldBack] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const leaving = useRef(false);
 
   const loadProfile = useCallback(async (userId: string | undefined) => {
     if (!userId) {
       setProfile(null);
       return;
     }
-    const { data } = await supabase.from('profiles').select('id, name, username, role, bio, avatar_url').eq('id', userId).maybeSingle();
-    setProfile((data as Profile | null) ?? null);
+    const [{ data, error }, termsNeeded] = await Promise.all([
+      supabase.from('profiles').select('id, name, username, role, bio, avatar_url').eq('id', userId).maybeSingle(),
+      needsTerms(userId),
+    ]);
+    // Offline: keep showing the profile already loaded.
+    if (!error) setProfile(data as Profile | null);
+    if (termsNeeded) setOnboarding('google');
   }, []);
 
   useEffect(() => {
     let mounted = true;
+    let hadSession = false;
     supabase.auth
       .getSession()
       .then(async ({ data }) => {
         if (!mounted) return;
+        hadSession = Boolean(data.session);
         setSession(data.session);
         await loadProfile(data.session?.user.id);
       })
       .finally(() => mounted && setLoading(false));
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'INITIAL_SESSION') return; // getSession above handles it
       setSession(next);
+      if (event === 'SIGNED_OUT') {
+        // The next member on this phone must not see anything this one loaded.
+        queryClient.clear();
+        setOnboarding(null);
+        if (hadSession && !leaving.current) setSessionExpired(true);
+      }
+      hadSession = Boolean(next);
       // Defer: never await Supabase calls inside the auth callback (avoids a client deadlock).
       setTimeout(() => loadProfile(next?.user.id), 0);
     });
@@ -64,44 +141,134 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadProfile]);
 
+  const signOut = useCallback(async () => {
+    leaving.current = true;
+    try {
+      await endSession();
+    } finally {
+      leaving.current = false;
+    }
+  }, []);
+
   const value = useMemo<AuthState>(
     () => ({
       session,
       user: session?.user ?? null,
       profile,
       isLoading,
+      isSignedIn: Boolean(session) && !holdBack,
+      onboarding,
+      finishOnboarding: () => setOnboarding(null),
+      sessionExpired,
+      clearSessionExpired: () => setSessionExpired(false),
+
       async signIn(email, password) {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const address = normalizeEmail(email);
+        // Someone who signed up a moment ago and then logged in still sees the last sign-up steps.
+        if (pending?.email !== address) setOnboarding(null);
+        const { error } = await supabase.auth.signInWithPassword({ email: address, password });
         if (error) throw error;
+        setHoldBack(false);
+        setPending(null);
       },
-      async signUp(name, email, password) {
+
+      async signInWithGoogle() {
+        const redirectTo = Linking.createURL('auth-callback');
+        const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } } });
+        if (error) throw error;
+        const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+        if (result.type !== 'success') return false;
+        const params = Linking.parse(result.url).queryParams ?? {};
+        if (params.error === 'access_denied') return false;
+        if (typeof params.code !== 'string') throw new Error('Google could not log you in. Please try again.');
+        setHoldBack(true);
+        try {
+          const { data: signedIn, error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+          if (exchangeError) throw exchangeError;
+          setOnboarding((await needsTerms(signedIn.user.id)) ? 'google' : null);
+        } finally {
+          setHoldBack(false);
+        }
+        return true;
+      },
+
+      async signUp({ name, email, password, username, dateOfBirth }) {
+        const address = normalizeEmail(email);
+        setOnboarding('email');
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: address,
           password,
           options: {
-            // The database trigger (handle_new_user) creates the profile row from this metadata.
-            // terms_accepted: the form requires the 18+ and terms box; the database records the date.
-            data: { full_name: name.trim(), name: name.trim(), terms_accepted: true },
-            emailRedirectTo: env.webUrl ? `${env.webUrl}/login` : Linking.createURL('/sign-in'),
+            // The database trigger (handle_new_user) creates the profile row from this metadata, and
+            // refuses under-18s and usernames someone else has. terms_accepted records the date.
+            data: { full_name: name.trim(), name: name.trim(), username, date_of_birth: dateOfBirth, terms_accepted: true },
+            emailRedirectTo: confirmationRedirect(),
           },
         });
-        if (error) throw error;
+        if (error) {
+          setOnboarding(null);
+          throw error;
+        }
+        if (!data.session) setPending({ email: address, password });
         return { needsConfirmation: !data.session };
       },
-      async sendPasswordReset(email) {
-        const redirectTo = env.webUrl ? `${env.webUrl}/forgot-password` : Linking.createURL('/sign-in');
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+
+      pending,
+      setPending,
+      async confirmWithCode(code) {
+        if (!pending) throw new Error('Start again with your email.');
+        const { error } = await supabase.auth.verifyOtp({ email: pending.email, token: code, type: 'email' });
+        if (error) throw error;
+        setPending(null);
+      },
+      async confirmWithLink() {
+        if (!pending) throw new Error('Start again with your email.');
+        const { error } = await supabase.auth.signInWithPassword(pending);
+        if (errorCode(error) === 'email_not_confirmed') return false;
+        if (error) throw error;
+        setPending(null);
+        return true;
+      },
+      async resendConfirmation() {
+        if (!pending) throw new Error('Start again with your email.');
+        const { error } = await supabase.auth.resend({ type: 'signup', email: pending.email, options: { emailRedirectTo: confirmationRedirect() } });
         if (error) throw error;
       },
-      async signOut() {
-        await supabase.auth.signOut();
-        setProfile(null);
+
+      async sendPasswordReset(email) {
+        const redirectTo = env.webUrl ? `${env.webUrl}/forgot-password` : Linking.createURL('/sign-in');
+        const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo });
+        if (error) throw error;
       },
+      async startPasswordReset(email, code) {
+        setHoldBack(true);
+        const { error } = await supabase.auth.verifyOtp({ email: normalizeEmail(email), token: code, type: 'recovery' });
+        if (error) {
+          setHoldBack(false);
+          throw error;
+        }
+      },
+      async cancelPasswordReset() {
+        await signOut();
+        setHoldBack(false);
+      },
+      async finishPasswordReset(password) {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        await signOut();
+        setHoldBack(false);
+      },
+
+      async confirmTerms() {
+        const { error } = await supabase.rpc('confirm_signup_terms');
+        if (error) throw error;
+      },
+      signOut,
       async refreshProfile() {
         await loadProfile(session?.user.id);
       },
     }),
-    [session, profile, isLoading, loadProfile],
+    [session, profile, isLoading, holdBack, onboarding, pending, sessionExpired, loadProfile, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

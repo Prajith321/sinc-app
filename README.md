@@ -121,7 +121,7 @@ Every client talks to Supabase with the public key only; what a member may read 
 - Authorization in the database (row-level security), with regression tests in `tests/db/`
 - Sessions in the iOS Keychain and Android Keystore; PKCE sign-in
 - Story media in a private bucket, served through short-lived signed links only while visible
-- No advertising trackers; minimal mobile permissions (no camera, microphone, location or contacts)
+- No advertising trackers; minimal mobile permissions (no microphone, location or contacts; camera only for a profile photo)
 - Reporting, blocking, content filtering, a moderation console, and in-app account deletion
 
 See [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md), [docs/STORE-COMPLIANCE.md](docs/STORE-COMPLIANCE.md) and the in-app [Privacy Policy](src/app/privacy/page.tsx) and [Child Safety Standards](src/app/child-safety/page.tsx).
