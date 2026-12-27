@@ -141,6 +141,19 @@ eas submit --profile production --platform android # Play internal track, draft 
 eas submit --profile production --platform ios     # TestFlight [owner approval]
 ```
 
+### Preview APK on a Windows computer, without an Expo account
+
+`npx expo prebuild --platform android` creates the git-ignored `android/` folder. It also changes the
+scripts in `package.json`; undo that part. Then:
+
+1. In `android/app/build.gradle`, inside `defaultConfig`, add
+   `externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=240" } }`. Without it the build
+   stops with "Filename longer than 260 characters".
+2. With 16 GB of memory or less, add `org.gradle.workers.max=2` on its own line in `android/gradle.properties`.
+3. Put the `EXPO_PUBLIC_*` values in `apps/mobile/.env.local` and run `gradlew assembleRelease` in `android/`.
+
+The result is signed with the public Android debug key. It is for testers only and cannot go to Google Play.
+
 See `MOBILE-RELEASE-CHECKLIST.md` before the first submission.
 
 ## 6. Rollback
