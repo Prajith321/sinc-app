@@ -46,7 +46,7 @@ async function runMasterAuthExperienceVerification() {
     await pageA.goto('http://localhost:3000/', { waitUntil: 'domcontentloaded' });
 
     // 1. Wait for emblem
-    await pageA.waitForSelector('.sinc-welcome-emblem img', { state: 'visible', timeout: 5000 });
+    await pageA.waitForSelector('.login-page .sinc-logo-mark img', { state: 'visible', timeout: 5000 });
     const logoVisibleTime = Date.now() - tStartA;
 
     // 2. Check obsolete elements
@@ -59,7 +59,7 @@ async function runMasterAuthExperienceVerification() {
       const footerText = footerBtn ? (footerBtn.parentElement?.textContent || '') : '';
       const hasCorrectFooter = footerText.includes("Don't have an account?") && footerBtn.textContent.includes('Sign Up');
       
-      const emblemImg = document.querySelector('.sinc-welcome-emblem img');
+      const emblemImg = document.querySelector('.login-page .sinc-logo-mark img');
       const emblemSrc = emblemImg ? emblemImg.getAttribute('src') : '';
 
       return {
@@ -263,7 +263,7 @@ async function runMasterAuthExperienceVerification() {
       const vpStatus = await pageA.evaluate(() => {
         const email = document.getElementById('email');
         const signupBtn = document.getElementById('auth-switch-to-signup-btn');
-        const emblem = document.querySelector('.sinc-welcome-emblem img');
+        const emblem = document.querySelector('.login-page .sinc-logo-mark img');
         
         const emailBox = email ? email.getBoundingClientRect() : null;
         const btnBox = signupBtn ? signupBtn.getBoundingClientRect() : null;

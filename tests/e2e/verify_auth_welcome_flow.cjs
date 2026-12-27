@@ -64,7 +64,7 @@ async function runAuthWelcomeFlowVerification() {
     // Check official emblem properties
     const emblemInfo = await page1.evaluate(() => {
       const img = document.querySelector('img.sinc-official-logo');
-      const hero = document.querySelector('.sinc-welcome-hero');
+      const hero = document.querySelector('.login-page');
       const tabs = document.querySelector('.sinc-welcome-tabs');
       const emailInput = document.querySelector('input#email');
       const pwdInput = document.querySelector('input#password');
@@ -217,7 +217,7 @@ async function runAuthWelcomeFlowVerification() {
     report.metrics.authenticatedReloadMs = t4ReloadMs;
 
     const reloadInfo = await page1.evaluate(() => {
-      const loginCard = document.querySelector('.auth-card');
+      const loginCard = document.querySelector('.login-panel');
       const oldLoader = document.body.innerText.includes('Loading SINC platform');
       const feed = document.querySelector('.home-feed-layout, .feed-posts-stream');
       const headerLogo = document.querySelector('.topheader-logo, .sinc-corporate-logo, img.sinc-official-logo');
@@ -253,12 +253,12 @@ async function runAuthWelcomeFlowVerification() {
     await page1.waitForSelector('.logout-item', { timeout: 3000 });
     await page1.click('.logout-item');
 
-    await page1.waitForSelector('.sinc-welcome-hero, input#email', { timeout: 10000 });
+    await page1.waitForSelector('.login-page, input#email', { timeout: 10000 });
     const t5SignOutMs = Date.now() - startT5;
     report.metrics.signOutToWelcomeMs = t5SignOutMs;
 
     const signOutInfo = await page1.evaluate(() => {
-      const hero = document.querySelector('.sinc-welcome-hero');
+      const hero = document.querySelector('.login-page');
       const emblem = document.querySelector('img.sinc-official-logo');
       const feed = document.querySelector('.home-feed-layout, .feed-posts-stream');
       const oldLoader = document.body.innerText.includes('Loading SINC platform');
@@ -295,11 +295,11 @@ async function runAuthWelcomeFlowVerification() {
     console.log('\n--- TEST 6: Reload After Sign-Out ---');
     const startT6 = Date.now();
     await page1.reload({ waitUntil: 'domcontentloaded' });
-    await page1.waitForSelector('.sinc-welcome-hero, input#email', { timeout: 5000 });
+    await page1.waitForSelector('.login-page, input#email', { timeout: 5000 });
     const t6ReloadAfterSignOutMs = Date.now() - startT6;
 
     const reloadAfterSignOutInfo = await page1.evaluate(() => {
-      const hero = document.querySelector('.sinc-welcome-hero');
+      const hero = document.querySelector('.login-page');
       const feed = document.querySelector('.home-feed-layout, .feed-posts-stream');
       const oldLoader = document.body.innerText.includes('Loading SINC platform');
       const emblem = document.querySelector('img.sinc-official-logo');
@@ -341,7 +341,7 @@ async function runAuthWelcomeFlowVerification() {
 
       const vpInfo = await page1.evaluate(() => {
         const emblem = document.querySelector('img.sinc-official-logo');
-        const card = document.querySelector('.auth-card');
+        const card = document.querySelector('.login-panel');
         const tabs = document.querySelector('.sinc-welcome-tabs');
         const email = document.querySelector('input#email');
         const submit = document.querySelector('button[type="submit"]');

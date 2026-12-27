@@ -59,7 +59,8 @@ await check('opening the site signed out goes straight to the sign-in form', asy
   assert(new URL(page.url()).pathname === '/login', page.url());
   assert(!(await page.getByRole('button', { name: 'Skip', exact: true }).count()), 'Skip button shown');
   await noAnimation(page);
-  await page.waitForFunction(() => document.querySelector('.sinc-welcome-emblem img')?.naturalWidth > 0);
+  await page.waitForFunction(() => [...document.querySelectorAll('.login-page img')].every((i) => i.naturalWidth > 0));
+  assert((await page.locator('.login-photo img').count()) === 3, 'photos missing');
   const moving = await page.evaluate(() => document.getAnimations().filter((x) => x instanceof CSSAnimation).map((x) => x.animationName));
   assert(!moving.length, `still animating: ${moving}`);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/entry-login.png` });
@@ -120,6 +121,8 @@ await check('phone: opens straight to the form', async () => {
   const phone = await (await newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })).newPage();
   await phone.goto(WEB);
   await phone.locator('#email').waitFor();
+  assert(!(await phone.locator('.login-photo').first().isVisible()), 'photos shown on a phone');
+  assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways');
   await noAnimation(phone);
   if (process.env.SHOTS) await phone.screenshot({ path: `${process.env.SHOTS}/entry-login-phone.png` });
 });
