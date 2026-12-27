@@ -521,8 +521,7 @@ export function MainAppContent() {
         <TopHeader
           showSearchIcon={false}
           onSearchClick={() => {}}
-          onNotificationClick={() => {}}
-          isNotificationActive={false}
+          onSignOut={logout}
         />
         <div className="app-body" style={{ justifyContent: 'center', padding: '24px 16px', overflowY: 'auto' }}>
           <div className="main-content" style={{ maxWidth: '720px', margin: '0 auto', width: '100%' }}>
@@ -1221,12 +1220,7 @@ export function MainAppContent() {
     <div className="sinc-app-shell">
       {/* Top Header Bar */}
       <TopHeader
-        activeTab={activeTab}
         onSelectTab={handleTabChange}
-        currentUser={user}
-        currentProfile={user}
-        unreadNotificationsCount={unreadNotificationsCount}
-        unreadMessagesCount={unreadMessagesCount}
         onSearchSubmit={(query) => {
           setActiveTab('search');
           pushRoute({ tab: 'search' });
@@ -1237,7 +1231,6 @@ export function MainAppContent() {
         }}
         onToggleSidebar={handleToggleLeftSidebar}
         isSidebarOpen={isLeftSidebarOpen}
-        onLogout={logout}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
