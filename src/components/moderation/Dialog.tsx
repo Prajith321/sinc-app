@@ -23,6 +23,11 @@ export default function Dialog({ open, title, description, onClose, children, fo
   const descId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  // Kept in a ref so a new onClose from a re-rendering parent does not re-run the focus effect mid-typing.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -32,12 +37,12 @@ export default function Dialog({ open, title, description, onClose, children, fo
       Array.from(
         panel?.querySelectorAll<HTMLElement>('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])') ?? [],
       ).filter((el) => !el.hasAttribute('disabled'));
-    (focusables()[1] ?? focusables()[0])?.focus();
+    (panel?.querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[1] ?? focusables()[0])?.focus();
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       } else if (e.key === 'Tab') {
         const items = focusables();
         if (!items.length) return;
@@ -60,7 +65,7 @@ export default function Dialog({ open, title, description, onClose, children, fo
       document.body.style.overflow = prevOverflow;
       returnFocusRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 

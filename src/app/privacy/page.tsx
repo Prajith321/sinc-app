@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Privacy Policy', alternates: { canon
 // reviewed. It describes what the current code collects; it is not legal advice.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="11 December 2026">
+    <LegalPage title="Privacy Policy" updated="23 December 2026">
       <p>
         This policy explains what information SINC (&ldquo;we&rdquo;), operated by [Company legal name], collects when you use the SINC website and the
         SINC apps for Android and iOS, and how it is used.
@@ -15,7 +15,7 @@ export default function PrivacyPage() {
 
       <h2>Information you give us</h2>
       <ul>
-        <li><strong>Account:</strong> your name and email address, and a password. Passwords are stored only as a salted hash by our authentication provider.</li>
+        <li><strong>Account:</strong> your name and email address, and a password. Passwords are stored only as a salted hash by our authentication provider. We also record when you confirmed you are 18 or older and agreed to our Terms and this policy.</li>
         <li><strong>Profile:</strong> anything you add, such as a headline, bio, photo, skills, domains, experience, education, projects, certifications and achievements.</li>
         <li><strong>Content:</strong> posts, comments, likes, saved posts, updates, and messages you send in direct conversations or domain channels.</li>
         <li><strong>Private details (optional):</strong> date of birth, gender and location, if you enter them. These are visible only to you, except your city, state and country, which you can show to your followers or to everyone in Settings.</li>
@@ -45,7 +45,7 @@ export default function PrivacyPage() {
       <h2>Service providers</h2>
       <ul>
         <li><strong>Supabase:</strong> database, authentication, file storage and realtime messaging.</li>
-        <li><strong>[Hosting provider, e.g. Vercel]:</strong> website hosting.</li>
+        <li><strong>Vercel:</strong> website hosting.</li>
         <li><strong>Google:</strong> only if you choose &ldquo;Continue with Google&rdquo; to sign in.</li>
         <li><strong>Apple / Google push services:</strong> to deliver push notifications you have enabled.</li>
       </ul>
@@ -73,20 +73,20 @@ export default function PrivacyPage() {
         We keep your information while your account is active. You can delete individual posts and messages at any time. You can delete your
         whole account yourself in Settings (Account &amp; Security on the web, Danger zone in the apps). This immediately and permanently removes your
         profile, posts, comments, messages, uploaded files, follows, blocks and notifications. Reports you filed about other content are kept without
-        your name so they can be reviewed. If you cannot sign in, contact us at [privacy contact email] and we will delete your account within [30] days.
+        your name so they can be reviewed. If you cannot sign in, contact us at contact@sincommunity.in and we will delete your account within [30] days.
       </p>
 
       <h2>Your rights</h2>
       <p>
         Depending on where you live, you may have the right to access, correct, export or delete your personal information, or to object to its
-        processing. Contact [privacy contact email] to make a request.
+        processing. Email contact@sincommunity.in to make a request.
       </p>
 
       <h2>Children</h2>
-      <p>SINC is not intended for children under [13/16]. We do not knowingly collect information from them.</p>
+      <p>SINC is not intended for anyone under 18. We do not knowingly collect information from them.</p>
 
       <h2>Contact</h2>
-      <p>[Company legal name], [postal address]. Email: [privacy contact email].</p>
+      <p>[Company legal name], [postal address]. Email: contact@sincommunity.in.</p>
     </LegalPage>
   );
 }

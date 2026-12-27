@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { HeaderCancel } from '@/components/HeaderCancel';
+import { useMessagingSession } from '@/hooks/useChat';
 import { textStyle, useTheme } from '@/theme';
 
 /** Screens opened from a link get the tabs underneath, so their back button always leads somewhere. */
@@ -7,6 +8,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 export default function AppLayout() {
   const t = useTheme();
+  useMessagingSession();
   return (
     <Stack
       screenOptions={{
@@ -23,6 +25,8 @@ export default function AppLayout() {
       <Stack.Screen name="post/[id]" options={{ title: 'Post' }} />
       <Stack.Screen name="user/[id]" options={{ title: 'Profile' }} />
       <Stack.Screen name="conversation/[id]" options={{ title: 'Messages' }} />
+      <Stack.Screen name="conversation-info/[id]" options={{ title: 'Details' }} />
+      <Stack.Screen name="new-message" options={{ presentation: 'modal', title: 'New message', headerLeft: () => <HeaderCancel /> }} />
       <Stack.Screen name="domain/[domainId]/index" options={{ title: 'Domain' }} />
       <Stack.Screen name="domain/[domainId]/[channelId]" options={{ title: 'Channel' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />

@@ -10,7 +10,6 @@ This directory contains the automated test suites, end-to-end verification scrip
 tests/
 ├── e2e/                               # End-to-End Browser Automation Tests (Playwright)
 │   ├── verify_quick_2s_intro.cjs      # 10/10 test suite: 2s quick intro, 16.9s welcome, session reset
-│   ├── verify_all_chat_layout_requirements.cjs # Chat layout, mobile DM viewports, real-time message bubbles
 │   ├── verify_auth_welcome_flow.cjs   # Login, signup, password validation, welcome flow
 │   ├── verify_sidebar_bottom_nav_master.cjs # Left sidebar desktop/mobile toggle and bottom nav
 │   ├── verify_transparent_logo.cjs    # Official logo transparency and color blending
@@ -18,7 +17,8 @@ tests/
 │   ├── verify_avatar_only_header.cjs  # Header layout and avatar dropdown interactions
 │   ├── verify_master_ui_ux_optimization.cjs # Master UX, responsive layout across all breakpoints
 │   ├── verify_master_auth_experience.cjs    # Master authentication transition tests
-│   ├── e2e_dm_playwright_test.cjs     # Two-user live direct messaging verification
+│   ├── messaging.mjs                  # Messaging on the website: two and three accounts, every screen size
+│   ├── messaging-mobile.mjs           # Messaging between the mobile app and the website
 │   ├── e2e_two_accounts_test.js       # Cross-account live interaction test
 │   ├── e2e_web_push_test.cjs          # VAPID encrypted web push notification end-to-end
 │   └── playwright.config.js           # Playwright runner configuration
@@ -70,9 +70,13 @@ Verifies:
 node tests/e2e/verify_quick_2s_intro.cjs
 ```
 
-### B. Chat & Layout Verification
+### B. Messaging
+Against the local Supabase stack only (`npm run db:start`). Start the two apps first, each in its own terminal.
 ```bash
-node tests/e2e/verify_all_chat_layout_requirements.cjs
+node scripts/web-local.mjs dev        # website on port 3100
+node scripts/mobile-web-local.mjs     # mobile app in a browser on port 8090
+node tests/e2e/messaging.mjs
+node tests/e2e/messaging-mobile.mjs
 ```
 
 ### C. Sidebar & Bottom Navigation Verification

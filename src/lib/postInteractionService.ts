@@ -1,7 +1,7 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
 import { getOrCreateDirectConversation } from '../messaging/services/conversationService';
-import { sendMessage } from '../messaging/services/messageService';
+import { getChatClient } from '../messaging/services/chatClient';
 
 export interface PostInteractionSummary {
   likeCount: number;
@@ -557,8 +557,6 @@ export const sharePost = async (
   let conversationId: string | null = null;
   try {
     const conv = await getOrCreateDirectConversation(senderId, recipientId);
-    console.log('[SHARE DEBUG] conversation:', conv);
-
     if (conv && conv.id && !conv.error) {
       conversationId = conv.id;
     } else if (conv?.error) {
@@ -576,18 +574,8 @@ export const sharePost = async (
       text: 'Shared a post with you'
     });
 
-    console.log('[SHARE DEBUG] message payload:', sharedPayload);
-
-    try {
-      const msgRes = await sendMessage(conversationId, senderId, sharedPayload);
-      console.log('[SHARE DEBUG] message insert result:', msgRes);
-
-      if (msgRes?.error) {
-        console.error('[SHARE DEBUG] message insert error:', msgRes.error);
-      }
-    } catch (msgErr) {
-      console.error('[SHARE DEBUG] message exception:', msgErr);
-    }
+    // Shown at once; if it cannot be sent it stays in the chat with a Retry button.
+    getChatClient(senderId).send({ conversationId, text: sharedPayload });
   }
 
   // 4. Create in-app notification for recipient

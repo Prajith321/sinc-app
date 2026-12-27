@@ -1703,25 +1703,32 @@ async function runPushSecurityTests() {
   // -------------------------------------------------------------
   function createMockPg() {
     const db = new Map();
+    // The real table's columns: a wrong name fails here as it does in Postgres.
+    const COLUMNS = ['idempotency_key', 'state', 'result', 'expires_at', 'created_at'];
+    const known = (...names) => {
+      for (const name of names) if (!COLUMNS.includes(name)) throw new Error(`column push_idempotency_keys.${name} does not exist`);
+    };
     return {
       from: (_t) => ({
         insert: (rows) => ({
           select: () => ({
             maybeSingle: async () => {
               const r = rows[0];
-              if (db.has(r.key)) return { data: null, error: { code: '23505' } };
-              db.set(r.key, { ...r, created_at: new Date().toISOString() });
-              return { data: { key: r.key }, error: null };
+              known(...Object.keys(r));
+              if (db.has(r.idempotency_key)) return { data: null, error: { code: '23505' } };
+              db.set(r.idempotency_key, { ...r, created_at: new Date().toISOString() });
+              return { data: { idempotency_key: r.idempotency_key }, error: null };
             }
           })
         }),
         select: () => ({
-          eq: (_c, val) => ({
-            maybeSingle: async () => ({ data: db.get(val) || null, error: null })
+          eq: (c, val) => ({
+            maybeSingle: async () => (known(c), { data: db.get(val) || null, error: null })
           })
         }),
         update: (u) => ({
-          eq: (_c, val) => {
+          eq: (c, val) => {
+            known(c, ...Object.keys(u));
             const applyUpdate = () => {
               const existing = db.get(val);
               if (existing) {
@@ -1740,7 +1747,7 @@ async function runPushSecurityTests() {
                 maybeSingle: async () => {
                   const updated = applyUpdate();
                   if (!updated) return { data: null, error: null };
-                  return { data: { key: val }, error: null };
+                  return { data: { idempotency_key: val }, error: null };
                 }
               }),
               maybeSingle: async () => {

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Terms of Service', alternates: { can
 // OWNER ACTION REQUIRED before launch: replace every [bracketed] value and have this text reviewed.
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="11 December 2026">
+    <LegalPage title="Terms of Service" updated="23 December 2026">
       <p>These terms govern your use of SINC, provided by [Company legal name]. By creating an account you agree to them.</p>
       <h2>Your account</h2>
       <p>You must provide accurate information and keep your password secure. You are responsible for activity on your account.</p>
@@ -27,7 +27,7 @@ export default function TermsPage() {
       <h2>Disclaimer</h2>
       <p>SINC is provided &ldquo;as is&rdquo;. To the extent the law allows, we are not liable for indirect or consequential losses.</p>
       <h2>Contact</h2>
-      <p>[Company legal name], [postal address]. Email: [support contact email]. Governing law: [jurisdiction].</p>
+      <p>[Company legal name], [postal address]. Email: contact@sincommunity.in. Governing law: the laws of India, with the courts of Bengaluru, Karnataka having jurisdiction.</p>
     </LegalPage>
   );
 }

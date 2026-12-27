@@ -339,6 +339,8 @@ export interface DispatchServerPushParams {
   url?: string;
   entityType?: string;
   entityId?: string;
+  /** The exact record behind the push, e.g. a message id. The server verifies it and de-duplicates by it. */
+  eventId?: string;
 }
 
 /**
@@ -352,7 +354,8 @@ export async function dispatchServerPushNotification({
   message,
   url,
   entityType,
-  entityId
+  entityId,
+  eventId
 }: DispatchServerPushParams): Promise<any> {
   if (!recipientId) return;
 
@@ -363,7 +366,8 @@ export async function dispatchServerPushNotification({
     message,
     url,
     entityType,
-    entityId
+    entityId,
+    eventId
   };
 
   // Get current session token for authentication

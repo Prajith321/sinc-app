@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Child Safety Standards', alternates:
 // Play Console (App content > Child safety standards), and have the text reviewed. Not legal advice.
 export default function ChildSafetyPage() {
   return (
-    <LegalPage title="Child Safety Standards" updated="11 December 2026">
+    <LegalPage title="Child Safety Standards" updated="23 December 2026">
       <p>
         SINC, operated by [Company legal name], has zero tolerance for child sexual abuse and exploitation (CSAE), including child sexual abuse material (CSAM),
         grooming, sextortion and any content that sexualises minors. These standards apply to everything on SINC: posts, comments, stories, profiles, direct messages and
@@ -16,7 +16,7 @@ export default function ChildSafetyPage() {
       </p>
 
       <h2>Who can use SINC</h2>
-      <p>SINC is a professional community for people aged [13/16] and over. Accounts we learn belong to younger children are removed.</p>
+      <p>SINC is a professional community for people aged 18 and over. Accounts we learn belong to anyone younger are removed.</p>
 
       <h2>What is prohibited</h2>
       <ul>
@@ -29,7 +29,7 @@ export default function ChildSafetyPage() {
       <h2>How to report</h2>
       <ul>
         <li><strong>In the app:</strong> open the post, comment, story, message or profile and choose Report, then &ldquo;Sexual content&rdquo; or &ldquo;Other&rdquo; and describe the issue. You can also block the member straight away.</li>
-        <li><strong>By email:</strong> [child safety contact email]. Include a link or a description of where you saw it. Do not attach or forward the material itself.</li>
+        <li><strong>By email:</strong> contact@sincommunity.in. Include a link or a description of where you saw it. Do not attach or forward the material itself.</li>
         <li>If a child is in immediate danger, contact your local police first.</li>
       </ul>
 
@@ -42,7 +42,7 @@ export default function ChildSafetyPage() {
       </ul>
 
       <h2>Contact</h2>
-      <p>Child safety point of contact: [name or role], [child safety contact email].</p>
+      <p>Child safety point of contact: the founder of SINC, contact@sincommunity.in.</p>
     </LegalPage>
   );
 }

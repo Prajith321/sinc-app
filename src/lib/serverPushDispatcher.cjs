@@ -183,6 +183,17 @@ async function sendPushNotification({
     } catch (e) {
       // Preferences unavailable
     }
+    if (type === 'message' && entityType === 'conversation' && entityId) {
+      const { data: muted, error: muteError } = await supabaseAdmin
+        .from('conversation_settings')
+        .select('conversation_id')
+        .eq('conversation_id', entityId)
+        .eq('user_id', recipientId)
+        .gt('muted_until', new Date().toISOString())
+        .maybeSingle();
+      if (muteError) console.warn('[serverPushDispatcher] Mute lookup failed:', muteError.message);
+      if (muted) return { success: true, delivered: 0, reason: 'muted_by_recipient' };
+    }
   }
 
   // 2. Fetch active subscriptions for recipient
