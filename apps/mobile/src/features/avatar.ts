@@ -30,15 +30,36 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<PickedPho
   return { uri: photo.uri, mime };
 }
 
-/** Uploads the photo and puts it on the profile. */
+/** The stored file behind the current photo. Null without one, or when it is a Google picture. */
+async function storedPhoto(userId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('profiles').select('avatar_url').eq('id', userId).single();
+  if (error) throw error;
+  const path = data.avatar_url?.split('/object/public/avatars/')[1];
+  return path?.startsWith(`avatars/${userId}/`) ? path : null;
+}
+
+/** Uploads the photo and puts it on the profile in place of the old one. */
 export async function saveAvatar(userId: string, photo: PickedPhoto): Promise<void> {
+  const old = await storedPhoto(userId);
   const name = `${Date.now()}.${EXTENSIONS[photo.mime]}`;
   const path = `avatars/${userId}/${name}`;
   await uploadFile('avatars', path, { uri: photo.uri, name, mime: photo.mime }, () => undefined);
   await setAvatarUrl(userId, supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl);
+  if (!old) return;
+  // The new photo is already in place, so a file left behind is not the member's problem.
+  const { error } = await supabase.storage.from('avatars').remove([old]);
+  if (error) console.warn('The previous profile photo was left in storage:', error.message);
 }
 
-export const removeAvatar = (userId: string): Promise<void> => setAvatarUrl(userId, null);
+/** The bucket is public, so the file goes first: when that fails the member sees it and can try again. */
+export async function removeAvatar(userId: string): Promise<void> {
+  const old = await storedPhoto(userId);
+  if (old) {
+    const { error } = await supabase.storage.from('avatars').remove([old]);
+    if (error) throw error;
+  }
+  await setAvatarUrl(userId, null);
+}
 
 async function setAvatarUrl(userId: string, avatar_url: string | null): Promise<void> {
   const { error } = await supabase.from('profiles').update({ avatar_url, updated_at: new Date().toISOString() }).eq('id', userId);
