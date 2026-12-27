@@ -36,7 +36,7 @@ const initialsOf = (name: string) =>
   name.split(' ').filter(Boolean).map((n) => n[0]).join('').slice(0, 2).toUpperCase() || '?';
 
 /** Escapes characters that PostgREST treats specially inside an ilike pattern / or-filter. */
-const safeTerm = (q: string) => q.replace(/[%_,()\\*]/g, ' ').trim();
+const safeTerm = (q: string) => q.replace(/[%,()\\*]/g, ' ').trim();
 
 /**
  * Global command palette (⌘K / Ctrl+K, or "/"). Jump to any section, find members and open

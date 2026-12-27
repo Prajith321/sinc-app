@@ -975,7 +975,6 @@ export const uploadProfilePhoto = async (
             .getPublicUrl(filePath);
 
           if (publicUrlData?.publicUrl) {
-            console.log(`[ProfileService] Photo uploaded successfully to bucket '${bucket}':`, publicUrlData.publicUrl);
             return publicUrlData.publicUrl;
           }
         }

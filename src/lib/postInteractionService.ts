@@ -534,10 +534,6 @@ export const sharePost = async (
     throw new Error('You cannot share a post with yourself.');
   }
 
-  console.log('[SHARE DEBUG] sender:', senderId);
-  console.log('[SHARE DEBUG] recipient:', recipientId);
-  console.log('[SHARE DEBUG] post:', postId);
-
   // 1. Insert into public.post_shares
   if (isSupabaseConfigured && !postId.startsWith('post-')) {
     try {
