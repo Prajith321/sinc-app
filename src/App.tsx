@@ -274,20 +274,13 @@ function AppContent() {
 
   // Filter available domains based on authenticated user's selected domain memberships
   const userDomains = React.useMemo(() => {
-    let domainIds = user?.domains;
-    if (!domainIds || !Array.isArray(domainIds) || domainIds.length === 0) {
-      try {
-        const cached = localStorage.getItem(`sync_user_domains_${user?.id}`);
-        if (cached) domainIds = JSON.parse(cached);
-      } catch (e) {}
-    }
-
+    const domainIds = user?.domains;
     if (Array.isArray(domainIds) && domainIds.length > 0) {
       const filtered = domains.filter((d) => checkIsDomainMember(domainIds, d.id, d.name));
       if (filtered.length > 0) return filtered;
     }
     return domains.slice(0, 5);
-  }, [user?.domains, user?.id]);
+  }, [user?.domains]);
 
   // Any hub can be opened, joined or not; DomainChat enforces membership for the conversations.
   const activeDomain = domains.find((d) => d.id === activeDomainId) || domains[0];

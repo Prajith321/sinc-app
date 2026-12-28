@@ -14,18 +14,18 @@ Last reviewed 12 Dec 2026.
          │ Web (Next.js 16) │   │ Mobile (Expo SDK 58)    │
          │ repo root, src/  │   │ apps/mobile             │
          └──┬────────┬──────┘   └──┬──────────────────────┘
-            │        │ /api/*-web-push (server routes)
+            │        │ /api/admin/* (server routes)
             │        ▼             │
             │  Node runtime on     │
             │  Vercel (service key │
             │  server-side only)   │
             ▼                      ▼
-     ┌──────────────────────────────────────┐      ┌────────────────────┐
-     │ Supabase: Postgres 17 + RLS, Auth,   │◄─────┤ Socket gateway     │
-     │ Storage, Realtime, pg_cron, Edge     │      │ backend/socket-    │
-     │ Functions delete-account,            │      │ gateway (optional) │
-     │ send-web-push                         │      │                    │
-     └──────────────────────────────────────┘      └────────────────────┘
+     ┌──────────────────────────────────────┐      
+     │ Supabase: Postgres 17 + RLS, Auth,   │
+     │ Storage, Realtime, pg_cron, Edge     │
+     │ Functions delete-account,            │
+     │ send-web-push                         │
+     └──────────────────────────────────────┘
 ```
 
 ## Repository layout
@@ -33,7 +33,7 @@ Last reviewed 12 Dec 2026.
 | Path | What it is |
 |---|---|
 | `src/` | Web app (Next.js App Router). |
-| `src/app/` | Routes. Most `page.tsx` files render the shared shell `MainAppContent` from `src/App.tsx`. `privacy`, `terms` and `child-safety` are standalone server pages. `api/` holds the three web-push routes. |
+| `src/app/` | Routes. Most `page.tsx` files render the shared shell `MainAppContent` from `src/App.tsx`. `privacy`, `terms` and `child-safety` are standalone server pages. `api/admin/` holds the routes of the admin area, the only server code of the website. |
 | `src/views/` | Screen components (Feed, Profile, Messages, Search, Settings, …). |
 | `src/components/` | Shared UI. `brand/BrandLogo.tsx` is the only logo component; `moderation/` holds the report dialog and the terms gate; `legal/` serves the public pages. |
 | `src/lib/` | Supabase client, services (posts, social, location, push), `serverAuth.ts` (server-only). |
@@ -44,11 +44,9 @@ Last reviewed 12 Dec 2026.
 | `packages/shared/` | Source-only TypeScript package that both apps consume. |
 | `brand/source/` | Logo master (`sinc-emblem.png`) and supplied originals; `npm run brand` generates every web and mobile logo asset from it. |
 | `supabase/` | CLI config (`config.jsonc`), SQL migrations (the only schema owner), Edge Functions `delete-account` and `send-web-push`. |
-| `backend/socket-gateway/` | Optional Socket.IO relay for typing and presence. |
 | `backend/api/` | Earlier NestJS + Prisma API. Not used by either client. Prisma migrations are deliberately disabled; SQL migrations own the schema. |
 | `tests/` | `unit/` (CI), `db/` (RLS and query suites against local Supabase), `visual/` (Playwright route capture), `integration/` and `e2e/` (older scripts, run manually). |
 | `scripts/` | `generate-tokens.mjs` (tokens → CSS with a WCAG AA gate), `generate-brand-assets.mjs` (logo assets), `seed-local.mjs`, `moderation.mjs` (reads reports), `admin-bootstrap-owner.mjs` (first owner), `local-supabase.mjs`. |
-| `docs/archive/` | Historical material: old Vite frontend, earlier verification reports and screenshots. Not used by the build. |
 
 ## Web app
 
@@ -91,14 +89,13 @@ Last reviewed 12 Dec 2026.
 ## Realtime
 
 - **Supabase Realtime:** postgres change streams for messages, domain messages, notifications and `updates` (stories). Both clients use it; on mobile every subscription gets its own channel.
-- **Socket gateway:** typing indicators and presence only. Every handshake must carry a valid
-  Supabase JWT (ES256 through JWKS, HS256 fallback). Conversation rooms check membership.
+- **Typing and presence:** private Supabase Realtime topics; only members of a conversation may join its topic.
 
 ## Notifications
 
 - Rows in `notifications` are written by the app and delivered in-app through Realtime.
-- **Web push:** a service worker (`public/sw.js`), VAPID keys and the `/api/send-web-push`
-  route. Delivery includes authorization, block and visibility checks, plus an idempotency store.
+- **Web push:** a service worker (`public/sw.js`) and the Edge Function `send-web-push`, which holds the VAPID keys and asks the
+  database (`push_to_send()`) what may be sent to whom.
 - **Native push:** not implemented yet. It needs `expo-notifications`, FCM and APNs credentials, and a
   `device_tokens` table. See `MOBILE-RELEASE-CHECKLIST.md`.
 

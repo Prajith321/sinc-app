@@ -68,12 +68,11 @@ EXPO_PUBLIC_SUPABASE_URL=http://10.0.2.2:56321 npx expo start --max-workers 2
 | `npm run build` / `start` | Production build and serve. |
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm run lint` | ESLint 9 flat config (Next core-web-vitals plus TypeScript). |
-| `npm run test:unit` | Shared-package tests, env guard, web-push security, Prisma ownership guard, socket gateway security. |
+| `npm run test:unit` | Shared-package tests, env guard, server sign-in check, push, private media, Prisma ownership guard. |
 | `npm run check` | tokens:check, typecheck, lint, test:unit, then build. Run before pushing. |
 | `npm run tokens` | Regenerate `src/styles/tokens.css` after editing tokens. |
 | `npm run db:reset` | Recreate the local DB from `supabase/migrations`. Destroys local data only. |
 | `npm run db:types` | Generate `packages/shared/src/types/database.ts` from the local DB. |
-| `npm run gateway` | Run the Socket.IO gateway on port 3001. |
 | `npm run mobile` | `expo start` in `apps/mobile`. |
 
 Mobile: `npm run typecheck`, `npm test` and `npm run export:check` inside `apps/mobile`.

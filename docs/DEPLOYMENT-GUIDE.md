@@ -91,8 +91,8 @@ npx supabase db push --db-url "$DIRECT_URL"
 1. Import the GitHub repo in Vercel. Framework: Next.js. Root directory: repo root.
 2. Node.js version: 24.x. Install: `npm ci`. Build: `npm run build`.
 3. Set environment variables (Production and Preview separately) using the names in `.env.example`:
-   - Public: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`), `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `NEXT_PUBLIC_SOCKET_URL` (optional).
-   - Server only: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_IDEMPOTENCY_STORE=postgres`.
+   - Public: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`), `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
+   - Server only: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`. The VAPID private key belongs to the Edge Function's secrets only.
 4. Deploy a preview, check `/`, `/login`, `/privacy`, `/terms`, `/robots.txt`, `/sitemap.xml`, then promote. **[owner approval]**
 5. Add the custom domain and update the Supabase Site URL to match.
 
@@ -113,14 +113,7 @@ password-reset emails link to the project's default Site URL.
 
 **Security headers:** `poweredByHeader` is off. A Content-Security-Policy is not configured yet (see `SECURITY-AUDIT.md`). Add one after listing the image and connect origins in use.
 
-## 4. Socket gateway (optional)
-
-The web app works without it; typing and presence indicators are simply absent. To run it:
-- Host `backend/socket-gateway/server.js` on any Node host that supports WebSockets (Render, Fly.io, Railway). Vercel functions cannot hold sockets.
-- Env: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`), `SOCKET_CORS_ORIGIN=<web origin>` (never `*` in production), `SOCKET_PORT`.
-- Set `NEXT_PUBLIC_SOCKET_URL` on Vercel to the gateway URL.
-
-## 5. Mobile (EAS)
+## 4. Mobile (EAS)
 
 ```bash
 cd apps/mobile
@@ -160,7 +153,7 @@ The result is signed with the public Android debug key. It is for testers only a
 
 See `MOBILE-RELEASE-CHECKLIST.md` before the first submission.
 
-## 6. Rollback
+## 5. Rollback
 
 - **Web:** in Vercel, promote the previous deployment.
 - **Database:** write a forward migration that reverts the change. Do not delete migration files

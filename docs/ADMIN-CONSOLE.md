@@ -19,6 +19,7 @@ The database decides (`admin_private.permissions`), on every request. The screen
 | Suspend | any length | up to 30 days | no |
 | Lift a suspension | any | not one set by an owner | no |
 | Suspend permanently, delete an account | yes, with a recent code | no | no |
+| Verified badge: give, decline, remove (never their own) | yes | yes | no |
 | Blocked words | yes | yes | no |
 | Team: invite, change role, remove, reset authenticator | yes, with a recent code | no | no |
 | Activity log | everyone's | their own | their own |
@@ -61,6 +62,7 @@ Kept in the database, so they start and end by themselves and bind the website, 
 | `20261228000001_protect_verification_fields.sql` | Members can no longer give themselves the verified badge |
 | `20261228000002_admin_team.sql` | Team, permissions, activity log, operations, notices, suspensions (tables); first owner |
 | `20261228000003_admin_moderation.sql` | Suspension checks on every write, reports, removals, blocked words, 90-day copy of removed text (daily purge) |
+| `20261229000005_admin_statistics_and_verification.sql` | Overview figures over time (days start at midnight where the reader is), `admin_set_verified()`; not yet applied to the hosted project |
 | `20261228000004_admin_members.sql` | Member search and page, support emails, overview figures; `pg_trgm` and search indexes |
 
 They add tables, functions, triggers, policies and indexes, and change no member's data.
@@ -75,7 +77,7 @@ They add tables, functions, triggers, policies and indexes, and change no member
 | Server key only | `admin_bootstrap_owner`, `admin_has_owner`, `admin_operation_work`, `admin_finish_operation`, `admin_file_place`, `account_deletion_blocked`, `purge_removed_content` |
 | Every member, about themselves | `my_suspension`, `my_notices`, `confirm_notice`, `not_suspended` |
 
-**Endpoints:** `POST /api/admin/<call>` for the 25 calls in `src/admin/calls.ts`, and `POST /api/admin/file` for a reported private file. Only POST, only with a Bearer token, answers never cached.
+**Endpoints:** `POST /api/admin/<call>` for the 26 calls in `src/admin/calls.ts`, and `POST /api/admin/file` for a reported private file. Only POST, only with a Bearer token, answers never cached.
 
 **Screens:** Overview, Reports, Members, Blocked words, Team, Activity log. Members get a suspension page and notices on the website and in the app.
 
@@ -103,6 +105,7 @@ All on the local stack, 28 December 2026.
 |---|---|---|
 | Permissions | `tests/e2e/admin-matrix.mjs`: every operation as owner, moderator, support, member, logged out, removed, expired invitation, and team login without a code; through the website and straight at the database | 10 of 10 |
 | Team, login, log | `tests/e2e/admin-team.mjs` in a browser; `tests/db/admin_team.sql`; `tests/db/admin_mfa.mjs` (real codes) | 13 of 13; pass; pass |
+| Overview figures, verified badge, scrolling at 360 to 1440 px | `tests/e2e/admin-overview.mjs`; `tests/db/admin_statistics.sql` | 10 of 10; pass |
 | Reports, removal, files, notices | `tests/e2e/admin-reports.mjs`; `tests/db/admin_moderation.sql` | 14 of 14; pass |
 | Suspensions on every write | `tests/db/admin_suspension.sql` | pass |
 | Members, emails, retry, deletion | `tests/e2e/admin-members.mjs`; `tests/db/admin_members.sql` | 11 of 11; pass |

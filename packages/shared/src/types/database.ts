@@ -851,7 +851,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "admin_dashboard":
-{ Args: Record<PropertyKey, never>; Returns: Json
+{ Args: { "p_zone"?: string }; Returns: Json
                            },
 "admin_decide_report":
 { Args: { "p_days"?: number,"p_decision": string,"p_id": string,"p_reason": string,"p_remove"?: boolean,"p_type": string }; Returns: Json
@@ -912,6 +912,9 @@ isOneToOne: false
                            },
 "admin_session":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"admin_set_verified":
+{ Args: { "p_reason": string,"p_user_id": string,"p_verified": boolean }; Returns: Json
                            },
 "admin_team":
 { Args: Record<PropertyKey, never>; Returns: Json

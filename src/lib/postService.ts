@@ -52,19 +52,15 @@ export interface FormattedPost {
 };
 
 // ============================================================
-// FORMAT POST ROW (SUPPORTS BOTH NEW POST_MEDIA & LEGACY POSTS)
+// FORMAT POST ROW
 // ============================================================
-export const formatPostRow = (p: any, mediaRows: any[] = []): FormattedPost => {
+export const formatPostRow = (p: any): FormattedPost => {
   const userId = p.user_id || p.author_id;
   const userProf = p.profiles || p.profile || {};
 
   // Build normalized media items list
   let postMedia: PostMediaItem[] = [];
-  if (Array.isArray(mediaRows) && mediaRows.length > 0) {
-    postMedia = [...mediaRows].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
-  } else if (p.post_media && Array.isArray(p.post_media) && p.post_media.length > 0) {
-    postMedia = [...p.post_media].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
-  } else if (p.video_url) {
+  if (p.video_url) {
     postMedia = [{ id: 'legacy-video', media_type: 'video', media_url: p.video_url, display_order: 0, layout_type: 'single' }];
   } else if (p.image_url) {
     let parsed: any = null;

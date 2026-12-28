@@ -34,7 +34,12 @@ migrate and push scripts are deliberately disabled.
 | `20261228000002_admin_team.sql` | Applied to the hosted project on 28 December 2026. SINC team, permissions, activity log, notices. See `ADMIN-CONSOLE.md`. |
 | `20261228000003_admin_moderation.sql` | Applied to the hosted project on 28 December 2026. Suspensions checked on every write, report decisions, removals, blocked words. |
 | `20261228000004_admin_members.sql` | Applied to the hosted project on 28 December 2026. Member search and pages for the team, support emails, overview figures; `pg_trgm` indexes on `profiles`. |
+| `20261229000000_post_media_private.sql` | **Not yet applied to the hosted project.** **Privacy.** The `post-media` bucket becomes private; a picture can be read by whoever can see its post. |
 | `20261229000001_indexes_for_lists.sql` | **Not yet applied to the hosted project.** Indexes only: lists sorted by date (notifications, posts, comments, likes, saves, shares, follow requests, stories) and links between tables. |
+| `20261229000002_privacy_and_integrity.sql` | **Not yet applied to the hosted project.** **Security.** Who may ask what about whom, public location as city and state, progress updates only for own items, posts and stories only after the Community Guidelines. |
+| `20261229000003_messaging_and_push_checks.sql` | **Not yet applied to the hosted project.** **Security.** Attachment checks, private typing topics, `push_to_send()`. Deploy the Edge Function `send-web-push` right after it. |
+| `20261229000004_post_links_code_and_verification.sql` | **Not yet applied to the hosted project.** `posts.link_url`, `code_snippet`, `code_language`; the team sees files of reported stories; one waiting request per member for the verified badge. |
+| `20261229000005_admin_statistics_and_verification.sql` | **Not yet applied to the hosted project.** Overview figures over time; `admin_set_verified()`. |
 
 ## Hosted project
 

@@ -1,7 +1,7 @@
 # Security audit (December 2026)
 
 **Scope:** the repository, a local Supabase stack built from `supabase/migrations`, the web
-API routes, the socket gateway and the mobile app.
+API routes and the mobile app.
 
 **Hosted project:** SINC now uses `kxwggglfcjkkvrlcgvya` (11 Dec 2026). It was built from these
 migrations, and the "Verify production" queries below were run against it (all returned the
@@ -38,21 +38,21 @@ Severity: **Critical** = data exposure across accounts · **High** = privacy byp
 - **Private data:** `user_private_details` is owner-only.
 - **Storage:** writes to `avatars`, `post-media` and `updates-media` are limited to the uploader's
   folder, with MIME and size limits set per bucket.
-- **Secrets:** `SUPABASE_SECRET_KEY` is read only in `src/lib/serverAuth.ts` and
-  `serverPushDispatcher.cjs`, imported only by the `/api/*-web-push` routes. No
+- **Secrets:** `SUPABASE_SECRET_KEY` is read only in `src/lib/serverAuth.ts`,
+  imported only by the `/api/admin/*` routes. No
   `NEXT_PUBLIC_*` secret exists, and built static chunks contain no service-role reference. Mobile uses only `EXPO_PUBLIC_SUPABASE_URL` and the publishable key.
-- **Web-push API:** caller JWT verification, targeting rules, freshness, block and visibility
-  checks, idempotency, and fail-closed behavior. 70/70 checks in `test_web_push_api_security.cjs`.
+- **Web push:** one sender, the Edge Function `send-web-push`. The database decides what may be sent (`push_to_send()`), so a caller
+  cannot choose the receiver or the text.
 - **Mobile session:** stored only in Keychain / Keystore (SecureStore, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), chunked under the size limit. Google sign-in uses PKCE.
 
 ## Open findings (not fixed)
 
 | # | Severity | Finding | Recommendation |
 |---|---|---|---|
-| O1 | Medium | All three storage buckets are **public**. Object URLs bypass the bucket SELECT policies, so media from a private profile can be fetched by anyone who has the URL (paths include user IDs). | Make `post-media` and `updates-media` private and serve signed URLs (`createSignedUrl`, short expiry). This needs client changes in the post and update media components. |
+| O1 | Fixed | The `updates-media` and `post-media` buckets were public. | Both are private with one-hour signed addresses. `post-media` changes with migration `20261229000000`, not yet applied to the hosted project. `avatars` stays public on purpose. |
 | O2 | Low | The live site sends HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy and a Content-Security-Policy (`vercel.json`; checked 27 Dec 2026). The CSP still allows `'unsafe-inline'` and `'unsafe-eval'` scripts. | Move to nonces, then drop both. |
-| O3 | Fixed | The socket gateway accepted every origin when `SOCKET_CORS_ORIGIN` was missing. | It now refuses to start in production without one (27 Dec 2026). |
-| O4 | Low | Presence on the socket gateway and Supabase Realtime is broadcast to every signed-in user (who is online). | Accept as a product decision, or limit presence to accepted connections. |
+| O3 | Removed | The socket gateway accepted every origin when `SOCKET_CORS_ORIGIN` was missing. | The gateway was not used any more and was deleted. |
+| O4 | Low | Presence on Supabase Realtime is broadcast to every signed-in user (who is online). | Accept as a product decision, or limit presence to accepted connections. |
 | O5 | Low | Dead policies: five policies call `is_member_of` with swapped arguments and always evaluate to false. Several tables have duplicate equivalent policies (`*_all_own` and `*_owner_mod`). | Drop them in a cleanup migration after confirming production matches. They grant nothing today but make audits harder. |
 | O6 | Low | No rate limiting on sign-up, posting or messaging beyond Supabase Auth defaults. | Configure Auth rate limits in the dashboard. Consider a Postgres function plus trigger for per-user post and message rate limits. |
 | O7 | Low | `domain_messages` INSERT allows any signed-in user to post to any domain channel. | Intended for open communities. Revisit if channels become membership-based. |

@@ -42,22 +42,8 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
   const channelId = channel?.id || 'general';
   const displayTitle = channelTitle || `${domainName} / ${rawChannelTitle}`;
 
-  // Domain Membership Security Check:
-  // Authorizes user based on profiles.domains or local cached memberships
-  const userDomainIds = (currentUser as any)?.domains || [];
-  let isMember = checkIsDomainMember(userDomainIds, domainId, domainName);
-
-  if (!isMember && currentUser?.id) {
-    try {
-      const cached = localStorage.getItem(`sync_user_domains_${currentUser.id}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && checkIsDomainMember(parsed, domainId, domainName)) {
-          isMember = true;
-        }
-      }
-    } catch (e) {}
-  }
+  // Only members of the hub take part in its conversations.
+  const isMember = checkIsDomainMember((currentUser as any)?.domains || [], domainId, domainName);
 
   // Load existing persistent messages & subscribe to realtime delivery
   useEffect(() => {

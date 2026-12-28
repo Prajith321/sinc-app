@@ -30,11 +30,17 @@ export function MemberPage({ userId }: { userId: string }) {
   const m = member.data;
   const open = !m.person.on_team;
   const s = m.suspension;
+  const decides = can('decide_verification') && m.person.username !== me.username;
   const mayLift = Boolean(s) && open && can('lift_suspension') && (me.role === 'owner' || (!s!.by_owner && s!.ends_at !== null));
   const groups: { title: string; items: [Measure, string, boolean][] }[] = [
     { title: 'Help', items: [
       ['send_password_reset', 'Send password reset email', open && m.email_confirmed && can('send_password_reset')],
       ['send_confirmation', 'Send confirmation email', open && !m.email_confirmed && can('send_confirmation')],
+    ] },
+    { title: 'Verified badge', items: [
+      ['verify_member', 'Give the badge', decides && !m.is_verified],
+      ['decline_verification', 'Decline the request', decides && !m.is_verified && Boolean(m.verification_requested_at)],
+      ['remove_verification', 'Remove the badge', decides && m.is_verified],
     ] },
     { title: 'Moderate', items: [
       ['lift_suspension', 'Lift suspension', mayLift],
@@ -56,6 +62,7 @@ export function MemberPage({ userId }: { userId: string }) {
           {s && <Tag tone="bad">{s.ends_at ? 'Suspended' : 'Suspended permanently'}</Tag>}
           {m.person.on_team && <Tag tone="brand">On the team</Tag>}
           {m.is_verified && <Tag tone="good">Verified</Tag>}
+          {m.verification_requested_at && <Tag tone="warn">Asked for the badge</Tag>}
           {m.is_private && <Tag>Private account</Tag>}
         </span>
       </header>

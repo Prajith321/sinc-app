@@ -38,6 +38,7 @@ export async function teamLogin(person, role) {
   return { client, secret: factor.totp.secret };
 }
 
+export const signedIn = (person) => signedInClient(stack, person.email, person.password);
 export const sessionOf = async (client) => ok(await client.auth.getSession()).session;
 
 /** Opens a browser context that is already logged in. */

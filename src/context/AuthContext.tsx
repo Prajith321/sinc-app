@@ -6,7 +6,6 @@ import { getOAuthRedirectUrl } from '../lib/authConfig';
 import { markPendingLogin, clearPendingLogin } from '../lib/sessionStartup';
 import { queryClient } from '../lib/queryClient';
 import { needsProfileSetup } from '../lib/profileFields';
-import { useNavigationStore } from '../stores/useNavigationStore';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
 import { unsubscribeFromPush } from '../lib/pushNotificationService';
 import { forget, remember } from '../lib/cachedRead';
@@ -97,7 +96,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (shownUserId.current && shownUserId.current !== profile?.id) {
       clearAllUserLocalCache(shownUserId.current);
       queryClient.clear();
-      useNavigationStore.getState().reset();
     }
     shownUserId.current = profile?.id ?? null;
     setUser(profile);

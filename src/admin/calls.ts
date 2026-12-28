@@ -33,7 +33,7 @@ export const ADMIN_CALLS = {
   'remove-team-member': { fn: 'admin_remove_team_member', input: z.object({ p_user_id: id, p_reason: reason }) },
   'reset-authenticator': { fn: 'admin_reset_authenticator', input: z.object({ p_user_id: id, p_reason: reason }) },
 
-  dashboard: { fn: 'admin_dashboard', input: z.object({}) },
+  dashboard: { fn: 'admin_dashboard', input: z.object({ p_zone: z.string().regex(/^[\w+/-]{1,60}$/, 'This request is not valid').optional() }) },
   members: { fn: 'admin_members', input: z.object({ p_search: optionalText(120), p_before: optionalDate, p_before_id: id.nullish() }) },
   member: { fn: 'admin_member', input: z.object({ p_user_id: id }) },
   'send-email': { fn: 'admin_send_email', input: z.object({ p_user_id: id, p_kind: z.enum(['send_password_reset', 'send_confirmation'], 'Choose which email to send'), p_reason: reason }) },
@@ -53,6 +53,7 @@ export const ADMIN_CALLS = {
     }),
   },
   'act-on-member': { fn: 'admin_act_on_member', input: z.object({ p_user_id: id, p_measure: measure, p_reason: reason, p_days: days }) },
+  'set-verified': { fn: 'admin_set_verified', input: z.object({ p_user_id: id, p_verified: z.boolean(), p_reason: reason }) },
   'lift-suspension': { fn: 'admin_lift_suspension', input: z.object({ p_user_id: id, p_reason: reason }) },
   'raise-report': {
     fn: 'admin_raise_report',

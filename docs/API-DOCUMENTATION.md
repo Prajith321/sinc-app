@@ -22,67 +22,12 @@ endpoints of its own, documented below.
 Validation for user input is in `@sinc/shared` (`postSchema`, `commentSchema`,
 `messageSchema`, `profileBasicsSchema`, `signUpSchema`, …). Database constraints and RLS remain the final authority.
 
-## 2. Web push routes (Next.js, Node runtime)
+## 2. Web push
 
-All three routes:
-- Require `Authorization: Bearer <supabase access token>`. The token is verified server-side.
-- Accept and return JSON.
-- Return `{ "error": string }` with a matching status code on failure.
-
-### POST `/api/register-web-push`
-
-Stores a browser push subscription for the caller.
-
-```json
-{ "userId": "<caller uuid>", "subscription": { "endpoint": "https://…", "keys": { "p256dh": "…", "auth": "…" } } }
-```
-
-| Status | Meaning |
-|---|---|
-| 200 | `{ "success": true, "record": {…} }` |
-| 400 | Invalid JSON, missing `userId`, or invalid subscription |
-| 401 | Missing or invalid token |
-| 403 | `userId` differs from the token subject |
-| 500 | Storage failure |
-
-### POST `/api/unregister-web-push`
-
-```json
-{ "userId": "<caller uuid>", "endpoint": "https://…" }
-```
-
-Responds 200 `{ "success": true }`. Errors follow the same rules as register; `endpoint` must be HTTPS.
-
-### POST `/api/send-web-push`
-
-Sends a push notification about an event the caller caused.
-
-```json
-{
-  "recipientId": "<uuid>",
-  "type": "message | follow_request | follow_accepted | like | comment | mention | system | test | notification",
-  "title": "…", "message": "…", "url": "/…",
-  "entityType": "…", "entityId": "…", "eventId": "…"
-}
-```
-
-Rules enforced server-side:
-- `system` and `test` may only target the caller's own devices.
-- `message` and `follow_request` may not target the caller.
-- Title and message are trimmed and length-capped.
-- The underlying event must exist, be recent (`PUSH_EVENT_FRESHNESS_WINDOW_SECONDS`), be
-  visible to the recipient, and neither party may have blocked the other.
-- **Idempotency:** one dispatch per event key. A repeat returns `200 { duplicate: true }`. A
-  concurrent repeat returns `409 { inProgress: true }`.
-
-| Status | Meaning |
-|---|---|
-| 200 | `{ success: true, delivered: n }`, or `{ suppressed: true, reason }` when policy suppresses delivery (not an error for the UI) |
-| 400 / 401 / 403 | Validation, auth or targeting errors |
-| 409 | Same event already being dispatched |
-| 500 | Store or dispatch failure. Fails closed. |
-
-Covered by `tests/unit/test_web_push_api_security.cjs` (70 checks).
+The website and the app have no push route of their own. A browser saves its subscription in `push_subscriptions`
+(its own rows only) and the Edge Function `send-web-push` delivers. The function reads what happened from the database
+with the function `push_to_send()`: the caller must have caused the event, the receiver must want it, and nobody may be blocked.
+Covered by `tests/unit/batching.test.mjs` and `tests/db/review_messaging_push.sql`.
 
 ## 3. Edge Function `send-web-push`
 
@@ -132,24 +77,3 @@ A refused request answers `{ ok: false, code, message }`; anyone outside the tea
 
 Members read their own notices with the functions `my_suspension()`, `my_notices()` and `confirm_notice(p_id)`.
 A write refused because of a suspension has the error code `P0001` and the hint `suspended`; its message can be shown as it is.
-
-## 7. Socket gateway events (`backend/socket-gateway`)
-
-Every handshake must send `auth: { token: <supabase access token> }`. If `userId` is also
-sent, it must match the token.
-
-| Client → server | Behavior |
-|---|---|
-| `conversation:join { conversationId }` | Joins only after a membership check through PostgREST with the caller's token. Otherwise emits `error`. |
-| `conversation:leave { conversationId }` | Leaves the room. |
-| `typing:start` / `typing:stop { conversationId }` | Relayed to the room only if the sender is in it. `userId` comes from the token. |
-| `presence:query (ack)` | Returns `{ onlineUserIds }`. |
-| `notification:send` | Disabled unless `SOCKET_ENABLE_CLIENT_NOTIFICATIONS=true`. |
-
-| Server → client | Payload |
-|---|---|
-| `typing:status` | `{ conversationId, userId, isTyping, timestamp }` |
-| `presence:update` | `{ userId, status: online \| offline, timestamp }` |
-| `error` | `{ message }` |
-
-`GET /health` returns `{ status: "ok" }`.

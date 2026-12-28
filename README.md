@@ -99,11 +99,10 @@ The website is a responsive web application; the mobile apps are native (Expo Ro
 
 | Layer | Technology |
 |---|---|
-| Web | Next.js 16.5, React 19.3, TypeScript (strict), Tailwind CSS 3.4, TanStack Query, Zustand |
+| Web | Next.js 16.5, React 19.3, TypeScript (strict), Tailwind CSS 3.4, TanStack Query |
 | Mobile | Expo SDK 58, React Native 0.88 (New Architecture), Expo Router, Reanimated 4, Gesture Handler 3, expo-video, expo-image-picker |
 | Shared | `@sinc/shared`: brand configuration, design tokens with a contrast check, zod validation, domain and story catalogs, generated database types |
 | Backend | Supabase: Postgres 17 with row-level security, Auth, Storage, Realtime, Edge Functions (Deno), pg_cron |
-| Optional | Socket.IO gateway (`backend/socket-gateway`) for presence |
 | Delivery | GitHub Actions CI, Vercel (web), EAS Build (mobile, not yet configured) |
 
 ## 12. Architecture
@@ -211,7 +210,7 @@ apps/mobile/         Android and iOS app (Expo)
 packages/shared/     Brand, design tokens, validation, catalogs, DB types (used by both apps)
 brand/source/        Official logo master and supplied originals
 supabase/            Migrations, Edge Functions, local config
-backend/             Socket.IO presence gateway; legacy NestJS API (not used by the apps)
+backend/             Legacy NestJS API (not used by the apps)
 scripts/             Brand assets, tokens, local seed, moderation console
 tests/               Unit, database, integration, visual and legacy e2e scripts
 docs/                Product, engineering and compliance documentation

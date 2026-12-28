@@ -330,31 +330,6 @@ export const suggestUsername = async (name: string): Promise<string> => {
 // ============================================================
 // 8. USER DOMAIN MEMBERSHIPS (user_domains table)
 // ============================================================
-export const getUserDomainMemberships = async (userId: string | null | undefined): Promise<string[]> => {
-  if (!userId) return [];
-  
-  if (isSupabaseConfigured) {
-    try {
-      const data = await cachedRead('domains', userId, async () => {
-        const res = await supabase.from('user_domains').select('domain_id').eq('user_id', userId);
-        if (res.error) throw res.error;
-        return res.data;
-      });
-      if (data && data.length > 0) return data.map((d: any) => d.domain_id);
-    } catch (err) {
-      console.warn('[ProfileService] user_domains fetch error:', err);
-    }
-  }
-
-  // Fallback to localStorage or profile.domains
-  try {
-    const raw = localStorage.getItem(`sync_user_domains_${userId}`);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {}
-
-  return [];
-};
-
 export const setUserDomainMemberships = async (userId: string, domainIds: string[] = []): Promise<boolean> => {
   if (!userId) return false;
   const uniqueDomainIds = Array.from(new Set((domainIds || []).filter(Boolean)));
@@ -372,28 +347,17 @@ export const setUserDomainMemberships = async (userId: string, domainIds: string
 
     if (profErr) throw profErr;
 
-    // 2. Safely sync to user_domains table if it exists
-    try {
-      await supabase.from('user_domains').delete().eq('user_id', userId);
-      if (uniqueDomainIds.length > 0) {
-        const rows = uniqueDomainIds.map((domain_id) => ({
-          user_id: userId,
-          domain_id: domain_id
-        }));
-        await supabase.from('user_domains').insert(rows);
-      }
-    } catch (tableErr) {
-      // user_domains table is optional
+    // 2. Keep the user_domains rows in step
+    const cleared = await supabase.from('user_domains').delete().eq('user_id', userId);
+    if (cleared.error) throw cleared.error;
+    if (uniqueDomainIds.length > 0) {
+      const added = await supabase.from('user_domains').insert(uniqueDomainIds.map((domain_id) => ({ user_id: userId, domain_id })));
+      if (added.error) throw added.error;
     }
   } catch (err: any) {
     console.error('[ProfileService] setUserDomainMemberships error:', err?.message);
     throw new Error(err?.message || 'Failed to update domain preferences in database.');
   }
-
-  // 3. Update local read cache only on database success
-  try {
-    localStorage.setItem(`sync_user_domains_${userId}`, JSON.stringify(uniqueDomainIds));
-  } catch (e) {}
 
   notifyProfileListeners();
   return true;
