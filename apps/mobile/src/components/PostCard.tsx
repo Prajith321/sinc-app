@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Share, View } from 'react-native';
+import { Linking, Platform, ScrollView, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { categoryForDomainValue, compactNumber, relativeTime } from '@sinc/shared';
 import { AppText, Avatar, Card, PressableScale, Tag, type IconName } from './ui';
 import { fonts, useTheme } from '@/theme';
-import { firstImage, type FeedPost } from '@/features/api';
+import { firstImage, usePostImage, type FeedPost } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { useModeration } from '@/providers/ModerationProvider';
 import { env } from '@/lib/env';
@@ -63,7 +63,8 @@ function Action({
 export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSave, onDeleted }: { post: FeedPost; onToggleLike: (p: FeedPost) => void; onToggleSave: (p: FeedPost) => void; onDeleted?: () => void }) {
   const t = useTheme();
   const category = categoryForDomainValue(post.domain);
-  const image = firstImage(post.image_url);
+  const hasImage = !!firstImage(post.image_url);
+  const image = usePostImage(post.image_url);
   const { user } = useAuth();
   const moderation = useModeration();
   const isMine = !!user && post.user_id === user.id;
@@ -113,9 +114,14 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
         <AppText variant="callout" style={{ fontFamily: fonts.regular, lineHeight: 24 }} numberOfLines={8}>
           {post.content}
         </AppText>
-        {image ? (
+        {post.code_snippet ? (
+          <ScrollView horizontal style={{ marginTop: t.space[3], borderRadius: t.radius.md, backgroundColor: t.c.bgSurfaceSecondary }} contentContainerStyle={{ padding: t.space[3] }}>
+            <AppText variant="footnote" style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }} numberOfLines={12}>{post.code_snippet}</AppText>
+          </ScrollView>
+        ) : null}
+        {hasImage ? (
           <Image
-            source={{ uri: image }}
+            source={image ? { uri: image } : null}
             style={{ marginTop: t.space[3], width: '100%', aspectRatio: 16 / 10, borderRadius: t.radius.lg, backgroundColor: t.c.bgSurfaceSecondary }}
             contentFit="cover"
             transition={200}
@@ -123,6 +129,12 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
           />
         ) : null}
       </PressableScale>
+
+      {post.link_url ? (
+        <PressableScale onPress={() => Linking.openURL(post.link_url!).catch(() => {})} accessibilityRole="link" accessibilityLabel={`Open ${post.link_url}`} style={{ minHeight: t.touch.min, justifyContent: 'center' }}>
+          <AppText variant="footnote" style={{ color: t.c.brand }} numberOfLines={2}>{post.link_url}</AppText>
+        </PressableScale>
+      ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: -t.space[3], borderTopWidth: 1, borderTopColor: t.x.hairline, paddingTop: t.space[1] }}>
         <Action

@@ -211,7 +211,7 @@ export default function InAppShareModal({ postId, postAuthorId, onClose, onShare
                       }}
                     >
                       {p.avatar_url || p.avatarUrl ? (
-                        <img src={p.avatar_url || p.avatarUrl} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <img src={p.avatar_url || p.avatarUrl} loading="lazy" decoding="async" alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
                         initials
                       )}

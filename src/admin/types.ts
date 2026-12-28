@@ -131,6 +131,8 @@ export interface Member {
   email: string | null;
   is_private: boolean;
   is_verified: boolean;
+  /** When they asked for the badge, while nobody has answered. */
+  verification_requested_at: string | null;
   /** Null for a private account. */
   profile: { role: string | null; bio: string | null; domains: string[] | null; links: string[] } | null;
   suspension: Suspension | null;
@@ -141,10 +143,24 @@ export interface Member {
   reports: { target_type: ReportTargetType; target_id: string; at: string; reports: number; reasons: ReportReason[]; state: ReportState }[] | null;
 }
 
+/** How many in a period, and in the one before it. */
+export interface Compared {
+  today: number;
+  yesterday: number;
+  week: number;
+  week_before: number;
+  month: number;
+  month_before: number;
+}
 export interface Dashboard {
-  new_members: number;
-  active_members: number;
-  posts: number;
+  totals: { members: number; verified: number; posts: number; comments: number; likes: number; messages: number; stories: number };
+  joined: Compared;
+  posted: Compared;
+  seen: { today: number; week: number; month: number };
+  over_time: Record<'day' | 'week' | 'month', { from: string; members: number; posts: number }[]>;
+  hubs: { id: string; posts: number }[];
+  /** Null for support. */
+  verification: { waiting: number; oldest: { person: Person; at: string }[] } | null;
   suspended: number;
   /** Null for support. */
   reports: { waiting: number; late: number; owner: number; line: { target_type: ReportTargetType; target_id: string; at: string }[] } | null;

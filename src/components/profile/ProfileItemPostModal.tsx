@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { extractItemDetails, ITEM_TYPE_LABELS, ITEM_TYPE_ICONS, createProfileItemPost } from '../../lib/profileItemPostService';
+import { useCommunityTermsGate } from '../moderation/useCommunityTermsGate';
 import { FEED_CATEGORIES } from '../../data/mockData';
 
 export interface ProfileItemPostModalProps {
@@ -28,6 +29,7 @@ function ProfileItemPostModalBody({
   const [postSuccess, setPostSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  const terms = useCommunityTermsGate();
   const details = extractItemDetails(itemType, item);
   const icon = ITEM_TYPE_ICONS[itemType] || '📌';
 
@@ -39,6 +41,10 @@ function ProfileItemPostModalBody({
     setErrorMessage('');
 
     try {
+      if (!(await terms.ensureAccepted(userId || ''))) {
+        setSubmitting(false);
+        return;
+      }
       const newPost = await createProfileItemPost({
         userId: userId || '',
         itemType,
@@ -101,6 +107,7 @@ function ProfileItemPostModalBody({
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        {terms.dialog}
         {/* Header */}
         <div
           style={{

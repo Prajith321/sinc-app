@@ -212,7 +212,7 @@ export default function PostInsightsModal({
         }}
       >
         {avatarUrl ? (
-          <img src={avatarUrl} alt={user.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          <img src={avatarUrl} loading="lazy" decoding="async" alt={user.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         ) : (
           initials
         )}

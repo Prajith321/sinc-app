@@ -11,10 +11,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { type SharedValue, Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { GestureDetector, useCompetingGestures, useLongPressGesture, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import { useQueryClient } from '@tanstack/react-query';
-import { STORY_IMAGE_DURATION_MS, relativeTime, storyCategoryLabel, storyTimeLeft } from '@sinc/shared';
+import { supabase } from '@/lib/supabase';
+import { STORY_IMAGE_DURATION_MS, relativeTime, signStoryMedia, storyCategoryLabel, storyTimeLeft } from '@sinc/shared';
 import { Avatar } from '@/components/ui';
 import { STORIES_KEY, useStoryGroups } from '@/components/StoriesTray';
-import { deleteStory, fetchStoryViewers, markStorySeen, signStoryMedia, type Story, type StoryViewer } from '@/features/stories';
+import { deleteStory, fetchStoryViewers, markStorySeen, type Story, type StoryViewer } from '@/features/stories';
 import { useAuth } from '@/providers/AuthProvider';
 import { useModeration } from '@/providers/ModerationProvider';
 import { fonts } from '@/theme';
@@ -97,7 +98,7 @@ export default function StoryViewerScreen() {
     if (gi === -1 && groups.length) setGi(Math.max(0, groups.findIndex((g) => g.userId === userId)));
   }, [groups, gi, userId]);
   useEffect(() => {
-    if (groups.length) signStoryMedia(groups.flatMap((g) => g.stories.map((s) => s.media_url))).then(setUrls);
+    if (groups.length) signStoryMedia(supabase, groups.flatMap((g) => g.stories)).then(setUrls);
   }, [groups]);
 
   const group = gi >= 0 ? groups[gi] : undefined;

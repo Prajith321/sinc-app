@@ -20,7 +20,6 @@ tests/
 │   ├── messaging.mjs                  # Messaging on the website: two and three accounts, every screen size
 │   ├── messaging-mobile.mjs           # Messaging between the mobile app and the website
 │   ├── e2e_two_accounts_test.js       # Cross-account live interaction test
-│   ├── e2e_web_push_test.cjs          # VAPID encrypted web push notification end-to-end
 │   └── playwright.config.js           # Playwright runner configuration
 │
 ├── performance/                       # Query Benchmarks & Bundle Optimization Runners
@@ -33,8 +32,7 @@ tests/
 │   ├── check_auth_counts.cjs          # Supabase auth users count
 │   ├── setup_test_notifications.js    # Test notification fixture generator
 │   ├── test_batch_interactions.cjs    # Batch like/bookmark PostgREST queries
-│   ├── test_post_service_direct.cjs   # Direct post creation and pagination
-│   └── test_push_subscription.cjs     # Web Push subscription registration check
+│   └── test_post_service_direct.cjs   # Direct post creation and pagination
 │
 └── README.md                          # This guide
 ```

@@ -44,77 +44,36 @@ export interface SubscribeDomainParams {
   onMessage: (message: FormattedDomainMessage) => void;
 }
 
-/**
- * Storage key helper for domain channel message local caching
- */
-const getStorageKey = (domainId: string, channelId: string): string =>
-  `sync_domain_chat_domain_${domainId}_${channelId}`;
+const PAGE = 500;
 
-/**
- * Loads messages for a specific domain channel from Supabase.
- * Falls back to local storage cache if network is unavailable or table is loading.
- */
-export async function getDomainMessages(
-  domainId: string,
-  channelId: string,
-  currentUserId?: string
-): Promise<DomainMessageResult> {
-  if (!domainId || !channelId) {
-    return { messages: [], error: null };
+/** The newest messages of a channel, oldest first. Nothing is kept on the device: membership is checked each time. */
+export async function getDomainMessages(domainId: string, channelId: string, currentUserId?: string): Promise<DomainMessageResult> {
+  if (!domainId || !channelId || !isSupabaseConfigured) return { messages: [], error: null };
+
+  const { data, error } = await supabase
+    .from('domain_messages')
+    .select('id, domain_id, channel_id, user_id, content, created_at, profiles:user_id(id, name, avatar_url, username)')
+    .eq('domain_id', domainId)
+    .eq('channel_id', channelId)
+    .order('created_at', { ascending: false })
+    .limit(PAGE);
+  if (error) {
+    console.error('[domainMessageService] Messages could not be loaded:', error.message);
+    return { messages: [], error };
   }
 
-  const storageKey = getStorageKey(domainId, channelId);
-  let cached: FormattedDomainMessage[] = [];
-  try {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem(storageKey) : null;
-    if (raw) cached = JSON.parse(raw);
-  } catch (e) {}
-
-  if (!isSupabaseConfigured) {
-    return { messages: cached, error: null };
-  }
-
-  try {
-    const { data, error } = await supabase
-      .from('domain_messages')
-      .select('id, domain_id, channel_id, user_id, content, created_at, profiles:user_id(id, name, avatar_url, username)')
-      .eq('domain_id', domainId)
-      .eq('channel_id', channelId)
-      .order('created_at', { ascending: true });
-
-    if (error) {
-      console.warn('[domainMessageService] Query domain_messages note:', error.message || error);
-      return { messages: cached, error };
-    }
-
-    if (data && Array.isArray(data)) {
-      const formatted: FormattedDomainMessage[] = data.map((m: any) => ({
-        id: m.id,
-        text: m.content,
-        userId: m.user_id,
-        type: m.user_id === currentUserId ? 'sent' : 'received',
-        senderName: m.profiles?.name || (m.user_id === currentUserId ? 'You' : 'Member'),
-        senderUsername: m.profiles?.username || null,
-        senderAvatar: m.profiles?.avatar_url || null,
-        createdAt: m.created_at,
-        isPersisted: true
-      }));
-
-      // Update cache
-      try {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(storageKey, JSON.stringify(formatted));
-        }
-      } catch (e) {}
-
-      return { messages: formatted, error: null };
-    }
-
-    return { messages: cached, error: null };
-  } catch (err) {
-    console.warn('[domainMessageService] getDomainMessages exception:', err);
-    return { messages: cached, error: err };
-  }
+  const messages = (data as any[]).reverse().map((m): FormattedDomainMessage => ({
+    id: m.id,
+    text: m.content,
+    userId: m.user_id,
+    type: m.user_id === currentUserId ? 'sent' : 'received',
+    senderName: m.profiles?.name || (m.user_id === currentUserId ? 'You' : 'Member'),
+    senderUsername: m.profiles?.username || null,
+    senderAvatar: m.profiles?.avatar_url || null,
+    createdAt: m.created_at,
+    isPersisted: true
+  }));
+  return { messages, error: null };
 }
 
 // Active Realtime channel cache
@@ -211,7 +170,7 @@ export async function sendDomainMessage({
     }
   }
 
-  return { success: true, message: optimisticMessage, error: null };
+  return { success: false, message: optimisticMessage, error: new Error('Messages are not available right now.') };
 }
 
 type Sender = { name: string | null; username: string | null; avatar_url: string | null } | null;

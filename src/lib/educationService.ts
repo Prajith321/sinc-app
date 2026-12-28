@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { cachedRead, forget } from './cachedRead';
 import type { EducationItem } from '@/types';
 
 
@@ -76,6 +77,7 @@ export function subscribeToEducationState(callback: () => void): () => void {
 }
 
 const notifyEducationListeners = () => {
+  forget('education');
   educationListeners.forEach((fn) => fn());
 };
 
@@ -89,21 +91,17 @@ export async function getEducationByUserId(userId: string | null | undefined): P
 
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase
-        .from('profile_education')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
+      return await cachedRead('education', userId, async () => {
+        const { data, error } = await supabase
+          .from('profile_education')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false });
+        if (error) throw error;
         const sorted = sortEducation(data.map(fromDb));
         saveLocalEducation(userId, sorted);
         return sorted;
-      }
-
-      if (error) {
-        console.warn('Supabase education fetch notice (using cache/local):', error.message || error);
-      }
+      });
     } catch (err) {
       console.warn('Failed to query education from Supabase, using local fallback:', err);
     }

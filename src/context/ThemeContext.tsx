@@ -3,6 +3,9 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { forget } from '../lib/cachedRead';
+import { showToastError } from './ToastContext';
+import { getProfileRow } from '../lib/profileService';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type EffectiveTheme = 'light' | 'dark';
@@ -77,13 +80,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!userId || !isSupabaseConfigured) return;
     let cancelled = false;
-    supabase
-      .from('profiles')
-      .select('appearance')
-      .eq('id', userId)
-      .maybeSingle()
-      .then(({ data }) => {
-        const saved = (data as { appearance?: string } | null)?.appearance as ThemeMode | undefined;
+    getProfileRow(userId)
+      .then((profile) => {
+        const saved = profile?.appearance as ThemeMode | undefined;
         if (cancelled || !saved || !['light', 'dark', 'system'].includes(saved)) return;
         setThemeState(saved);
         try {
@@ -91,7 +90,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         } catch {
           /* private mode */
         }
-      });
+      })
+      .catch((err) => console.warn('[Theme] could not load the saved appearance', err?.message));
     return () => {
       cancelled = true;
     };
@@ -107,7 +107,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
     if (userId && isSupabaseConfigured) {
       supabase.from('profiles').update({ appearance: newTheme }).eq('id', userId).then(({ error }) => {
-        if (error) console.warn('[Theme] could not save appearance to the account', error.message);
+        if (error) {
+          console.warn('[Theme] could not save appearance to the account', error.message);
+          showToastError('The theme changed on this device, but could not be saved to your account.');
+        } else {
+          forget('profile');
+        }
       });
     }
   };

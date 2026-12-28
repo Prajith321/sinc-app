@@ -10,10 +10,10 @@ apps/mobile/         Android + iOS app (Expo)
 packages/shared/     Brand, tokens, validation, catalogs, DB types
 brand/source/        Logo master + supplied originals + legacy artwork
 supabase/            17 migrations, 2 Edge Functions, local config
-backend/             Socket.IO presence gateway; legacy NestJS API (not used by the apps)
+backend/             Legacy NestJS API (not used by the apps)
 scripts/             tokens, brand assets, local seed, moderation console, reset scripts
 tests/               unit (CI), db (RLS), visual (Playwright), integration + e2e (manual, legacy)
-docs/                Product, engineering, compliance docs; archive/ for history
+docs/                Product, engineering, compliance docs
 .github/workflows/   CI: web (tokens, types, lint, unit, build) + mobile (types, tests, bundle)
 ```
 
@@ -42,9 +42,8 @@ docs/                Product, engineering, compliance docs; archive/ for history
 | Item | Why |
 |---|---|
 | `backend/api/` (NestJS + Prisma) | Not used by the apps, but `tests/unit/test_prisma_schema_owner.cjs` guards that Prisma never owns the schema, and it documents the earlier API. Candidate for removal once the owner agrees |
-| `backend/socket-gateway/` + `docker-compose.yml` (Redis) | Optional presence/typing gateway, covered by `test_socket_gateway_security.cjs` (17/17) |
 | `tests/e2e/`, `tests/integration/` (older `.cjs` scripts) | Some still run (`npm run test:legacy-e2e`); not part of CI. Their outputs are now ignored |
-| `docs/archive/`, `docs/audit/`, `docs/migration/`, `docs/design/` | Project history and design references (about 20 MB). Not shipped |
+| `docs/audit/`, `docs/migration/`, `docs/design/` | Project history and design references (about 20 MB). Not shipped |
 | `src/index.css` (~10,000 lines) | Legacy styles still used by older views. It mostly reads token variables; splitting it is the largest remaining web tech-debt item |
 | `src/App.tsx` view switching | The SPA-inside-Next pattern predates this work; moving views to real routes is a larger refactor |
 

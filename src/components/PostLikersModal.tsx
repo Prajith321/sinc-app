@@ -143,7 +143,7 @@ export default function PostLikersModal({ postId, onClose }: PostLikersModalProp
                     }}
                   >
                     {user.avatar_url || user.avatarUrl ? (
-                      <img src={user.avatar_url || user.avatarUrl} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img src={user.avatar_url || user.avatarUrl} loading="lazy" decoding="async" alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
                       initials
                     )}

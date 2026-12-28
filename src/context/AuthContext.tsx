@@ -1,14 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { supabase, isSupabaseConfigured, openedFromResetLink } from '../lib/supabase';
 import { getOAuthRedirectUrl } from '../lib/authConfig';
 import { markPendingLogin, clearPendingLogin } from '../lib/sessionStartup';
 import { queryClient } from '../lib/queryClient';
 import { needsProfileSetup } from '../lib/profileFields';
-import { useNavigationStore } from '../stores/useNavigationStore';
-import { disconnectSocket } from '../lib/socketService';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
+import { unsubscribeFromPush } from '../lib/pushNotificationService';
+import { forget, remember } from '../lib/cachedRead';
 import type { UserProfile } from '../types';
 import { TEAM_CONTACT_EMAIL } from '@sinc/shared';
 
@@ -86,6 +86,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [oauthError, setOauthError] = useState<string>('');
   const [isResettingPassword, setIsResettingPassword] = useState<boolean>(openedFromResetLink);
   const finishPasswordReset = () => setIsResettingPassword(false);
+
+  /** Whose login this tab holds now. A profile that arrives after signing out or switching account is not for them. */
+  const sessionUserId = useRef<string | null>(null);
+  const shownUserId = useRef<string | null>(null);
+
+  /** Shows the app as this member, or signed out. Everything loaded for someone else is forgotten first. */
+  const showMember = (profile: UserProfile | null) => {
+    if (shownUserId.current && shownUserId.current !== profile?.id) {
+      clearAllUserLocalCache(shownUserId.current);
+      queryClient.clear();
+    }
+    shownUserId.current = profile?.id ?? null;
+    setUser(profile);
+    setIsAuthenticated(Boolean(profile));
+  };
 
   // Listen to popstate when unauthenticated to sync login / signup routes
   useEffect(() => {
@@ -167,18 +182,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .select('*')
             .eq('user_id', authUser.id)
             .maybeSingle();
-          if (privData) privateDetails = privData;
+          if (privData) {
+            privateDetails = privData;
+            remember('private-details', authUser.id, privData);
+          }
         } catch (_) {}
 
         // Missing column (migration not deployed yet) or a failed read: do not lock the member out.
         let termsRequired = privateDetails?.terms_required === true;
         if (termsRequired && sessionStorage.getItem(TERMS_TICKED_KEY) === '1') {
           const { error: termsError } = await supabase.rpc('confirm_signup_terms');
-          if (!termsError) termsRequired = false;
+          if (!termsError) {
+            termsRequired = false;
+            forget('private-details');
+          }
         }
         sessionStorage.removeItem(TERMS_TICKED_KEY);
 
         if (dbProfile) {
+          remember('profile', authUser.id, dbProfile);
           const userAvatar = dbProfile.avatar_url || rawGoogleAvatar || null;
 
           const profileData: UserProfile = {
@@ -328,6 +350,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
 
           if (session?.user && isMounted) {
+            sessionUserId.current = session.user.id;
             try {
               const pendingOAuth = sessionStorage.getItem('sinc_pending_oauth');
               const hasOAuthHash = window.location.hash.includes('access_token=') || window.location.hash.includes('refresh_token=');
@@ -338,10 +361,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             } catch (_) {}
 
             const profile = await fetchUserProfile(session.user);
-            if (isMounted && profile) {
-              setUser(profile);
-              setIsAuthenticated(true);
-            }
+            if (isMounted && profile && sessionUserId.current === session.user.id) showMember(profile);
           }
         } catch (e) {
           console.warn('[Supabase getSession exception]:', e);
@@ -361,6 +381,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         data: { subscription }
       } = supabase.auth.onAuthStateChange((event: string, session: any) => {
         if (!isMounted) return;
+        sessionUserId.current = session?.user?.id ?? null;
 
         // Defer asynchronous database calls to a non-blocking macrotask
         // to prevent deadlocking supabase-js internal auth state transitions
@@ -377,9 +398,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             try {
               const profile = await fetchUserProfile(session.user);
-              if (isMounted) {
+              if (isMounted && sessionUserId.current === session.user.id) {
                 if (profile) {
-                  setUser(profile);
+                  showMember(profile);
                 } else {
                   // Fallback profile if database row not ready
                   const fallbackProfile: UserProfile = {
@@ -399,9 +420,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     profile_setup_completed_steps: [],
                     isNewUser: false
                   };
-                  setUser(fallbackProfile);
+                  showMember(fallbackProfile);
                 }
-                setIsAuthenticated(true);
                 setLoadingSession(false);
               }
             } catch (err) {
@@ -411,9 +431,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
             }
           } else if (event === 'SIGNED_OUT' || !session) {
-            if (isMounted) {
-              setUser(null);
-              setIsAuthenticated(false);
+            // Someone else may have signed in since.
+            if (isMounted && !sessionUserId.current) {
+              showMember(null);
               setLoadingSession(false);
             }
           }
@@ -497,8 +517,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (data.user) {
         markPendingLogin();
         const profile = await fetchUserProfile(data.user);
-        setUser(profile);
-        setIsAuthenticated(true);
+        if (sessionUserId.current === data.user.id) showMember(profile);
         return { success: true };
       }
       return { success: false, error: 'Unable to authenticate user session.' };
@@ -548,8 +567,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Trigger handle_new_user (migration 004) is the authoritative single creator
         // of public.profiles and public.user_private_details.
         const profile = await fetchUserProfile(data.user);
-        setUser(profile);
-        setIsAuthenticated(true);
+        if (sessionUserId.current === data.user.id) showMember(profile);
         return { success: true, user: data.user };
       }
       return { success: false, error: 'Failed to create user account.' };
@@ -613,6 +631,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (error) {
             throw new Error(error.message);
           }
+          forget('profile');
         }
       } catch (e: any) {
         console.error('Update profile error:', e);
@@ -633,47 +652,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Confirm terms error:', error.message);
       return { success: false, error: 'Could not save your confirmation. Check your connection and try again.' };
     }
+    forget('private-details');
     setUser((prev) => (prev ? { ...prev, terms_required: false } : null));
     return { success: true };
   };
 
   const logout = async (): Promise<void> => {
-    // 0. Purge all user cached entities from localStorage so the next user on this device never sees them
-    try {
-      clearAllUserLocalCache(user?.id);
-    } catch (_) {}
-
-    // 1. Reset per-tab sign-in markers
     clearPendingLogin();
-
-    // 2. Clear TanStack Query server cache to prevent private data leakage
-    try {
-      queryClient.clear();
-    } catch (_) {}
-
-    // 3. Reset Zustand navigation and modal state
-    try {
-      useNavigationStore.getState().reset();
-    } catch (_) {}
-
-    // 4. Disconnect Socket.IO client
-    try {
-      disconnectSocket();
-    } catch (_) {}
-
-    // 5. Sign out from Supabase Auth
+    // Needs the login that is about to end.
+    await unsubscribeFromPush(user?.id);
     if (isSupabaseConfigured) {
-      try {
-        await supabase.auth.signOut();
-      } catch (e) {
-        console.warn('Supabase signOut notice:', e);
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        // Without a connection the server cannot be told, but this browser must not stay signed in.
+        console.warn('[Auth] Signing out on this device only:', error.message);
+        await supabase.auth.signOut({ scope: 'local' });
       }
     }
-
-    // 6. Reset local state
-    setIsAuthenticated(false);
+    sessionUserId.current = null;
+    showMember(null);
     setIsResettingPassword(false);
-    setUser(null);
     setAuthRoute('login');
     setOauthError('');
     setLoadingSession(false);

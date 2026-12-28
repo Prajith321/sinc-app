@@ -1,8 +1,9 @@
 import { searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
-import { checkBlockStatus, isBlockedSync } from './blockService';
-import { resolveFollowStatus } from './followStatus';
+import { checkBlockStatus, checkBlockStatuses, isBlockedSync } from './blockService';
+import { resolveFollowStatus, FollowStatus } from './followStatus';
+import { forgetProfiles } from './cachedRead';
 
 // In-memory reactive state for mock mode & fallback state
 let localFollowRequests: any[] = [
@@ -13,6 +14,7 @@ let localFollowRequests: any[] = [
 
 const listeners = new Set<() => void>();
 const notifyListeners = () => {
+  forgetProfiles();
   listeners.forEach((fn) => fn());
 };
 
@@ -24,12 +26,16 @@ export const subscribeToLocalState = (fn: () => void): (() => boolean) => {
 // ==========================================
 // SEARCH PROFILES SERVICE
 // ==========================================
-export const searchProfiles = async (query: string = '', currentUserId: string = ''): Promise<any[]> => {
+export const searchProfiles = async (query: string = '', currentUserId: string = '', limit = 50): Promise<any[]> => {
   const qClean = searchTerm(query.replace(/^@/, '').toLowerCase());
 
   if (isSupabaseConfigured) {
     try {
-      let req = supabase.from('profiles').select('id, name, username, role, bio, avatar_url, skills, domains');
+      let req = supabase
+        .from('profiles')
+        .select('id, name, username, role, bio, avatar_url, skills, domains')
+        .order(qClean ? 'name' : 'created_at')
+        .limit(limit);
       if (qClean) {
         req = req.or(`name.ilike.%${qClean}%,username.ilike.%${qClean}%,role.ilike.%${qClean}%`);
       }
@@ -71,104 +77,67 @@ export const searchProfiles = async (query: string = '', currentUserId: string =
 // ==========================================
 // FOLLOW REQUEST SERVICE
 // ==========================================
-export const getFollowStatus = async (
-  currentUserId: string | null | undefined,
-  targetUserId: string | null | undefined
-): Promise<any> => {
-  if (!currentUserId || !targetUserId || currentUserId === targetUserId) {
-    return { status: 'self', request: null };
-  }
+export interface FollowInfo {
+  status: FollowStatus | 'self' | 'blocked_by_me';
+  request: any | null;
+  isBlocked?: boolean;
+  blockedByMe?: boolean;
+  blockedByTarget?: boolean;
+}
 
-  // Check if a block exists between the two users
-  const blockInfo = await checkBlockStatus(currentUserId, targetUserId);
-  if (blockInfo.isBlocked) {
-    if (blockInfo.blockedByMe) {
-      return { status: 'blocked_by_me', isBlocked: true, blockedByMe: true, request: null };
-    }
-    return { status: 'none', isBlocked: true, blockedByTarget: true, request: null };
-  }
-
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('follow_requests')
-        .select('*')
-        .or(`and(follower_user_id.eq.${currentUserId},following_user_id.eq.${targetUserId}),and(follower_user_id.eq.${targetUserId},following_user_id.eq.${currentUserId})`);
-
-      if (!error && data) return resolveFollowStatus(data, currentUserId);
-    } catch (e) {
-      console.warn('Supabase getFollowStatus error:', e);
-    }
-  }
-
-  // Local fallback state
-  const req = localFollowRequests.find(
-    (r) =>
-      (r.follower_user_id === currentUserId && r.following_user_id === targetUserId) ||
-      (r.follower_user_id === targetUserId && r.following_user_id === currentUserId)
-  );
-
-  if (!req) return { status: 'none', request: null };
-  if (req.status === 'accepted') return { status: 'accepted', request: req };
-  if (req.status === 'pending') {
-    if (req.follower_user_id === currentUserId) return { status: 'pending_sent', request: req };
-    return { status: 'pending_received', request: req };
-  }
-  return { status: 'none', request: req };
-};
-
-// Batched follow status query across multiple user IDs
+/** What the Follow button should say for each of these people: two requests for the whole list. */
 export const getBatchFollowStatuses = async (
   currentUserId: string | null | undefined,
   targetUserIds: string[] = []
-): Promise<Record<string, string>> => {
-  if (!currentUserId || !targetUserIds || targetUserIds.length === 0) return {};
+): Promise<Record<string, FollowInfo>> => {
+  const statuses: Record<string, FollowInfo> = {};
+  if (!currentUserId) return statuses;
 
-  const statuses: Record<string, string> = {};
   targetUserIds.forEach((id) => {
-    statuses[id] = id === currentUserId ? 'self' : 'none';
+    statuses[id] = { status: id === currentUserId ? 'self' : 'none', request: null };
   });
+  const ids = Object.keys(statuses).filter((id) => id && id !== currentUserId);
+  if (ids.length === 0) return statuses;
 
-  const validTargetIds = targetUserIds.filter((id) => id && id !== currentUserId);
-  if (validTargetIds.length === 0) return statuses;
+  const list = ids.join(',');
+  const [blocks, follows] = await Promise.all([
+    checkBlockStatuses(currentUserId, ids),
+    isSupabaseConfigured
+      ? supabase
+          .from('follow_requests')
+          .select('*')
+          .or(
+            `and(follower_user_id.eq.${currentUserId},following_user_id.in.(${list})),and(following_user_id.eq.${currentUserId},follower_user_id.in.(${list}))`
+          )
+      : { data: localFollowRequests, error: null }
+  ]);
+  if (follows.error) console.warn('[socialService] getBatchFollowStatuses error:', follows.error.message);
 
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('follow_requests')
-        .select('id, follower_user_id, following_user_id, status')
-        .or(
-          `and(follower_user_id.eq.${currentUserId},following_user_id.in.(${validTargetIds.join(',')})),and(following_user_id.eq.${currentUserId},follower_user_id.in.(${validTargetIds.join(',')}))`
-        );
-
-      if (!error && data) {
-        validTargetIds.forEach((id) => {
-          const rows = data.filter((r: any) => r.follower_user_id === id || r.following_user_id === id);
-          statuses[id] = resolveFollowStatus(rows, currentUserId).status;
-        });
-        return statuses;
-      }
-    } catch (e) {
-      console.warn('[socialService] getBatchFollowStatuses error:', e);
+  ids.forEach((id) => {
+    const { isBlocked, blockedByMe } = blocks[id];
+    if (isBlocked) {
+      statuses[id] = blockedByMe
+        ? { status: 'blocked_by_me', isBlocked, blockedByMe, request: null }
+        : { status: 'none', isBlocked, blockedByTarget: true, request: null };
+      return;
     }
-  }
-
-  // Local fallback
-  validTargetIds.forEach((targetId) => {
-    const req = localFollowRequests.find(
-      (r) =>
-        (r.follower_user_id === currentUserId && r.following_user_id === targetId) ||
-        (r.follower_user_id === targetId && r.following_user_id === currentUserId)
+    const rows = (follows.data || []).filter(
+      (r: any) =>
+        (r.follower_user_id === currentUserId && r.following_user_id === id) ||
+        (r.follower_user_id === id && r.following_user_id === currentUserId)
     );
-    if (req) {
-      if (req.status === 'accepted') statuses[targetId] = 'accepted';
-      else if (req.status === 'pending') {
-        statuses[targetId] = req.follower_user_id === currentUserId ? 'pending_sent' : 'pending_received';
-      }
-    }
+    statuses[id] = resolveFollowStatus(rows, currentUserId);
   });
-
   return statuses;
+};
+
+/** The same for one person. */
+export const getFollowStatus = async (
+  currentUserId: string | null | undefined,
+  targetUserId: string | null | undefined
+): Promise<FollowInfo> => {
+  if (!currentUserId || !targetUserId) return { status: 'self', request: null };
+  return (await getBatchFollowStatuses(currentUserId, [targetUserId]))[targetUserId];
 };
 
 export const sendFollowRequest = async (currentUserId: string, targetUserId: string): Promise<any> => {
@@ -512,127 +481,3 @@ export const removeFollow = async (
   notifyListeners();
   return { success: true };
 };
-
-export const initGlobalPostsRealtime = (): void => {
-  // Deprecated: Realtime post events are authoritatively managed via postService.subscribeToPosts
-};
-
-export interface CreatePostSocialParams {
-  authorId: string;
-  authorName?: string;
-  authorRole?: string;
-  avatarUrl?: string | null;
-  title?: string;
-  content?: string;
-  domainId?: string;
-  mediaType?: string;
-  mediaUrl?: string | null;
-  codeSnippet?: string | null;
-  codeLanguage?: string | null;
-}
-
-export const createPost = async ({
-  authorId,
-  authorName,
-  authorRole,
-  avatarUrl,
-  title,
-  content,
-  domainId = 'tech',
-  mediaType = 'none',
-  mediaUrl = null,
-  codeSnippet: _codeSnippet = null,
-  codeLanguage: _codeLanguage = null
-}: CreatePostSocialParams): Promise<any> => {
-  if (!authorId || (!title && !content)) return null;
-
-  const effectiveType = mediaType === 'image' || mediaType === 'video' ? mediaType : mediaUrl ? 'image' : 'text';
-
-  const payload = {
-    user_id: authorId,
-    content: (content || title || '').trim(),
-    image_url: effectiveType === 'image' ? mediaUrl : null,
-    video_url: effectiveType === 'video' ? mediaUrl : null,
-    domain: (domainId || 'tech').toLowerCase(),
-    post_type: effectiveType
-  };
-
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('posts')
-        .insert([payload])
-        .select('*, profiles:user_id(id, name, role, avatar_url)')
-        .single();
-
-      if (!error && data) {
-        return {
-          id: data.id,
-          user_id: data.user_id,
-          author_id: data.user_id,
-          author: data.profiles?.name || authorName || 'User',
-          role: data.profiles?.role || authorRole || 'Member',
-          avatar_url: data.profiles?.avatar_url || avatarUrl || null,
-          title: data.content?.substring(0, 50) || title || 'Post',
-          content: data.content || content,
-          domain_id: data.domain || domainId,
-          mediaType: data.post_type || mediaType,
-          mediaUrl: data.image_url || data.video_url || mediaUrl,
-          created_at: data.created_at
-        };
-      }
-    } catch (e) {
-      console.warn('Supabase createPost exception:', e);
-    }
-  }
-
-  return null;
-};
-
-export const getUserPosts = async (userId: string, userObj: any = null): Promise<any[]> => {
-  if (!userId && !userObj) return [];
-  const targetId = userId || userObj?.id;
-
-  if (isSupabaseConfigured && targetId) {
-    try {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('*, profiles:user_id(id, name, role, avatar_url)')
-        .eq('user_id', targetId)
-        .order('created_at', { ascending: false });
-
-      if (!error && data) {
-        return data.map((p: any) => ({
-          id: p.id,
-          user_id: p.user_id,
-          author_id: p.user_id,
-          author: p.profiles?.name || userObj?.name || 'User',
-          role: p.profiles?.role || userObj?.role || 'Member',
-          avatar_url: p.profiles?.avatar_url || userObj?.avatar_url || null,
-          title: p.content?.substring(0, 50) || 'Post',
-          content: p.content || '',
-          domain_id: p.domain || 'tech',
-          mediaType: p.post_type || (p.image_url ? 'image' : p.video_url ? 'video' : 'none'),
-          mediaUrl: p.image_url || p.video_url || null,
-          created_at: p.created_at
-        }));
-      }
-    } catch (e) {
-      console.warn('Supabase getUserPosts exception:', e);
-    }
-  }
-
-  return [];
-};
-
-function formatTimeAgo(isoString: string | null | undefined): string {
-  if (!isoString) return 'Just now';
-  const diffMs = Date.now() - new Date(isoString).getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  return `${days}d`;
-}

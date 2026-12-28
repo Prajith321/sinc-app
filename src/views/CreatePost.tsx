@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { createPost as createPostService } from '../lib/postService';
+import { createPost as createPostService, type CreatePostMediaItem } from '../lib/postService';
 import { useCommunityTermsGate } from '../components/moderation/useCommunityTermsGate';
 import { FEED_CATEGORIES } from '../data/mockData';
 import Dialog from '../components/moderation/Dialog';
@@ -197,45 +197,30 @@ export default function CreatePost({
       return;
     }
 
-    if (!description.trim() && !content.trim() && selectedImages.length === 0 && !videoFile) {
-      setTextError('Write something, or attach a photo or video.');
+    const hasLink = mediaType === 'link' && linkUrl.trim();
+    const hasCode = mediaType === 'code' && codeSnippet.trim();
+    if (!description.trim() && !content.trim() && selectedImages.length === 0 && !videoFile && !hasLink && !hasCode) {
+      setTextError('Write something, or attach a photo, video, link or code.');
       contentRef.current?.focus();
       return;
     }
 
     setIsSubmitting(true);
     setUploadProgress({ active: true, percent: 10, text: 'Preparing media...' });
-    const postTitle = description.trim() || content.trim().substring(0, 50);
 
     try {
-      let preparedMediaItems: any[] = [];
-
-      if (mediaType === 'image' && selectedImages.length > 0) {
-        preparedMediaItems = selectedImages.map((img) => ({
-          file: img.file,
-          type: 'image',
-          previewUrl: img.previewUrl,
-          url: img.previewUrl
-        }));
-      } else if (mediaType === 'video' && videoFile) {
-        preparedMediaItems = [{
-          file: videoFile,
-          type: 'video',
-          previewUrl: videoPreview,
-          url: videoPreview
-        }];
-      }
+      const mediaItems: CreatePostMediaItem[] =
+        mediaType === 'image' ? selectedImages.map((img) => ({ file: img.file, type: 'image' }))
+        : mediaType === 'video' && videoFile ? [{ file: videoFile, type: 'video' }]
+        : [];
 
       const payload = {
-        authorId: user.id,
-        authorObj: user,
         domain: feedDomain,
-        content: content.trim() || description.trim(),
-        title: postTitle,
-        mediaType: mediaType === 'link' ? 'link' : mediaType === 'code' ? 'code' : mediaType,
-        mediaItems: preparedMediaItems,
+        content: content.trim(),
+        title: description.trim(),
+        mediaItems,
         layout: selectedImages.length > 1 ? layoutType : 'single',
-        mediaUrl: mediaType === 'link' ? linkUrl : null,
+        linkUrl: mediaType === 'link' ? linkUrl : null,
         codeSnippet: mediaType === 'code' ? codeSnippet : null,
         codeLanguage: mediaType === 'code' ? codeLanguage : null,
         is_private: isPrivate,
@@ -816,6 +801,7 @@ export default function CreatePost({
             {mediaType === 'code' && (
               <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <select
+                  aria-label="Code language"
                   value={codeLanguage}
                   onChange={(e) => setCodeLanguage(e.target.value)}
                   disabled={isSubmitting}
@@ -828,6 +814,7 @@ export default function CreatePost({
                   <option value="sql">SQL</option>
                 </select>
                 <textarea
+                  aria-label="Code"
                   rows={3}
                   placeholder="// Paste code snippet here..."
                   value={codeSnippet}

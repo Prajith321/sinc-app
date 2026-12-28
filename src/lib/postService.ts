@@ -1,3 +1,4 @@
+import { batchLoader, POST_MEDIA_BUCKET } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getCategoryMatchValues } from '../data/mockData';
 
@@ -38,13 +39,12 @@ export interface FormattedPost {
   media_type: string;
   media: PostMediaItem[];
   layout: string;
+  link_url: string | null;
   mediaUrl: string | null;
   media_url: string | null;
   image_url: string | null;
   video_url: string | null;
-  codeSnippet: string | null;
   code_snippet: string | null;
-  codeLanguage: string | null;
   code_language: string | null;
   is_private?: boolean;
   created_at: string;
@@ -52,19 +52,15 @@ export interface FormattedPost {
 };
 
 // ============================================================
-// FORMAT POST ROW (SUPPORTS BOTH NEW POST_MEDIA & LEGACY POSTS)
+// FORMAT POST ROW
 // ============================================================
-export const formatPostRow = (p: any, mediaRows: any[] = []): FormattedPost => {
+export const formatPostRow = (p: any): FormattedPost => {
   const userId = p.user_id || p.author_id;
   const userProf = p.profiles || p.profile || {};
 
   // Build normalized media items list
   let postMedia: PostMediaItem[] = [];
-  if (Array.isArray(mediaRows) && mediaRows.length > 0) {
-    postMedia = [...mediaRows].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
-  } else if (p.post_media && Array.isArray(p.post_media) && p.post_media.length > 0) {
-    postMedia = [...p.post_media].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
-  } else if (p.video_url) {
+  if (p.video_url) {
     postMedia = [{ id: 'legacy-video', media_type: 'video', media_url: p.video_url, display_order: 0, layout_type: 'single' }];
   } else if (p.image_url) {
     let parsed: any = null;
@@ -110,10 +106,9 @@ export const formatPostRow = (p: any, mediaRows: any[] = []): FormattedPost => {
     media_url: postMedia[0]?.media_url || p.image_url || p.video_url || null,
     image_url: p.image_url || (postMedia.find((m) => m.media_type === 'image')?.media_url || null),
     video_url: p.video_url || (postMedia.find((m) => m.media_type === 'video')?.media_url || null),
-    codeSnippet: p.code_snippet || p.codeSnippet || null,
-    code_snippet: p.code_snippet || p.codeSnippet || null,
-    codeLanguage: p.code_language || p.codeLanguage || null,
-    code_language: p.code_language || p.codeLanguage || null,
+    link_url: p.link_url || null,
+    code_snippet: p.code_snippet || null,
+    code_language: p.code_language || null,
     is_private: Boolean(p.is_private),
     created_at: p.created_at
   };
@@ -125,60 +120,24 @@ const attachPostMedia = async (postsList: any[]): Promise<FormattedPost[]> => {
   return postsList.map((p) => formatPostRow(p));
 };
 
-// Helper to convert File to base64 DataURL as rock-solid fallback
-const fileToDataUrl = (file: File): Promise<string | null> => {
-  return new Promise((resolve) => {
-    if (!file) return resolve(null);
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
-};
-
-// ============================================================
-// UPLOAD MEDIA FILE TO SUPABASE STORAGE
-// Unique path format: posts/<userId>/<postId>/<unique-id>.<ext>
-// ============================================================
-export const uploadPostMediaFile = async (
-  file: File,
-  userId: string,
-  postId: string
-): Promise<string | null> => {
-  if (!file || !userId || !postId) return null;
-
-  const rawExt = file.name ? file.name.split('.').pop()?.toLowerCase() : '';
-  const isVideo = file.type ? file.type.startsWith('video') : false;
-  const ext = rawExt || (isVideo ? 'mp4' : 'jpg');
-  const uniqueId = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-  const filePath = `posts/${userId}/${postId}/${uniqueId}.${ext}`;
-
-  try {
-    const clientToUse = supabase;
-    const { error } = await clientToUse.storage
-      .from('post-media')
-      .upload(filePath, file, {
-        cacheControl: '3600',
-        upsert: true
-      });
-
-    if (error) {
-      console.warn('[PostService] Storage upload error:', error);
-      return null;
-    }
-
-    return filePath;
-  } catch (e) {
-    console.warn('[PostService] Storage upload exception:', e);
-    return null;
+/**
+ * Uploads one picture or video and returns its path, which is what the post keeps. The bucket is private;
+ * usePostMediaUrls turns the path into an address for those who may see the post.
+ */
+async function uploadPostMediaFile(file: File, userId: string, postId: string): Promise<string> {
+  const ext = file.name.match(/\.([a-z0-9]{1,5})$/i)?.[1].toLowerCase() ?? (file.type.startsWith('video') ? 'mp4' : 'jpg');
+  const path = `posts/${userId}/${postId}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from(POST_MEDIA_BUCKET).upload(path, file, { cacheControl: '3600' });
+  if (error) {
+    console.error('[PostService] Storage upload error:', error);
+    throw new Error(`"${file.name}" could not be uploaded, so nothing was posted. ${/mime|type/i.test(error.message) ? 'Use a JPEG, PNG, WebP or GIF picture, or an MP4, MOV or WebM video.' : 'Check your connection and try again.'}`);
   }
-};
+  return path;
+}
 
 export interface CreatePostMediaItem {
-  file?: File;
-  type?: 'image' | 'video' | string;
-  previewUrl?: string;
-  url?: string;
+  file: File;
+  type: 'image' | 'video';
 }
 
 export interface CreatePostParams {
@@ -186,8 +145,9 @@ export interface CreatePostParams {
   domain?: string;
   content?: string;
   title?: string;
-  mediaType?: string;
-  mediaUrl?: string | null;
+  /** A picture that already has an address, such as a project's. */
+  imageUrl?: string | null;
+  linkUrl?: string | null;
   mediaItems?: CreatePostMediaItem[];
   layout?: string;
   codeSnippet?: string | null;
@@ -197,164 +157,89 @@ export interface CreatePostParams {
 }
 
 // ==========================================
-// 1. CREATE POST (SUPPORTS 1-5 IMAGES & VIDEOS)
+// 1. CREATE POST (1-5 IMAGES, A VIDEO, A LINK OR CODE)
 // ==========================================
+/** Uploads first and then writes the whole post at once, so a failed upload never leaves half a post behind. */
 export const createPost = async ({
-  authorId: _authorId,
   domain,
   content,
   title = '',
-  mediaType = 'text',
-  mediaUrl = null,
-  mediaItems = [], // Array of { file, type: 'image'|'video', previewUrl, url }
-  layout = 'single', // 'single' | 'collage' | 'carousel'
-  codeSnippet: _codeSnippet = null,
-  codeLanguage: _codeLanguage = null,
+  imageUrl = null,
+  linkUrl = null,
+  mediaItems = [],
+  layout = 'single',
+  codeSnippet = null,
+  codeLanguage = null,
   is_private = false,
   onProgress = null
 }: CreatePostParams): Promise<FormattedPost> => {
-  const cleanDomain = (domain || 'tech').toLowerCase();
-  const cleanContent = (content || title || '').trim();
+  // The title has no column of its own; it is the first line.
+  const heading = title.trim();
+  const body = (content || '').trim();
+  const text = heading && !body.startsWith(heading) ? [heading, body].filter(Boolean).join('\n\n') : body;
+  const link = linkUrl?.trim() || null;
+  const code = codeSnippet?.trim() ? codeSnippet : null;
 
-  const hasMedia = (mediaItems && mediaItems.length > 0) || !!mediaUrl;
-  if (!cleanContent && !hasMedia) {
+  if (!text && !mediaItems.length && !imageUrl && !link && !code) {
     throw new Error('Post content cannot be empty.');
   }
-
-  // Authenticate user
-  const { data: { user: authenticatedUser }, error: authError } = await supabase.auth.getUser();
-  if (authError) {
-    console.error('[PostService] Auth getUser error:', authError);
+  if (link && !/^https?:\/\/\S+$/i.test(link)) {
+    throw new Error('The link must start with http:// or https://.');
   }
 
-  if (!authenticatedUser || !authenticatedUser.id) {
-    throw new Error('Please log in before creating a post.');
-  }
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError) console.error('[PostService] Auth getUser error:', authError);
+  if (!user) throw new Error('Please log in before creating a post.');
 
-  // Determine effective post type
-  let effectiveType = mediaType;
-  if (mediaItems.length > 0) {
-    effectiveType = mediaItems.some((m) => m.type === 'video') ? 'video' : 'image';
-  } else if (mediaUrl) {
-    effectiveType = mediaType === 'video' ? 'video' : 'image';
-  }
-
-  // Step A: Insert the main post record into public.posts
-  const initialPayload = {
-    user_id: authenticatedUser.id,
-    content: cleanContent,
-    image_url: null as string | null,
-    video_url: null as string | null,
-    domain: cleanDomain,
-    post_type: effectiveType,
-    is_private: Boolean(is_private)
+  const id = crypto.randomUUID();
+  const media: PostMediaItem[] = [];
+  const removeUploads = async () => {
+    if (!media.length) return;
+    const { error } = await supabase.storage.from(POST_MEDIA_BUCKET).remove(media.map((m) => m.media_url));
+    if (error) console.warn('[PostService] Files of an unpublished post were left in storage:', error.message);
   };
 
-  const { data: newPost, error: insertError } = await supabase
-    .from('posts')
-    .insert([initialPayload])
-    .select('*, profiles:user_id(id, name, username, role, avatar_url)')
-    .single();
-
-  if (insertError) {
-    console.error('[PostService] Supabase INSERT failed:', insertError);
-    throw new Error(insertError.message || 'Supabase INSERT failed.');
-  }
-
-  if (!newPost) {
-    throw new Error('Post insertion returned empty response from database.');
-  }
-
-  // Step B: Upload media items (with progress reporting)
-  const uploadedMedia: any[] = [];
-  if (mediaItems && mediaItems.length > 0) {
-    const total = mediaItems.length;
-    for (let i = 0; i < total; i++) {
-      const item = mediaItems[i];
-      let finalUrl = item.url;
-
-      if (item.file) {
-        if (onProgress) {
-          const pct = Math.round(((i) / total) * 90) + 10;
-          onProgress(pct, `Uploading ${item.type === 'video' ? 'video' : `image ${i + 1} of ${total}`}...`);
-        }
-        const uploadedUrl = await uploadPostMediaFile(item.file, authenticatedUser.id, newPost.id);
-        if (uploadedUrl) {
-          finalUrl = uploadedUrl;
-        } else {
-          // If storage upload fails, fallback to persistent Base64 DataURL (never dead blob)
-          const fallbackDataUrl = await fileToDataUrl(item.file);
-          finalUrl = fallbackDataUrl || item.url || item.previewUrl;
-        }
-      }
-
-      uploadedMedia.push({
-        post_id: newPost.id,
-        media_type: item.type || 'image',
-        media_url: finalUrl,
+  try {
+    for (const [i, item] of mediaItems.entries()) {
+      onProgress?.(Math.round((i / mediaItems.length) * 90) + 10, `Uploading ${item.type === 'video' ? 'video' : `image ${i + 1} of ${mediaItems.length}`}...`);
+      media.push({
+        media_type: item.type,
+        media_url: await uploadPostMediaFile(item.file, user.id, id),
         display_order: i,
-        layout_type: layout || (mediaItems.length > 1 ? 'collage' : 'single')
+        layout_type: layout
       });
     }
-    if (onProgress) onProgress(100, 'Finishing up...');
-  } else if (mediaUrl) {
-    uploadedMedia.push({
-      post_id: newPost.id,
-      media_type: effectiveType === 'video' ? 'video' : 'image',
-      media_url: mediaUrl,
-      display_order: 0,
-      layout_type: 'single'
-    });
-  }
+    if (media.length) onProgress?.(100, 'Finishing up...');
 
-  console.log('Post media:', {
-    postId: newPost.id,
-    media: uploadedMedia
-  });
-
-  // Step C: Insert normalized post_media rows into public.post_media
-  let createdMediaRows: any[] = [];
-  if (uploadedMedia.length > 0) {
-    try {
-      const { data: pmData, error: pmErr } = await supabase
-        .from('post_media')
-        .insert(uploadedMedia)
-        .select('*');
-
-      if (!pmErr && pmData) {
-        createdMediaRows = pmData;
-      } else if (pmErr) {
-        console.warn('[PostService] post_media insert notice (fallback to JSON):', pmErr.message);
-      }
-    } catch (e) {
-      console.warn('[PostService] post_media insert exception:', e);
+    const video = media.find((m) => m.media_type === 'video');
+    const image = media.length > 1 ? JSON.stringify(media) : media[0]?.media_type === 'image' ? media[0].media_url : imageUrl;
+    const { data: newPost, error } = await supabase
+      .from('posts')
+      .insert({
+        id,
+        user_id: user.id,
+        content: text,
+        image_url: image,
+        video_url: video?.media_url ?? null,
+        link_url: link,
+        code_snippet: code,
+        code_language: code ? codeLanguage : null,
+        domain: (domain || 'tech').toLowerCase(),
+        post_type: video ? 'video' : image ? 'image' : link ? 'link' : code ? 'code' : 'text',
+        is_private
+      })
+      .select('*, profiles:user_id(id, name, username, role, avatar_url)')
+      .single();
+    if (error) {
+      console.error('[PostService] Supabase INSERT failed:', error);
+      throw new Error(error.message);
     }
-
-    // Step D: Update posts table for backward compatibility & persistence across refresh
-    const firstImg = uploadedMedia.find((m) => m.media_type === 'image');
-    const firstVid = uploadedMedia.find((m) => m.media_type === 'video');
-
-    // If multiple images, store the JSON array in image_url so all images persist across reloads
-    const imageUrlPayload = uploadedMedia.length > 1
-      ? JSON.stringify(uploadedMedia)
-      : (firstImg ? firstImg.media_url : null);
-
-    try {
-      await supabase
-        .from('posts')
-        .update({
-          image_url: imageUrlPayload,
-          video_url: firstVid ? firstVid.media_url : null
-        })
-        .eq('id', newPost.id);
-    } catch (e) {
-      console.warn('[PostService] Legacy column update notice:', e);
-    }
+    notifyListeners();
+    return formatPostRow(newPost);
+  } catch (err) {
+    await removeUploads();
+    throw err;
   }
-
-  const formattedPost = formatPostRow(newPost, createdMediaRows.length > 0 ? createdMediaRows : uploadedMedia);
-  notifyListeners();
-  return formattedPost;
 };
 
 // ==========================================
@@ -558,6 +443,16 @@ export const getPostById = async (postId: string): Promise<FormattedPost | null>
   return null;
 };
 
+/** For posts shared in a chat: all those on screen are read in one request. */
+export const getSharedPost = batchLoader<FormattedPost>(async (ids) => {
+  const { data, error } = await supabase
+    .from('posts')
+    .select('*, profiles:user_id(id, name, username, role, avatar_url)')
+    .in('id', ids);
+  if (error) throw error;
+  return new Map((data || []).map((p: any) => [p.id, formatPostRow(p)]));
+});
+
 // ==========================================
 // 7. DELETE POST FROM PUBLIC.POSTS (OWNER ONLY)
 // ==========================================
@@ -620,7 +515,6 @@ export const deletePost = async (
 
       if (filePathsToRemove.length > 0) {
         await clientToUse.storage.from('post-media').remove(filePathsToRemove);
-        console.log('[PostService] Post storage media cleaned up:', filePathsToRemove);
       }
     }
   } catch (storageErr) {
@@ -643,7 +537,6 @@ export const updatePost = async (
     content?: string;
     domain?: string;
     is_private?: boolean;
-    title?: string;
   }
 ): Promise<FormattedPost> => {
   if (!postId) throw new Error('Post ID is required for editing.');
@@ -667,7 +560,6 @@ export const updatePost = async (
   if (updates.content !== undefined) payload.content = updates.content.trim();
   if (updates.domain !== undefined) payload.domain = updates.domain.toLowerCase();
   if (updates.is_private !== undefined) payload.is_private = updates.is_private;
-  if (updates.title !== undefined) payload.title = updates.title;
 
   const { data: updatedPost, error: updateError } = await supabase
     .from('posts')

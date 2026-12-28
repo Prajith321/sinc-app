@@ -3,11 +3,14 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
+import { DOMAINS } from '@sinc/shared';
 import { adminCall, adminKey } from '../api';
 import { useAdminTitle } from '../Authenticator';
+import { Bars, Columns, type Unit } from '../charts';
 import { useAdmin } from '../context';
-import type { Dashboard, OpenOperation } from '../types';
-import { ActionDialog, LoadError, Loading, PageHead } from '../ui';
+import type { Compared, Dashboard, OpenOperation } from '../types';
+import { ActionDialog, LoadError, Loading, PageHead, Person } from '../ui';
 import { age, formatDateTime, hoursSince, TYPE_NAME, WORK_NAME } from '../words';
 import { NoAccess } from './NoAccess';
 
@@ -69,26 +72,104 @@ function Unfinished() {
   );
 }
 
+/** Members who asked for the verified badge, longest waiting first. */
+function BadgeRequests({ requests }: { requests: NonNullable<Dashboard['verification']> }) {
+  if (requests.waiting === 0) return null;
+  return (
+    <section>
+      <h2>{requests.waiting === 1 ? '1 member asks' : `${requests.waiting.toLocaleString()} members ask`} for the verified badge</h2>
+      <ul className="adm-list">
+        {requests.oldest.map(({ person, at }) => (
+          <li key={person.id} className="adm-row adm-spread">
+            <Person username={person.username} name={person.name} avatarUrl={person.avatar_url} />
+            <span className="adm-badge-ask"><span className="adm-small">asked {age(at)} ago</span><Link className="sinc-btn sinc-btn-secondary" href={`/admin/members/${person.id}`}>Decide<span className="adm-heard"> about @{person.username}</span></Link></span>
+          </li>
+        ))}
+      </ul>
+      {requests.waiting > requests.oldest.length && <p className="adm-small adm-under">The {requests.oldest.length} oldest are shown.</p>}
+    </section>
+  );
+}
+
+function difference(now: number, before: number, name: string): string {
+  if (now === before) return `same as ${name}`;
+  return `${Math.abs(now - before).toLocaleString()} ${now > before ? 'more' : 'fewer'} than ${name}`;
+}
+
+/** A total, and how it grew today, this week and this month. */
+function Growth({ title, total, added }: { title: string; total: number; added: Compared }) {
+  const periods: [string, number, string][] = [
+    ['Today', added.today, difference(added.today, added.yesterday, 'yesterday')],
+    ['Last 7 days', added.week, difference(added.week, added.week_before, 'the 7 days before')],
+    ['Last 30 days', added.month, difference(added.month, added.month_before, 'the 30 days before')],
+  ];
+  return (
+    <section className="adm-growth">
+      <h2>{title}</h2>
+      <p className="adm-total"><strong>{total.toLocaleString()}</strong> in total</p>
+      <dl>
+        {periods.map(([name, n, text]) => <div key={name}><dt>{name}</dt><dd>{n > 0 && '+'}{n.toLocaleString()}</dd><dd className="adm-small">{text}</dd></div>)}
+      </dl>
+    </section>
+  );
+}
+
+const UNITS: [Unit, string, string][] = [['day', 'Daily', 'per day, last 30 days'], ['week', 'Weekly', 'per week, last 12 weeks'], ['month', 'Monthly', 'per month, last 12 months']];
+
 export function OverviewPage() {
   const { can } = useAdmin();
+  const [unit, setUnit] = useState<Unit>('day');
   useAdminTitle('Overview');
-  const overview = useQuery({ queryKey: adminKey('dashboard'), queryFn: () => adminCall<Dashboard>('dashboard', {}), enabled: can('view_dashboard'), staleTime: 60_000 });
+  const overview = useQuery({
+    queryKey: adminKey('dashboard'),
+    queryFn: () => adminCall<Dashboard>('dashboard', { p_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    enabled: can('view_dashboard'), staleTime: 60_000, refetchInterval: 60_000,
+  });
   if (!can('view_dashboard')) return <NoAccess />;
   if (overview.isPending) return <><PageHead title="Overview" /><Loading rows={5} label="Loading the overview" /></>;
-  if (overview.isError) return <><PageHead title="Overview" /><LoadError error={overview.error} onRetry={() => overview.refetch()} /></>;
+  // Figures that were loaded stay on the page when a later refresh fails; the line under the title says how old they are.
+  if (!overview.data) return <><PageHead title="Overview" /><LoadError error={overview.error} onRetry={() => overview.refetch()} /></>;
   const d = overview.data;
-  const week: [string, number][] = [['New members', d.new_members], ['Members seen', d.active_members], ['Posts', d.posts]];
+  const per = UNITS.find(([u]) => u === unit)![2];
+  const steps = d.over_time[unit];
+  const activity: [string, number][] = [
+    ['Members seen today', d.seen.today], ['Seen in 7 days', d.seen.week], ['Seen in 30 days', d.seen.month], ['Comments', d.totals.comments],
+    ['Likes', d.totals.likes], ['Messages', d.totals.messages], ['Stories live now', d.totals.stories], ['Verified members', d.totals.verified], ['Suspended now', d.suspended],
+  ];
   return (
     <div className="adm-overview">
-      <PageHead title="Overview" />
+      <PageHead title="Overview" intro={`${overview.isError ? 'Could not refresh. ' : ''}Figures from ${formatDateTime(new Date(overview.dataUpdatedAt).toISOString())}.`}>
+        <button type="button" className="sinc-btn sinc-btn-secondary" onClick={() => void overview.refetch()} disabled={overview.isFetching}><RefreshCw size={16} aria-hidden /> Refresh</button>
+      </PageHead>
       {d.reports && <DayLine reports={d.reports} />}
       <Unfinished />
+      {d.verification && <BadgeRequests requests={d.verification} />}
+      <div className="adm-pair">
+        <Growth title="Members" total={d.totals.members} added={d.joined} />
+        <Growth title="Posts" total={d.totals.posts} added={d.posted} />
+      </div>
+      <section aria-label="Over time">
+        <div className="adm-spread adm-over-time">
+          <h2>Over time</h2>
+          <div className="adm-choice" role="group" aria-label="Show new members and posts">
+            {UNITS.map(([u, name]) => <button key={u} type="button" aria-pressed={u === unit} onClick={() => setUnit(u)}>{name}</button>)}
+          </div>
+        </div>
+        <div className="adm-pair">
+          <Columns key={`members-${unit}`} title={`New members ${per}`} unit={unit} one="new member" many="new members" steps={steps.map((s) => ({ from: s.from, n: s.members }))} />
+          <Columns key={`posts-${unit}`} title={`Posts ${per}`} unit={unit} one="post" many="posts" steps={steps.map((s) => ({ from: s.from, n: s.posts }))} />
+        </div>
+      </section>
       <section>
-        <h2>Last 7 days</h2>
+        <h2>Activity</h2>
         <dl className="adm-week">
-          {week.map(([name, n]) => <div key={name}><dt>{name}</dt><dd>{n.toLocaleString()}</dd></div>)}
-          <div><dt>Suspended now</dt><dd>{d.suspended.toLocaleString()}</dd></div>
+          {activity.map(([name, n]) => <div key={name}><dt>{name}</dt><dd>{n.toLocaleString()}</dd></div>)}
         </dl>
+      </section>
+      <section>
+        <h2>Posts by hub, last 30 days</h2>
+        {d.hubs.length === 0 ? <p className="adm-small">Nobody posted in the last 30 days.</p>
+          : <Bars rows={d.hubs.map((h) => ({ id: h.id, name: DOMAINS.find((x) => x.id === h.id)?.name ?? h.id.replaceAll('_', ' '), n: h.posts }))} />}
       </section>
       <p><Link className="sinc-btn sinc-btn-secondary" href="/admin/members">Find a member</Link></p>
     </div>

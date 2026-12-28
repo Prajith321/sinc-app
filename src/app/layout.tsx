@@ -13,7 +13,6 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { BRAND } from '@sinc/shared';
 import { ToastProvider } from '@/context/ToastContext';
-import SocketInitializer from '@/components/common/SocketInitializer';
 import ErrorBoundary from '@/components/common/ErrorBoundary';
 import { siteUrl } from '@/lib/site';
 
@@ -94,7 +93,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AuthProvider>
               <ThemeProvider>
                 <ToastProvider>
-                  <SocketInitializer />
                   {children}
                 </ToastProvider>
               </ThemeProvider>

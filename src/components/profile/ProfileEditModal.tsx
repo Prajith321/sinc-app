@@ -4,7 +4,8 @@ import { normalizePrivacySettings } from '../../lib/privacySettings';
 import LocationSelector from './LocationSelector';
 import SkillMultiSelect from './SkillMultiSelect';
 import { validateLocationFields, NormalizedLocation } from '../../lib/locationService';
-import { calculateAge, uploadProfilePhoto } from '../../lib/profileService';
+import { calculateAge } from '../../lib/profileService';
+import { usePhotoUpload } from '../../lib/usePhotoUpload';
 import { SKILL_OPTIONS } from '../../data/skillsData';
 
 const POPULAR_LANGUAGES = [
@@ -112,45 +113,9 @@ export default function ProfileEditModal({
   const [error, setError] = useState<string | null>(null);
   const [locationErrors, setLocationErrors] = useState<Record<string, string>>({});
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setError('Photo must be less than 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => setAvatarUrl(reader.result as string);
-      reader.readAsDataURL(file);
-
-      try {
-        const uploaded = await uploadProfilePhoto(file, profileUser?.id, 'avatar');
-        if (uploaded) setAvatarUrl(uploaded);
-      } catch (err) {
-        console.warn('[ProfileEditModal] Avatar upload error:', err);
-      }
-    }
-  };
-
-  const handleProfessionalPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setError('Professional photo must be less than 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => setProfessionalPhotoUrl(reader.result as string);
-      reader.readAsDataURL(file);
-
-      try {
-        const uploaded = await uploadProfilePhoto(file, profileUser?.id, 'professional');
-        if (uploaded) setProfessionalPhotoUrl(uploaded);
-      } catch (err) {
-        console.warn('[ProfileEditModal] Professional photo upload error:', err);
-      }
-    }
-  };
+  const avatarUpload = usePhotoUpload(profileUser?.id, 'avatar', setAvatarUrl, setError);
+  const professionalUpload = usePhotoUpload(profileUser?.id, 'professional', setProfessionalPhotoUrl, setError);
+  const uploading = avatarUpload.uploading || professionalUpload.uploading;
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -393,7 +358,7 @@ export default function ProfileEditModal({
                         Remove
                       </button>
                     )}
-                    <input type="file" ref={fileInputRef} onChange={handlePhotoUpload} accept="image/*" style={{ display: 'none' }} />
+                    <input type="file" ref={fileInputRef} onChange={avatarUpload.onChange} accept="image/*" style={{ display: 'none' }} />
                   </div>
                 </div>
 
@@ -457,7 +422,7 @@ export default function ProfileEditModal({
                         Remove
                       </button>
                     )}
-                    <input type="file" ref={professionalPhotoInputRef} onChange={handleProfessionalPhotoUpload} accept="image/*" style={{ display: 'none' }} />
+                    <input type="file" ref={professionalPhotoInputRef} onChange={professionalUpload.onChange} accept="image/*" style={{ display: 'none' }} />
                   </div>
                 </div>
               </>
@@ -703,8 +668,8 @@ export default function ProfileEditModal({
             <button type="button" onClick={onClose} disabled={isSubmitting} style={{ padding: '10px 18px', borderRadius: '10px', backgroundColor: 'var(--bg-surface-secondary)', border: '1px solid var(--sinc-border-strong)', color: 'var(--text-secondary)', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
               Cancel
             </button>
-            <button type="submit" disabled={isSubmitting} style={{ padding: '10px 22px', borderRadius: '10px', backgroundColor: 'var(--sinc-brand)', border: 'none', color: '#ffffff', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
-              {isSubmitting ? 'Saving...' : 'Save Changes'}
+            <button type="submit" disabled={isSubmitting || uploading} style={{ padding: '10px 22px', borderRadius: '10px', backgroundColor: 'var(--sinc-brand)', border: 'none', color: '#ffffff', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
+              {uploading ? 'Uploading photo...' : isSubmitting ? 'Saving...' : 'Save Changes'}
             </button>
           </div>
         </form>

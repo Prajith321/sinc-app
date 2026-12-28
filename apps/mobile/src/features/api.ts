@@ -3,7 +3,8 @@
  * shapes as the website's services (src/lib/postService.ts, src/messaging/*), so a user
  * sees identical data on web, Android and iOS.
  */
-import { getCategoryMatchValues, searchTerm } from '@sinc/shared';
+import { useQuery } from '@tanstack/react-query';
+import { batchLoader, extractPostMediaPath, getCategoryMatchValues, POST_MEDIA_URL_SECONDS, postMediaSigner, searchTerm } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
 
 export interface Author {
@@ -19,6 +20,8 @@ export interface FeedPost {
   user_id: string;
   content: string;
   image_url: string | null;
+  link_url: string | null;
+  code_snippet: string | null;
   domain: string | null;
   created_at: string;
   author: Author | null;
@@ -30,27 +33,44 @@ export interface FeedPost {
 
 const PAGE_SIZE = 20;
 const AUTHOR = 'author:profiles!posts_user_id_fkey(id, name, username, role, avatar_url)';
+const POST_COLUMNS = `id, user_id, content, image_url, link_url, code_snippet, domain, created_at, ${AUTHOR}, post_likes(count), post_comments(count)` as const;
 
-/** `image_url` holds a URL, or (legacy rows) a JSON array of media objects. Return the first image URL. */
+/** `image_url` holds a path or address, or for several pictures a JSON array of media objects. Returns the first picture. */
 export function firstImage(imageUrl: string | null): string | null {
   if (!imageUrl) return null;
   const v = imageUrl.trim();
   if (v.startsWith('[')) {
     try {
-      const arr = JSON.parse(v) as ({ url?: string; type?: string } | string)[];
-      const first = arr.find((m) => (typeof m === 'string' ? true : !m.type || m.type.startsWith('image')));
-      return typeof first === 'string' ? first : first?.url ?? null;
+      const arr = JSON.parse(v) as { media_url?: string; media_type?: string }[];
+      return arr.find((m) => m.media_type !== 'video')?.media_url ?? null;
     } catch {
       return null;
     }
   }
-  return /^https?:\/\//.test(v) ? v : null;
+  return v;
+}
+
+const signPostMedia = postMediaSigner(supabase);
+
+/** The address to show a post's picture under. Uploaded pictures are private, so theirs works for an hour. */
+export function usePostImage(imageUrl: string | null): string | null {
+  const image = firstImage(imageUrl);
+  const path = extractPostMediaPath(image);
+  const { data } = useQuery({
+    queryKey: ['post-media', path],
+    queryFn: () => signPostMedia(path!),
+    enabled: !!path,
+    staleTime: (POST_MEDIA_URL_SECONDS - 300) * 1000,
+    gcTime: (POST_MEDIA_URL_SECONDS - 300) * 1000,
+  });
+  if (path) return data ?? null;
+  return image && /^https?:\/\//.test(image) ? image : null;
 }
 
 export async function fetchFeed(params: { userId: string; category: string; before?: string }): Promise<FeedPost[]> {
   let q = supabase
     .from('posts')
-    .select(`id, user_id, content, image_url, domain, created_at, ${AUTHOR}, post_likes(count), post_comments(count)`)
+    .select(POST_COLUMNS)
     .order('created_at', { ascending: false })
     .limit(PAGE_SIZE);
   const values = getCategoryMatchValues(params.category);
@@ -58,23 +78,7 @@ export async function fetchFeed(params: { userId: string; category: string; befo
   if (params.before) q = q.lt('created_at', params.before);
   const { data, error } = await q;
   if (error) throw error;
-  const rows = (data ?? []) as unknown as (Omit<FeedPost, 'like_count' | 'comment_count' | 'liked_by_me' | 'saved_by_me'> & { post_likes: { count: number }[]; post_comments: { count: number }[] })[];
-  const ids = rows.map((r) => r.id);
-  const [likes, saves] = ids.length
-    ? await Promise.all([
-        supabase.from('post_likes').select('post_id').eq('user_id', params.userId).in('post_id', ids),
-        supabase.from('post_saves').select('post_id').eq('user_id', params.userId).in('post_id', ids),
-      ])
-    : [{ data: [] }, { data: [] }];
-  const liked = new Set((likes.data ?? []).map((l: { post_id: string }) => l.post_id));
-  const saved = new Set((saves.data ?? []).map((s: { post_id: string }) => s.post_id));
-  return rows.map(({ post_likes, post_comments, ...r }) => ({
-    ...r,
-    like_count: post_likes?.[0]?.count ?? 0,
-    comment_count: post_comments?.[0]?.count ?? 0,
-    liked_by_me: liked.has(r.id),
-    saved_by_me: saved.has(r.id),
-  }));
+  return decorate((data ?? []) as unknown as PostRow[], params.userId);
 }
 
 /**
@@ -86,18 +90,16 @@ export async function fetchFeed(params: { userId: string; category: string; befo
 async function notifyAuthor(authorId: string | undefined, actorId: string, postId: string, kind: 'like' | 'comment', content?: string) {
   if (!authorId || authorId === actorId) return;
   const excerpt = content ? `${content.slice(0, 30)}${content.length > 30 ? '...' : ''}` : '';
-  await supabase
-    .from('notifications')
-    .insert({
-      recipient_id: authorId,
-      actor_id: actorId,
-      type: kind === 'like' ? 'post_like' : 'post_comment',
-      title: kind === 'like' ? 'Post Liked' : 'New Comment',
-      message: kind === 'like' ? 'liked your post' : `commented: "${excerpt}"`,
-      entity_type: 'post',
-      entity_id: postId,
-    })
-    .then(() => undefined, () => undefined);
+  const { error } = await supabase.from('notifications').insert({
+    recipient_id: authorId,
+    actor_id: actorId,
+    type: kind === 'like' ? 'post_like' : 'post_comment',
+    title: kind === 'like' ? 'Post Liked' : 'New Comment',
+    message: kind === 'like' ? 'liked your post' : `commented: "${excerpt}"`,
+    entity_type: 'post',
+    entity_id: postId,
+  });
+  if (error) console.warn('Notification to the author not sent:', error.message);
 }
 
 export async function setLike(postId: string, userId: string, like: boolean, authorId?: string): Promise<void> {
@@ -149,20 +151,25 @@ export interface Comment {
   author: Author | null;
 }
 
-export async function fetchPost(postId: string, userId: string): Promise<FeedPost | null> {
-  const { data, error } = await supabase
-    .from('posts')
-    .select(`id, user_id, content, image_url, domain, created_at, ${AUTHOR}, post_likes(count), post_comments(count)`)
-    .eq('id', postId)
-    .maybeSingle();
+/** Any number of posts, with their counts and the viewer's own likes and saves, in three requests. */
+async function fetchPosts(ids: string[], viewerId: string): Promise<FeedPost[]> {
+  const { data, error } = await supabase.from('posts').select(POST_COLUMNS).in('id', ids);
   if (error) throw error;
-  if (!data) return null;
-  const r = data as unknown as FeedPost & { post_likes: { count: number }[]; post_comments: { count: number }[] };
-  const [{ data: like }, { data: save }] = await Promise.all([
-    supabase.from('post_likes').select('id').eq('post_id', postId).eq('user_id', userId).maybeSingle(),
-    supabase.from('post_saves').select('id').eq('post_id', postId).eq('user_id', userId).maybeSingle(),
-  ]);
-  return { ...r, like_count: r.post_likes?.[0]?.count ?? 0, comment_count: r.post_comments?.[0]?.count ?? 0, liked_by_me: !!like, saved_by_me: !!save };
+  return decorate((data ?? []) as unknown as PostRow[], viewerId);
+}
+
+export async function fetchPost(postId: string, userId: string): Promise<FeedPost | null> {
+  return (await fetchPosts([postId], userId))[0] ?? null;
+}
+
+let sharedPosts: { viewerId: string; load: (id: string) => Promise<FeedPost | null> } | null = null;
+
+/** For posts shared in a chat: all those on screen are read together. */
+export function fetchSharedPost(postId: string, viewerId: string): Promise<FeedPost | null> {
+  if (sharedPosts?.viewerId !== viewerId) {
+    sharedPosts = { viewerId, load: batchLoader(async (ids) => new Map((await fetchPosts(ids, viewerId)).map((p) => [p.id, p]))) };
+  }
+  return sharedPosts.load(postId);
 }
 
 export async function fetchComments(postId: string): Promise<Comment[]> {
@@ -230,8 +237,10 @@ export async function fetchProfile(userId: string): Promise<FullProfile | null> 
   return { ...profile, location_city, location_state, location_country };
 }
 
+type PostRow = Omit<FeedPost, 'like_count' | 'comment_count' | 'liked_by_me' | 'saved_by_me'> & { post_likes: { count: number }[]; post_comments: { count: number }[] };
+
 /** Adds like/save counts and the viewer's own like/save state to raw post rows. */
-async function decorate(rows: (FeedPost & { post_likes: { count: number }[]; post_comments: { count: number }[] })[], viewerId: string): Promise<FeedPost[]> {
+async function decorate(rows: PostRow[], viewerId: string): Promise<FeedPost[]> {
   const ids = rows.map((r) => r.id);
   const [likes, saves] = ids.length
     ? await Promise.all([
@@ -253,12 +262,12 @@ async function decorate(rows: (FeedPost & { post_likes: { count: number }[]; pos
 export async function fetchUserPosts(userId: string, viewerId: string): Promise<FeedPost[]> {
   const { data, error } = await supabase
     .from('posts')
-    .select(`id, user_id, content, image_url, domain, created_at, ${AUTHOR}, post_likes(count), post_comments(count)`)
+    .select(POST_COLUMNS)
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(30);
   if (error) throw error;
-  return decorate((data ?? []) as unknown as Parameters<typeof decorate>[0], viewerId);
+  return decorate((data ?? []) as unknown as PostRow[], viewerId);
 }
 
 /** The signed-in member's saved posts, newest save first (post_saves is readable only by its owner under RLS). */
@@ -267,14 +276,8 @@ export async function fetchSavedPosts(userId: string): Promise<FeedPost[]> {
   if (error) throw error;
   const ids = (saves ?? []).map((s) => s.post_id);
   if (!ids.length) return [];
-  const { data, error: e2 } = await supabase
-    .from('posts')
-    .select(`id, user_id, content, image_url, domain, created_at, ${AUTHOR}, post_likes(count), post_comments(count)`)
-    .in('id', ids);
-  if (e2) throw e2;
   const order = new Map(ids.map((id, i) => [id, i]));
-  const rows = ((data ?? []) as unknown as Parameters<typeof decorate>[0]).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return decorate(rows, userId);
+  return (await fetchPosts(ids, userId)).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
 /** Recently joined members to suggest on the Search tab before the user types. */

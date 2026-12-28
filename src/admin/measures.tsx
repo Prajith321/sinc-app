@@ -7,7 +7,7 @@ import type { Person } from './types';
 import { ActionDialog, SelectField } from './ui';
 import { TYPE_NAME } from './words';
 
-export type Measure = 'no_violation' | 'remove_content' | 'warn_member' | 'suspend_member' | 'ban_member' | 'delete_account' | 'ask_owner' | 'pass_to_moderator' | 'lift_suspension' | 'send_password_reset' | 'send_confirmation';
+export type Measure = 'no_violation' | 'remove_content' | 'warn_member' | 'suspend_member' | 'ban_member' | 'delete_account' | 'ask_owner' | 'pass_to_moderator' | 'lift_suspension' | 'send_password_reset' | 'send_confirmation' | 'verify_member' | 'decline_verification' | 'remove_verification';
 
 /** The report a decision belongs to. Without one, the measure is taken from the member's page. */
 export interface ReportRef {
@@ -37,6 +37,17 @@ function OpenMeasureDialog({ measure, person, report, onClose, onDone }: { measu
     return (
       <ActionDialog {...shared} title={`Lift the suspension of ${who}`} description="They can post, comment and send messages again at once." confirm="Lift suspension"
         call="lift-suspension" input={(p_reason) => ({ p_user_id: person!.id, p_reason })} reason={INTERNAL} success="Suspension lifted" />
+    );
+  }
+  if (measure === 'verify_member' || measure === 'decline_verification' || measure === 'remove_verification') {
+    const give = measure === 'verify_member';
+    const decline = measure === 'decline_verification';
+    return (
+      <ActionDialog {...shared} title={give ? `Give ${who} the verified badge` : decline ? `Decline the badge for ${who}` : `Remove the verified badge of ${who}`}
+        description={give ? 'Everyone sees the badge on their profile. They are told.' : decline ? 'They are told why and can ask again later.' : 'It disappears at once. They are told why and can ask again later.'}
+        confirm={give ? 'Give the badge' : decline ? 'Decline' : 'Remove the badge'} tone={measure === 'remove_verification' ? 'danger' : 'default'}
+        call="set-verified" input={(p_reason) => ({ p_user_id: person!.id, p_verified: give, p_reason })}
+        reason={give ? { label: 'How you checked', hint: INTERNAL.hint } : { label: 'Reason', hint: 'The member reads this.' }} success={give ? 'Badge given' : decline ? 'Request declined' : 'Badge removed'} />
     );
   }
   if (measure === 'send_password_reset' || measure === 'send_confirmation') {

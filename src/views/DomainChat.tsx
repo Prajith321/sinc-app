@@ -30,6 +30,8 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
   const { user: currentUser } = useAuth();
   const [messages, setMessages] = useState<FormattedDomainMessage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
   const [reportMessageId, setReportMessageId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -39,24 +41,9 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
   const rawChannelTitle = channel ? (channel.title || 'General').replace(/^[^a-zA-Z0-9]+/, '') : 'General';
   const channelId = channel?.id || 'general';
   const displayTitle = channelTitle || `${domainName} / ${rawChannelTitle}`;
-  const conversationKey = `domain_${domainId}_${channelId}`;
 
-  // Domain Membership Security Check:
-  // Authorizes user based on profiles.domains or local cached memberships
-  const userDomainIds = (currentUser as any)?.domains || [];
-  let isMember = checkIsDomainMember(userDomainIds, domainId, domainName);
-
-  if (!isMember && currentUser?.id) {
-    try {
-      const cached = localStorage.getItem(`sync_user_domains_${currentUser.id}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && checkIsDomainMember(parsed, domainId, domainName)) {
-          isMember = true;
-        }
-      }
-    } catch (e) {}
-  }
+  // Only members of the hub take part in its conversations.
+  const isMember = checkIsDomainMember((currentUser as any)?.domains || [], domainId, domainName);
 
   // Load existing persistent messages & subscribe to realtime delivery
   useEffect(() => {
@@ -74,12 +61,8 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
 
       if (isMounted) {
         setMessages(historyMessages);
+        setLoadFailed(!!error);
         setLoading(false);
-        if (error && error.code === 'PGRST205') {
-          console.info(
-            '[DomainChat] Note: public.domain_messages table is awaiting migration. Local & realtime broadcast delivery are active.'
-          );
-        }
       }
     }
 
@@ -93,26 +76,7 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
       onMessage: (newMsg: FormattedDomainMessage) => {
         if (!isMounted) return;
         setMessages((prev) => {
-          // If we already have this message by ID, do not add duplicate
-          const existingIdx = prev.findIndex((m) => m.id === newMsg.id);
-          if (existingIdx !== -1) {
-            // Update persistence state if needed
-            const copy = [...prev];
-            copy[existingIdx] = { ...copy[existingIdx], ...newMsg };
-            return copy;
-          }
-          // If message is from current user and matches optimistic content and close timestamp, reconcile
-          const optimisticMatch = prev.findIndex(
-            (m) =>
-              m.userId === newMsg.userId &&
-              m.text === newMsg.text &&
-              !m.isPersisted
-          );
-          if (optimisticMatch !== -1) {
-            const copy = [...prev];
-            copy[optimisticMatch] = { ...copy[optimisticMatch], id: newMsg.id, isPersisted: true };
-            return copy;
-          }
+          if (prev.some((m) => m.id === newMsg.id)) return prev;
           return [...prev, newMsg];
         });
       }
@@ -122,7 +86,7 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
       isMounted = false;
       unsubscribe();
     };
-  }, [conversationKey, domainId, channelId, currentUser?.id]);
+  }, [domainId, channelId, currentUser?.id, attempt]);
 
   // Auto-scroll on new messages
   useEffect(() => {
@@ -135,8 +99,7 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
     if (!text || !text.trim() || !currentUser?.id) return;
     setSendError(null);
 
-    // Call domainMessageService to persist and broadcast
-    const result = await sendDomainMessage({
+    const { success, message, error } = await sendDomainMessage({
       domainId,
       channelId,
       userId: currentUser.id,
@@ -144,25 +107,19 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
       senderProfile: currentUser
     });
 
-    if (result.message) {
-      // Append message to state and update localStorage cache
-      setMessages((prev) => {
-        const next = [...prev, result.message!];
-        try {
-          localStorage.setItem(`sync_domain_chat_${conversationKey}`, JSON.stringify(next));
-        } catch (e) {}
-        return next;
-      });
+    if (message) {
+      // The saved row may have arrived over the live connection already.
+      setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
     }
+    if (!success) {
+      console.warn('[DomainChat] Message not sent:', error?.message || error);
+      setSendError(error?.message || 'The message could not be sent.');
+    }
+  };
 
-    if (!result.success && result.error) {
-      console.warn('[DomainChat] sendDomainMessage result:', result.error.message || result.error);
-      if (result.error?.code === 'PGRST205') {
-        // Table awaiting migration
-      } else {
-        setSendError(result.error.message || 'Message could not be saved to server.');
-      }
-    }
+  const handleRetry = (msg: FormattedDomainMessage) => {
+    setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+    void handleSendMessage(msg.text);
   };
 
   // Domain Security Enforcement UI
@@ -229,6 +186,11 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
             <div style={{ padding: '20px', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center' }}>
               Loading messages...
             </div>
+          ) : loadFailed ? (
+            <div role="alert" style={{ padding: '24px', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center' }}>
+              The messages could not be loaded.{' '}
+              <button type="button" className="sinc-inline-action" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+            </div>
           ) : messages.length === 0 ? (
             <div style={{ padding: '24px', color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center' }}>
               Welcome to the <strong>{displayTitle}</strong> domain group conversation! Send the first message.
@@ -255,7 +217,13 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
                   </div>
                 )}
                 <div>{msg.text}</div>
-                {msg.createdAt && (
+                {!msg.isPersisted && (
+                  <div style={{ fontSize: '11px', marginTop: '4px' }}>
+                    Not sent.{' '}
+                    <button type="button" onClick={() => handleRetry(msg)} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}>Try again</button>
+                  </div>
+                )}
+                {msg.isPersisted && msg.createdAt && (
                   <div
                     style={{
                       fontSize: '10px',

@@ -109,10 +109,12 @@ async function main() {
           throw error;
         }
 
-        const count = data ? data.length : batch.length;
+        const count = data.length;
         totalObjectsDeleted += count;
         console.log(`Deleted batch of ${count} file(s) from [${bucketName}].`);
       }
+      const left = await listAllObjects(supabase, bucketName);
+      if (left.length) throw new Error(`${left.length} file(s) are still in [${bucketName}]`);
       console.log(`Successfully emptied bucket [${bucketName}].`);
     }
   }
@@ -135,28 +137,29 @@ async function main() {
  * Recursively list all files in a bucket
  */
 async function listAllObjects(supabase, bucketName, folder = '') {
+  const PAGE = 1000; // the most one answer can hold
   let fileList = [];
-  const { data, error } = await supabase.storage.from(bucketName).list(folder, {
-    limit: 1000,
-    sortBy: { column: 'name', order: 'asc' }
-  });
-
-  if (error) {
-    console.error(`Error listing folder "${folder}" in bucket [${bucketName}]:`, error.message);
-    throw error;
-  }
-
-  for (const item of (data || [])) {
-    if (item.name === '.emptyFolderPlaceholder') continue;
-
-    const fullPath = folder ? `${folder}/${item.name}` : item.name;
-    // Check if item is a folder (id is null or metadata is null)
-    if (item.id === null || !item.metadata) {
-      const nested = await listAllObjects(supabase, bucketName, fullPath);
-      fileList = fileList.concat(nested);
-    } else {
-      fileList.push({ name: fullPath, size: item.metadata?.size || 0 });
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase.storage.from(bucketName).list(folder, {
+      limit: PAGE,
+      offset,
+      sortBy: { column: 'name', order: 'asc' }
+    });
+    if (error) {
+      console.error(`Error listing folder "${folder}" in bucket [${bucketName}]:`, error.message);
+      throw error;
     }
+
+    for (const item of data) {
+      const fullPath = folder ? `${folder}/${item.name}` : item.name;
+      // A folder has no id
+      if (item.id === null || !item.metadata) {
+        fileList = fileList.concat(await listAllObjects(supabase, bucketName, fullPath));
+      } else {
+        fileList.push({ name: fullPath, size: item.metadata.size || 0 });
+      }
+    }
+    if (data.length < PAGE) break;
   }
 
   return fileList;

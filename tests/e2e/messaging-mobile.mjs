@@ -46,9 +46,10 @@ async function newPage(key, options) {
 const a = await newPage('app', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: process.env.DARK ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
 const shot = (name) => (SHOTS ? a.screenshot({ path: `${SHOTS}/app-${name}.png` }) : undefined);
 await a.goto(APP, { timeout: 180_000 });
+await a.getByRole('button', { name: 'Log in', exact: true }).click(); // the welcome screen
 await a.getByLabel('Email').fill(people.asha.email);
 await a.getByLabel('Password', { exact: true }).fill(people.asha.password);
-await a.getByRole('button', { name: 'Sign in', exact: true }).click();
+await a.getByRole('button', { name: 'Log in', exact: true }).last().click();
 await a.getByRole('tab', { name: /^Messages/ }).click({ timeout: 30_000 });
 // The website: Ben, on a computer.
 const b = await newPage('web', { viewport: { width: 1280, height: 800 } });

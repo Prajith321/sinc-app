@@ -1,11 +1,14 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { respondToFollowRequest } from './socialService';
+import { cachedRead, forget, forgetProfiles } from './cachedRead';
 
 // In-memory cache for fast sync checks, refreshed from the database
 const blockMemoryCache = new Map<string, boolean>(); // key: `${blockerId}_${blockedId}` -> boolean
 
 const blockListeners = new Set<() => void>();
 export const notifyBlockStateChange = (): void => {
+  forget('blocked');
+  forgetProfiles();
   blockListeners.forEach((fn) => {
     try {
       fn();
@@ -27,9 +30,44 @@ export interface BlockStatusResult {
 }
 
 /**
- * Check if a block exists between two users using the database as the source of truth.
- * Returns { isBlocked: boolean, blockedByMe: boolean, blockedByTarget: boolean }
+ * Blocks between the signed-in member and any number of people, read together.
+ * The database is the source of truth; what was last seen is used only if it cannot be read.
  */
+export const checkBlockStatuses = async (
+  currentUserId: string,
+  targetUserIds: string[]
+): Promise<Record<string, BlockStatusResult>> => {
+  if (isSupabaseConfigured && targetUserIds.length > 0) {
+    const ids = targetUserIds.join(',');
+    const { data, error } = await supabase
+      .from('blocked_users')
+      .select('blocker_user_id, blocked_user_id')
+      .or(
+        `and(blocker_user_id.eq.${currentUserId},blocked_user_id.in.(${ids})),and(blocked_user_id.eq.${currentUserId},blocker_user_id.in.(${ids}))`
+      );
+    if (error) {
+      console.error('[BlockService] checkBlockStatuses database query error:', error.message);
+    } else {
+      targetUserIds.forEach((id) => {
+        blockMemoryCache.set(`${currentUserId}_${id}`, false);
+        blockMemoryCache.set(`${id}_${currentUserId}`, false);
+      });
+      (data || []).forEach((row: { blocker_user_id: string; blocked_user_id: string }) => {
+        blockMemoryCache.set(`${row.blocker_user_id}_${row.blocked_user_id}`, true);
+      });
+    }
+  }
+
+  return Object.fromEntries(
+    targetUserIds.map((id) => {
+      const blockedByMe = blockMemoryCache.get(`${currentUserId}_${id}`) === true;
+      const blockedByTarget = blockMemoryCache.get(`${id}_${currentUserId}`) === true;
+      return [id, { isBlocked: blockedByMe || blockedByTarget, blockedByMe, blockedByTarget }];
+    })
+  );
+};
+
+/** The same for one person. */
 export const checkBlockStatus = async (
   currentUserId: string | null | undefined,
   targetUserId: string | null | undefined
@@ -37,63 +75,7 @@ export const checkBlockStatus = async (
   if (!currentUserId || !targetUserId || currentUserId === targetUserId) {
     return { isBlocked: false, blockedByMe: false, blockedByTarget: false };
   }
-
-  // 1. Query Supabase (Authoritative source of truth)
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('blocked_users')
-        .select('blocker_user_id, blocked_user_id')
-        .or(
-          `and(blocker_user_id.eq.${currentUserId},blocked_user_id.eq.${targetUserId}),and(blocker_user_id.eq.${targetUserId},blocked_user_id.eq.${currentUserId})`
-        );
-
-      if (error) {
-        console.error('[BlockService] checkBlockStatus database query error:', error.message);
-        // Fall back to in-memory cache if database query fails
-        const blockedByMeCache = blockMemoryCache.get(`${currentUserId}_${targetUserId}`) === true;
-        const blockedByTargetCache = blockMemoryCache.get(`${targetUserId}_${currentUserId}`) === true;
-        return {
-          isBlocked: blockedByMeCache || blockedByTargetCache,
-          blockedByMe: blockedByMeCache,
-          blockedByTarget: blockedByTargetCache
-        };
-      }
-
-      let blockedByMe = false;
-      let blockedByTarget = false;
-
-      // Update in-memory cache with database reality
-      blockMemoryCache.set(`${currentUserId}_${targetUserId}`, false);
-      blockMemoryCache.set(`${targetUserId}_${currentUserId}`, false);
-
-      if (data && data.length > 0) {
-        data.forEach((row: { blocker_user_id: string; blocked_user_id: string }) => {
-          blockMemoryCache.set(`${row.blocker_user_id}_${row.blocked_user_id}`, true);
-          if (row.blocker_user_id === currentUserId) blockedByMe = true;
-          if (row.blocker_user_id === targetUserId) blockedByTarget = true;
-        });
-      }
-
-      return {
-        isBlocked: blockedByMe || blockedByTarget,
-        blockedByMe,
-        blockedByTarget
-      };
-    } catch (e: any) {
-      console.error('[BlockService] checkBlockStatus database exception:', e);
-    }
-  }
-
-  // Fallback to in-memory cache if Supabase not configured
-  const blockedByMe = blockMemoryCache.get(`${currentUserId}_${targetUserId}`) === true;
-  const blockedByTarget = blockMemoryCache.get(`${targetUserId}_${currentUserId}`) === true;
-
-  return {
-    isBlocked: blockedByMe || blockedByTarget,
-    blockedByMe,
-    blockedByTarget
-  };
+  return (await checkBlockStatuses(currentUserId, [targetUserId]))[targetUserId];
 };
 
 /**
@@ -213,9 +195,18 @@ export const getBlockedUserList = async (currentUserId: string): Promise<Blocked
 
   try {
     // 1. Try invoking SECURITY DEFINER function returning { id, username, name, avatar_url }
-    const { data: rpcData, error: rpcErr } = await supabase.rpc('get_my_blocked_users');
+    let rpcData: any[] | null = null;
+    try {
+      rpcData = await cachedRead('blocked', currentUserId, async () => {
+        const { data, error } = await supabase.rpc('get_my_blocked_users');
+        if (error) throw error;
+        return data;
+      });
+    } catch (rpcErr: any) {
+      console.warn('[BlockService] get_my_blocked_users RPC notice:', rpcErr?.message);
+    }
 
-    if (!rpcErr && Array.isArray(rpcData)) {
+    if (Array.isArray(rpcData)) {
       // Sync in-memory cache
       rpcData.forEach((row: any) => {
         if (row?.id) blockMemoryCache.set(`${currentUserId}_${row.id}`, true);
@@ -229,10 +220,6 @@ export const getBlockedUserList = async (currentUserId: string): Promise<Blocked
         avatarUrl: row.avatar_url || null,
         bio: ''
       }));
-    }
-
-    if (rpcErr) {
-      console.warn('[BlockService] get_my_blocked_users RPC notice:', rpcErr.message);
     }
 
     // 2. Fallback to direct query if RPC unavailable

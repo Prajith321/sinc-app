@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { cachedRead, forget } from './cachedRead';
 
 export interface Project {
   id: string;
@@ -42,6 +43,7 @@ export interface ProjectInput {
 const projectListeners = new Set<() => void>();
 
 export const notifyProjectListeners = (): void => {
+  forget('projects');
   projectListeners.forEach((fn) => {
     try {
       fn();
@@ -86,13 +88,14 @@ export const getUserProjects = async (userId: string): Promise<Project[]> => {
 
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase
-        .from('profile_projects')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
+      return await cachedRead('projects', userId, async () => {
+        const { data, error } = await supabase
+          .from('profile_projects')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false });
+        if (error) throw error;
 
-      if (!error && data) {
         const formatted: Project[] = data.map((d: any) => ({
           ...d,
           technologies: Array.isArray(d.skills) ? d.skills : (d.technologies || []),
@@ -100,7 +103,7 @@ export const getUserProjects = async (userId: string): Promise<Project[]> => {
         }));
         saveLocalProjects(userId, formatted);
         return formatted;
-      }
+      });
     } catch (err: any) {
       console.warn('[ProjectService] Supabase query note:', err?.message);
     }

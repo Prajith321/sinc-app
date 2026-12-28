@@ -195,7 +195,7 @@ export default function CommandPalette({ open, onClose, onNavigate, onOpenProfil
                       {it.kind === 'domain' && <DomainGlyph iconType={it.iconType} size={17} />}
                       {it.kind === 'search' && <Search size={17} aria-hidden="true" />}
                       {it.kind === 'person' && (it.avatar
-                        ? <img src={it.avatar} alt="" className="cmdk-avatar" />
+                        ? <img src={it.avatar} loading="lazy" decoding="async" alt="" className="cmdk-avatar" />
                         : <span className="cmdk-avatar cmdk-avatar--initials">{it.initials}</span>)}
                     </span>
                     <span className="cmdk-item-label">{it.label}</span>

@@ -94,9 +94,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [holdBack, setHoldBack] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const leaving = useRef(false);
+  /** Whose login the phone holds now, so a slow answer about someone else is dropped. */
+  const currentId = useRef<string | undefined>(undefined);
   const recovery = useRef<ReturnType<typeof createUnsavedClient> | null>(null);
 
   const loadProfile = useCallback(async (userId: string | undefined) => {
+    currentId.current = userId;
     if (!userId) {
       setProfile(null);
       return;
@@ -105,6 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       supabase.from('profiles').select('id, name, username, role, bio, avatar_url').eq('id', userId).maybeSingle(),
       needsTerms(userId),
     ]);
+    if (currentId.current !== userId) return;
     // Offline: keep showing the profile already loaded.
     if (!error) setProfile(data as Profile | null);
     if (termsNeeded) setOnboarding('google');
@@ -145,6 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // The next member on this phone must not see anything this one loaded.
         queryClient.clear();
         setOnboarding(null);
+        setPending(null);
         if (hadSession && !leaving.current) setSessionExpired(true);
       }
       // What failed while the login could not be renewed.
@@ -206,6 +211,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (exchangeError) throw exchangeError;
           const { error: sessionError } = await supabase.auth.setSession(signedIn.session);
           if (sessionError) throw sessionError;
+          // The unconfirmed account and its password are of no use to someone who is signed in.
+          setPending(null);
           setOnboarding((await needsTerms(signedIn.user.id)) ? 'google' : null);
         } finally {
           setHoldBack(false);

@@ -295,11 +295,9 @@ Configure these variables in **Vercel Project Settings** -> **Environment Variab
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `<production-anon-key>` | Public Anon Key |
 | `SUPABASE_SECRET_KEY` | `<production-service-role-key>` | Server Secret Key (Keep private!) |
 | `NEXT_PUBLIC_SITE_URL` | `https://<your-production-domain>` | Canonical production site URL |
-| `NEXT_PUBLIC_SOCKET_URL` | `https://<gateway-domain>` or empty | Socket gateway endpoint (optional) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | `<generated-public-key>` | Public VAPID key from step 6.1 |
 | `VAPID_PRIVATE_KEY` | `<generated-private-key>` | Private VAPID key from step 6.1 |
 | `VAPID_SUBJECT` | `mailto:support@<your-production-domain>` | Contact email for Web Push services |
-| `PUSH_IDEMPOTENCY_STORE` | `postgres` | Durable replay protection in Postgres |
 | `POST_VISIBILITY` | `public-toggle` | Post privacy toggle setting |
 
 ---
@@ -361,21 +359,7 @@ If critical issues arise during production deployment:
 
 ## 9. Socket Gateway Graceful Degradation & Optional Deployment
 
-### 9.1 Graceful Degradation (Gateway Stopped at Relaunch)
-The auxiliary Socket.IO gateway is optional at initial relaunch. If `NEXT_PUBLIC_SOCKET_URL` is omitted or the gateway process is stopped:
-- **Zero Errors / Zero Crashes:** `src/lib/socketService.ts` catches connection errors via `socket.on('connect_error')`, logs a graceful fallback notice, and sets `isConnected(false)`.
-- **Database Persistence:** All chat messages (direct messages and domain messages) are written directly to PostgreSQL via the Supabase client.
-- **Message Delivery:** Messages persist authoritatively in PostgreSQL and appear on page refresh or component re-query.
-- **Ephemeral Features:** Real-time typing indicators and instant presence pills gracefully sleep until the gateway is connected.
-
-### 9.2 Optional: Deploying the Socket Gateway Post-Relaunch
-To enable live typing indicators and instant push relay post-relaunch:
-1. Deploy `backend/socket-gateway/server.js` to a Node.js hosting platform (e.g. Render, Railway, Fly.io, or VPS).
-2. Set environment variables on the gateway service:
-   - `PORT=3001`
-   - `SUPABASE_URL=https://vctwzlsatqsuinmosnzo.supabase.co`
-   - `CORS_ORIGIN=https://<your-production-domain>`
-3. Set `NEXT_PUBLIC_SOCKET_URL=https://<your-gateway-domain>` in Vercel Production Environment Variables and redeploy.
+The gateway was removed on 28 December 2026. Typing and presence use Supabase Realtime.
 
 ---
 

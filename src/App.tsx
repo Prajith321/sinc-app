@@ -74,7 +74,7 @@ function PageLoadingFallback() {
 import { updateBasicProfile } from './lib/profileService';
 
 import { useConversations } from './messaging/hooks/useConversations';
-import { useNotifications } from './notifications/hooks/useNotifications';
+import { useLiveNotifications, useNotifications } from './notifications/hooks/useNotifications';
 import { checkIsDomainMember } from './lib/domainUtils';
 import { isPrivateVisibility } from './lib/privacySettings';
 import { useMessagingSession } from './messaging/hooks/useChat';
@@ -96,6 +96,7 @@ function AppContent() {
   const currentUserId = isAuthenticated ? user?.id : null;
   useMessagingSession(currentUserId);
   const { unreadCount: unreadMessagesCount } = useConversations(currentUserId);
+  useLiveNotifications(currentUserId);
   const { unreadCount: unreadNotificationsCount } = useNotifications(currentUserId);
 
   // Parse initial route from address bar on page load or refresh
@@ -273,20 +274,13 @@ function AppContent() {
 
   // Filter available domains based on authenticated user's selected domain memberships
   const userDomains = React.useMemo(() => {
-    let domainIds = user?.domains;
-    if (!domainIds || !Array.isArray(domainIds) || domainIds.length === 0) {
-      try {
-        const cached = localStorage.getItem(`sync_user_domains_${user?.id}`);
-        if (cached) domainIds = JSON.parse(cached);
-      } catch (e) {}
-    }
-
+    const domainIds = user?.domains;
     if (Array.isArray(domainIds) && domainIds.length > 0) {
       const filtered = domains.filter((d) => checkIsDomainMember(domainIds, d.id, d.name));
       if (filtered.length > 0) return filtered;
     }
     return domains.slice(0, 5);
-  }, [user?.domains, user?.id]);
+  }, [user?.domains]);
 
   // Any hub can be opened, joined or not; DomainChat enforces membership for the conversations.
   const activeDomain = domains.find((d) => d.id === activeDomainId) || domains[0];
@@ -1301,9 +1295,14 @@ function AppContent() {
 
 /** What every member page shows. Messages from the SINC team come before the page itself. */
 export function MainAppContent() {
+  const { user, isAuthenticated } = useAuth();
+  const memberId = isAuthenticated ? user?.id : undefined;
+  // Open stories, conversations and profiles belong to one member: another one who signs in starts afresh.
+  const [member, setMember] = useState({ id: memberId, turn: 0 });
+  if (memberId && memberId !== member.id) setMember({ id: memberId, turn: member.id ? member.turn + 1 : member.turn });
   return (
     <MemberNotices>
-      <AppContent />
+      <AppContent key={member.turn} />
     </MemberNotices>
   );
 }

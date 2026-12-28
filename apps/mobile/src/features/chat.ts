@@ -1,4 +1,4 @@
-import { ChatClient, messageNotifications, CHAT_BUCKET, type ChatCache } from '@sinc/shared';
+import { ChatClient, messagePush, CHAT_BUCKET, type ChatCache } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
 import { uploadFile } from '@/lib/upload';
 import { queryClient } from '@/providers/QueryProvider';
@@ -27,11 +27,9 @@ export function getChatClient(userId: string): MobileChatClient {
       upload: (path, file, onProgress) => uploadFile(CHAT_BUCKET, path, { uri: file.source, name: file.name, mime: file.mime }, onProgress),
       onSent: (message, conversation) => {
         if (!conversation) return;
-        for (const body of messageNotifications(userId, message, conversation)) {
-          void supabase.functions.invoke('send-web-push', { body }).then(({ error }) => {
-            if (error) console.warn('[messaging] push notification failed:', error.message);
-          });
-        }
+        void supabase.functions.invoke('send-web-push', { body: messagePush(userId, message, conversation) }).then(({ error }) => {
+          if (error) console.warn('[messaging] push notification failed:', error.message);
+        });
       },
     });
   }
