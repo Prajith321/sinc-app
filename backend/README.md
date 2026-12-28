@@ -8,7 +8,7 @@ The backend of SINC is Supabase. Its source is in `supabase/`:
 See `docs/ARCHITECTURE.md` and `docs/DATABASE.md`.
 
 `backend/api/` is an earlier NestJS service. Neither the website nor the app calls it and it is not deployed. Prisma must never
-migrate the database (`tests/unit/test_prisma_schema_owner_disabled.cjs` checks this).
+migrate the database (`tests/unit/test_prisma_schema_owner.cjs` checks this).
 
 ```bash
 cd backend/api

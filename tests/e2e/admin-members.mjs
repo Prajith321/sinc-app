@@ -53,7 +53,7 @@ try {
     await modPage.getByRole('link', { name: 'Open the oldest' }).click();
     await modPage.locator('.adm-detail').waitFor();
     await supPage.goto(`${WEB}/admin`);
-    await supPage.getByText('New members').waitFor();
+    await supPage.getByRole('heading', { name: 'New members per day' }).waitFor();
     assert.equal(await supPage.locator('.adm-day').count(), 0);
   });
   await check('moderator: finds by name, never receives an email address, cannot send emails', async () => {

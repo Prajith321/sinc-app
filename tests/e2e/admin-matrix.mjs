@@ -29,7 +29,7 @@ const TABLE = [
   ['send-email', { p_user_id: target.id, p_kind: 'send_password_reset', p_reason: why }, OS],
   ['raise-report', { p_user_id: target.id, p_reason: 'spam', p_note: why }, ALL],
   ['act-on-member', act('warn_member'), OM], ['act-on-member', act('suspend_member', { p_days: 2 }), OM], ['lift-suspension', { p_user_id: target.id, p_reason: why }, OM],
-  ['set-verified', { p_user_id: target.id, p_verified: true, p_reason: why }, OM],
+  ['set-verified', { p_user_id: target.id, p_verified: true, p_reason: why }, OM], ['set-verified', { p_user_id: target.id, p_verified: false, p_reason: why }, OM],
   ['decide-report', decide('ask_owner'), OM], ['decide-report', decide('ban_member'), O], ['decide-report', decide('no_violation'), OM],
   ['invite', { p_username: 'nobody_with_this_name', p_role: 'support' }, O], ['change-role', { p_user_id: randomUUID(), p_role: 'support', p_reason: why }, O],
   ['remove-team-member', { p_user_id: randomUUID(), p_reason: why }, O], ['reset-authenticator', { p_user_id: randomUUID(), p_reason: why }, O],

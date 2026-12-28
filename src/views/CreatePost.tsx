@@ -801,6 +801,7 @@ export default function CreatePost({
             {mediaType === 'code' && (
               <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <select
+                  aria-label="Code language"
                   value={codeLanguage}
                   onChange={(e) => setCodeLanguage(e.target.value)}
                   disabled={isSubmitting}
@@ -813,6 +814,7 @@ export default function CreatePost({
                   <option value="sql">SQL</option>
                 </select>
                 <textarea
+                  aria-label="Code"
                   rows={3}
                   placeholder="// Paste code snippet here..."
                   value={codeSnippet}

@@ -184,4 +184,5 @@ await check('a refused delete: gone at once, then back', async () => {
 });
 await check('no page errors', async () => assert(!problems.length, problems.join('; ')));
 await browser.close();
+must(await admin.from('posts').delete().in('user_id', ids)); // their pictures cannot load, which other tests would report
 process.exit(failed ? 1 : 0);
