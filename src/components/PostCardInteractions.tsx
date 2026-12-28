@@ -16,6 +16,7 @@ import Dialog from './moderation/Dialog';
 import ReportDialog from './moderation/ReportDialog';
 import PostLikersModal from './PostLikersModal';
 import { useToast } from '../context/ToastContext';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 function formatTimeAgo(isoString?: string | null): string {
   if (!isoString) return 'Just now';
@@ -443,7 +444,7 @@ export default function PostCardInteractions({
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-primary, #f3f6fc)' }}>
-                          {c.profile?.name}
+                          {c.profile?.name} <VerifiedBadge userId={c.user_id} size={14} />
                         </span>
                         <span style={{ fontSize: '10px', color: 'var(--text-muted, #7e8ea7)' }}>
                           {c.sending ? 'Sending...' : formatTimeAgo(c.created_at)}

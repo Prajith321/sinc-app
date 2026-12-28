@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { getBatchFollowStatuses, sendFollowRequest, respondToFollowRequest } from '../lib/socialService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface SearchProfileUser {
   id: string;
@@ -10,7 +11,6 @@ export interface SearchProfileUser {
   avatarUrl?: string;
   role?: string;
   profession?: string;
-  is_verified?: boolean;
   skills?: string[];
   [key: string]: any;
 }
@@ -108,15 +108,7 @@ export default function ProfileSearchResults({
               <div className="profile-item-info" style={{ flex: 1 }}>
                 <div className="profile-item-header">
                   <span className="profile-item-name">
-                    {user.name}
-                    {user.is_verified && (
-                      <span
-                        style={{ color: 'var(--text-link)', fontWeight: 800, fontSize: '13.5px', marginLeft: '5px' }}
-                        title="Verified Profile"
-                      >
-                        ✓
-                      </span>
-                    )}
+                    {user.name} <VerifiedBadge userId={user.id} />
                   </span>
                   <span className="profile-item-username">@{user.username || user.name.toLowerCase().replace(/\s+/g, '')}</span>
                 </div>

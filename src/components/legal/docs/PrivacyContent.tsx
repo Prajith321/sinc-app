@@ -32,8 +32,10 @@ export default function PrivacyContent() {
           choose in Settings to show to everyone (on public profiles), to accepted followers, or only to yourself.
         </li>
         <li>
-          <strong>Verification and safety records:</strong> information you submit in verification requests, content reports you file, or
-          grievances you send to us.
+          <strong>Verification and safety records:</strong> your requests for the verified badge, answers you send us about them and our
+          decisions, content reports you file, or grievances you send to us. If you ask for the badge, or switch on that a request is sent when
+          your profile is complete, the SINC team reviews your name, photo, headline, bio, profession, skills, domains and links, even if your
+          profile is private. They see that you filled in a location, not where it is.
         </li>
       </ul>
 

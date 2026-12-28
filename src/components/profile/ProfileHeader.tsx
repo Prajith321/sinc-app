@@ -12,12 +12,12 @@ import {
   ArrowLeft,
   Plus,
   ExternalLink,
-  ShieldCheck,
   Check,
   X,
   Flag,
   Ban,
 } from 'lucide-react';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 function getInitials(name?: string): string {
   if (!name) return 'U';
@@ -284,12 +284,7 @@ export default function ProfileHeader({
         {/* User Identity Details */}
         <div className="profile-identity-block">
           <div className="profile-title-row">
-            <h1 className="profile-display-name">{profileUser?.name || 'User'}</h1>
-            {profileUser?.is_verified === true && (
-              <span className="profile-verified-badge" title="Verified member" aria-label="Verified member">
-                <ShieldCheck size={18} className="verified-icon" aria-hidden="true" />
-              </span>
-            )}
+            <h1 className="profile-display-name">{profileUser?.name || 'User'} <VerifiedBadge userId={profileUser?.id} size={20} /></h1>
           </div>
 
           <p className="profile-handle">@{username}</p>

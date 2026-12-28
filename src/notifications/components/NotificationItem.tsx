@@ -14,6 +14,7 @@ import {
   AtSign,
   Bell
 } from 'lucide-react';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface NotificationItemProps {
   notification: SincNotification;
@@ -169,7 +170,7 @@ export default function NotificationItem({
         <div className="notif-header-line">
           <div className="notif-actor-meta">
             <span className="actor-name" title={actor.name || actor.username}>
-              {actor.name || actor.username || 'User'}
+              {actor.name || actor.username || 'User'} <VerifiedBadge userId={actor.id} size={14} />
             </span>
             {actor.username && (
               <span className="actor-handle">@{actor.username}</span>

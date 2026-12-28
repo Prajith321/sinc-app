@@ -13,6 +13,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { useMediaQuery, DESKTOP_QUERY } from '../lib/useMediaQuery';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface SidebarNavigationProps {
   activeTab: string;
@@ -149,7 +150,7 @@ export default function SidebarNavigation({
               )}
             </span>
             <span className="sidebar-user-info">
-              <span className="sidebar-user-name">{userName}</span>
+              <span className="sidebar-user-name">{userName} <VerifiedBadge userId={user?.id} size={14} /></span>
               {handle && <span className="sidebar-user-handle">{handle}</span>}
             </span>
           </button>

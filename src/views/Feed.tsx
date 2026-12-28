@@ -27,6 +27,7 @@ import {
 import ReportDialog from '../components/moderation/ReportDialog';
 import { blockUser } from '../lib/blockService';
 import { showToastSuccess, showToastError } from '../context/ToastContext';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface FeedProps {
   selectedFeedCategory?: string;
@@ -399,7 +400,7 @@ export default function Feed({
 
                       <div className="post-author-details">
                         <div className="author-name-row">
-                          <span className="author-display-name">{post.author}</span>
+                          <span className="author-display-name">{post.author} <VerifiedBadge userId={post.user_id || post.author_id} /></span>
                           {post.username && (
                             <span className="author-username">@{post.username}</span>
                           )}

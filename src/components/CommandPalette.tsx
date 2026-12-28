@@ -5,6 +5,7 @@ import {
 import { DOMAINS, searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import DomainGlyph from './common/DomainGlyph';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -198,7 +199,7 @@ export default function CommandPalette({ open, onClose, onNavigate, onOpenProfil
                         ? <img src={it.avatar} loading="lazy" decoding="async" alt="" className="cmdk-avatar" />
                         : <span className="cmdk-avatar cmdk-avatar--initials">{it.initials}</span>)}
                     </span>
-                    <span className="cmdk-item-label">{it.label}</span>
+                    <span className="cmdk-item-label">{it.label}{it.kind === 'person' && <> <VerifiedBadge userId={it.id} size={14} /></>}</span>
                     <span className="cmdk-item-hint">{it.hint}</span>
                     {index === active && <CornerDownLeft size={14} className="cmdk-enter" aria-hidden="true" />}
                   </div>
