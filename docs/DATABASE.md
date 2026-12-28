@@ -30,10 +30,10 @@ migrate and push scripts are deliberately disabled.
 | `20261227000001_messaging_v2.sql` | Messaging: unread counts, delivery and read receipts, replies, edits, deletes, reactions, attachments, groups, per-member settings (`conversation_settings`), presence, search, private realtime topics and the private `chat-attachments` bucket. Adds to existing data; removes none. |
 | `20261227000002_push_idempotency_columns.sql` | Adds `push_idempotency_keys.result`, which the web push fallback stores its outcome in. |
 | `20261227000003_signup_username.sql` | Applied to the hosted project on 27 December 2026. `username_available()` and `suggest_username()` for the sign-up form; `handle_new_user()` keeps the chosen username and birth date; usernames are unique whatever their capitals. |
-| `20261228000001_protect_verification_fields.sql` | **Security, not live yet.** Members can no longer set the verified badge on their own profile. |
-| `20261228000002_admin_team.sql` | **Not live yet.** SINC team, permissions, activity log, notices. See `ADMIN-CONSOLE.md`. |
-| `20261228000003_admin_moderation.sql` | **Not live yet.** Suspensions checked on every write, report decisions, removals, blocked words. |
-| `20261228000004_admin_members.sql` | **Not live yet.** Member search and pages for the team, support emails, overview figures; `pg_trgm` indexes on `profiles`. |
+| `20261228000001_protect_verification_fields.sql` | **Security.** Applied to the hosted project on 28 December 2026. Members can no longer set the verified badge on their own profile. |
+| `20261228000002_admin_team.sql` | Applied to the hosted project on 28 December 2026. SINC team, permissions, activity log, notices. See `ADMIN-CONSOLE.md`. |
+| `20261228000003_admin_moderation.sql` | Applied to the hosted project on 28 December 2026. Suspensions checked on every write, report decisions, removals, blocked words. |
+| `20261228000004_admin_members.sql` | Applied to the hosted project on 28 December 2026. Member search and pages for the team, support emails, overview figures; `pg_trgm` indexes on `profiles`. |
 
 ## Hosted project
 

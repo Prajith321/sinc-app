@@ -3,7 +3,7 @@
 Where the SINC team handles reports, members and its own access. Built on branch `feat/admin-console`, 28 December 2026.
 Design and reasons: [design](superpowers/specs/2026-12-28-admin-area-design.md).
 
-**Status: implemented and tested on a local copy of SINC. Nothing here is live.** There is no staging project, so nothing was tested against staging.
+**Status: implemented and tested on a local copy of SINC. The four database updates are live since 28 December 2026; the website, the settings, the first owner and the app are not.** There is no staging project, so nothing was tested against staging.
 
 ## Who may do what
 
@@ -54,7 +54,7 @@ Kept in the database, so they start and end by themselves and bind the website, 
 
 ## Inventory
 
-**Migrations** (in this order; none applied to production)
+**Migrations** (in this order; all applied to production on 28 December 2026)
 
 | File | What it does |
 |---|---|
@@ -133,8 +133,8 @@ The browser suites ran against the production build. Widths tried: 360, 375, 768
 
 Each step changes the live service and needs the owner's yes.
 
-1. **Backup.** Confirm a recent database backup.
-2. **Database.** `npx supabase db push --db-url "$DIRECT_URL" --dry-run` must list exactly the four files above. Then the same without `--dry-run`. The website that is live now keeps working with them (tested, see above).
+1. **Backup.** Done on 28 December 2026, as a file on the owner's computer. The Supabase project itself keeps no backups.
+2. **Database.** Done on 28 December 2026. `npx supabase db push --db-url "$DIRECT_URL" --dry-run` must list exactly the four files above. Then the same without `--dry-run`. The website that is live now keeps working with them (tested, see above).
 3. **Supabase settings.** Authentication → Multi-factor: TOTP on for enrolling and verifying. URL configuration: the real website address in the list of redirect addresses.
 4. **Vercel.** `SUPABASE_SECRET_KEY` in Production, server only. It was not set on 11 December. Without it, team decisions are saved, but permanent login blocks, account deletion, file deletion, private attachments, authenticator resets and support emails do not finish.
 5. **Edge Function.** `npx supabase functions deploy delete-account`, after step 2. It then refuses to delete the last owner.
@@ -142,7 +142,5 @@ Each step changes the live service and needs the owner's yes.
 7. **First owner,** then a second one. See above.
 8. **Check.** `/admin` as a member (not found), as the owner (code), one warning to a test account, and the log.
 9. **App.** Release the next version so members see the notices.
-
-The branch contains the description of the verified-badge problem that step 2 fixes, and the repository is public. Push the branch only after step 2.
 
 **Going back.** Promote the previous Vercel deployment; the database changes can stay, because the old website does not use them. Suspensions keep applying; lift them first if that is not wanted.
