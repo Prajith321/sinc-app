@@ -165,7 +165,7 @@ export default function ProfileFollowingModal({ userId, onClose, onSelectUser }:
                     }}
                   >
                     {avatar ? (
-                      <img src={avatar} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img src={avatar} loading="lazy" decoding="async" alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
                       initials
                     )}

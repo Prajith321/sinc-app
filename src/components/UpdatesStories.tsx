@@ -312,7 +312,7 @@ export default function UpdatesStories({ selectedUpdateCategory = 'all', onSelec
           aria-label={`${name}, ${group.updates.length} ${group.updates.length === 1 ? 'story' : 'stories'}${unseen ? ', new' : ', seen'}`}
         >
           <span className={`story-bubble-ring ${unseen ? 'is-unseen' : 'is-seen'}`}>
-            <span className="story-bubble-avatar">{thumb ? <img src={thumb} alt="" /> : initials(group.user)}</span>
+            <span className="story-bubble-avatar">{thumb ? <img src={thumb} loading="lazy" decoding="async" alt="" /> : initials(group.user)}</span>
           </span>
           <span className="story-bubble-name">{name.split(' ')[0]}</span>
         </button>

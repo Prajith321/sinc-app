@@ -329,7 +329,7 @@ export default function UpdateStoryViewer({ initialGroup, groups, onClose }: Upd
           <ul className="story-viewers">
             {viewers.map((v) => (
               <li key={v.viewer_id}>
-                <span className="story-viewer-avatar is-small">{v.profile?.avatar_url ? <img src={v.profile.avatar_url} alt="" /> : initials(v.profile?.name)}</span>
+                <span className="story-viewer-avatar is-small">{v.profile?.avatar_url ? <img src={v.profile.avatar_url} loading="lazy" decoding="async" alt="" /> : initials(v.profile?.name)}</span>
                 <span>
                   <strong>{v.profile?.name || 'Member'}</strong>
                   <small>{relativeTime(v.viewed_at)} ago</small>

@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 
+// The box has its full height before the picture or video arrives, so the posts below do not move.
+const FIXED_BOX: React.CSSProperties = { width: '100%', aspectRatio: '4 / 3', maxHeight: 'clamp(280px, 55vh, 600px)', boxSizing: 'border-box' };
+
 export interface MediaItem {
   id?: string;
   media_type?: 'image' | 'video' | string;
@@ -147,16 +150,14 @@ export default function PostMedia({
   if (items.length === 1 && items[0].media_type === 'video') {
     const resolvedVideoUrl = resolveMediaUrl(items[0].media_url || items[0].url);
     return (
-      <div style={{ marginTop: '12px', borderRadius: '14px', overflow: 'hidden', border: '1px solid var(--border-color, #263750)', backgroundColor: '#000000', minHeight: '200px' }}>
+      <div style={{ marginTop: '12px', borderRadius: '14px', overflow: 'hidden', border: '1px solid var(--border-color, #263750)', backgroundColor: '#000000', ...FIXED_BOX, aspectRatio: '16 / 9' }}>
         <video
           src={resolvedVideoUrl}
           controls
           preload="metadata"
           style={{
             width: '100%',
-            maxWidth: '100%',
-            maxHeight: 'clamp(260px, 50vh, 520px)',
-            height: 'auto',
+            height: '100%',
             display: 'block'
           }}
         />
@@ -180,7 +181,7 @@ export default function PostMedia({
           overflow: 'hidden',
           border: '1px solid var(--border-color, #263750)',
           backgroundColor: 'var(--bg-elevated, #101c2d)',
-          minHeight: '220px',
+          ...FIXED_BOX,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center'
@@ -191,7 +192,7 @@ export default function PostMedia({
             src={resolvedUrl}
             controls
             preload="metadata"
-            style={{ width: '100%', maxWidth: '100%', maxHeight: 'clamp(260px, 50vh, 520px)', height: 'auto', display: 'block' }}
+            style={{ width: '100%', height: '100%', display: 'block' }}
           />
         ) : isBroken ? (
           <div
@@ -218,9 +219,7 @@ export default function PostMedia({
             onError={() => markBroken(single.id || 'single')}
             style={{
               width: '100%',
-              maxWidth: '100%',
-              height: 'auto',
-              maxHeight: 'clamp(280px, 55vh, 600px)',
+              height: '100%',
               objectFit: 'contain',
               display: 'block'
             }}
