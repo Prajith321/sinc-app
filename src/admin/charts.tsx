@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useId, useState } from 'react';
+import Link from 'next/link';
 
 export type Unit = 'day' | 'week' | 'month';
 export interface Step {
@@ -76,12 +77,12 @@ export function Columns({ title, steps, unit, one, many }: { title: string; step
 }
 
 /** Named amounts, largest first, on one common start line. The 6rem are kept free for the number behind the longest bar. */
-export function Bars({ rows }: { rows: { id: string; name: string; n: number }[] }) {
-  const most = Math.max(...rows.map((r) => r.n));
+export function Bars({ rows }: { rows: { id: string; name: string; n: number; href?: string }[] }) {
+  const most = Math.max(1, ...rows.map((r) => r.n));
   return (
     <ul className="adm-bars">
       {rows.map((r) => (
-        <li key={r.id}><span>{r.name}</span><span className="adm-bar"><i style={{ width: `calc((100% - 6rem) * ${r.n / most})` }} /><b>{r.n.toLocaleString()}</b></span></li>
+        <li key={r.id}>{r.href ? <Link href={r.href}>{r.name}</Link> : <span>{r.name}</span>}<span className="adm-bar"><i className={r.n ? undefined : 'is-none'} style={{ width: `calc((100% - 6rem) * ${r.n / most})` }} /><b>{r.n.toLocaleString()}</b></span></li>
       ))}
     </ul>
   );

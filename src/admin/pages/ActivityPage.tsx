@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { History, SlidersHorizontal } from 'lucide-react';
 import { adminCall, adminKey } from '../api';
@@ -30,8 +31,9 @@ const dayStart = (day: string, add = 0) => {
 
 export function ActivityPage() {
   const { can } = useAdmin();
-  const [draft, setDraft] = useState(NO_FILTERS);
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const asked = { ...NO_FILTERS, actor: useSearchParams().get('actor') ?? '' }; // from a link to one person's work
+  const [draft, setDraft] = useState(asked);
+  const [filters, setFilters] = useState(asked);
   const [showFilters, setShowFilters] = useState(false); // on a phone they start closed
   useAdminTitle('Activity log');
   const all = can('view_full_log');

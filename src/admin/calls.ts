@@ -14,7 +14,7 @@ export interface AdminCallDefinition {
 
 const id = z.uuid('This request is not valid');
 const reason = z.string().trim().min(5, 'Write a reason of at least 5 characters').max(1000, 'Keep the reason under 1000 characters');
-const role = z.enum(['owner', 'moderator', 'support'], 'Choose a role');
+const role = z.enum(['owner', 'moderator', 'support', 'verification_team'], 'Choose a role');
 const username = z.string().trim().min(1, 'Enter a username').max(60);
 const optionalText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
 const contentType = z.enum(REPORT_TARGET_TYPES, 'This request is not valid');
@@ -22,6 +22,9 @@ const days = z.number().int().min(1, 'Choose at least 1 day').max(365, 'Choose a
 const measure = z.enum(['warn_member', 'suspend_member', 'ban_member', 'delete_account'], 'Choose what to do');
 const wordCategory = z.enum(['spam', 'scam', 'sexual', 'hate', 'violence', 'other'], 'Choose a category');
 const optionalDate = z.iso.datetime({ offset: true }).nullish();
+const zone = z.string().regex(/^[\w+/-]{1,60}$/, 'This request is not valid').optional();
+/** Lists of requests for the verified badge; "to:username" is what one reviewer has to do. */
+export const VERIFICATION_LISTS = ['open', 'mine', 'unassigned', 'pending', 'in_review', 'needs_info', 'approved', 'declined', 'revoked', 'all'] as const;
 
 export const ADMIN_CALLS = {
   session: { fn: 'admin_session', input: z.object({}), needsCode: false },
@@ -33,7 +36,7 @@ export const ADMIN_CALLS = {
   'remove-team-member': { fn: 'admin_remove_team_member', input: z.object({ p_user_id: id, p_reason: reason }) },
   'reset-authenticator': { fn: 'admin_reset_authenticator', input: z.object({ p_user_id: id, p_reason: reason }) },
 
-  dashboard: { fn: 'admin_dashboard', input: z.object({ p_zone: z.string().regex(/^[\w+/-]{1,60}$/, 'This request is not valid').optional() }) },
+  dashboard: { fn: 'admin_dashboard', input: z.object({ p_zone: zone }) },
   members: { fn: 'admin_members', input: z.object({ p_search: optionalText(120), p_before: optionalDate, p_before_id: id.nullish() }) },
   member: { fn: 'admin_member', input: z.object({ p_user_id: id }) },
   'send-email': { fn: 'admin_send_email', input: z.object({ p_user_id: id, p_kind: z.enum(['send_password_reset', 'send_confirmation'], 'Choose which email to send'), p_reason: reason }) },
@@ -60,6 +63,27 @@ export const ADMIN_CALLS = {
     input: z.object({ p_user_id: id, p_reason: z.enum(REPORT_REASONS.map((r) => r.value) as [ReportReason, ...ReportReason[]], 'Choose what it is about'), p_note: reason }),
   },
   'passed-reports': { fn: 'admin_passed_reports', input: z.object({}) },
+
+  'verification-figures': { fn: 'admin_verification_figures', input: z.object({ p_zone: zone }) },
+  'verification-requests': {
+    fn: 'admin_verification_requests',
+    input: z.object({
+      p_filter: z.enum(VERIFICATION_LISTS).or(z.string().regex(/^to:[\w.]{1,60}$/, 'This request is not valid')),
+      p_search: optionalText(80),
+      p_sort: z.enum(['oldest', 'newest', 'status', 'assigned', 'decided']),
+      p_page: z.number().int().min(1).max(10_000),
+    }),
+  },
+  'verification-request': { fn: 'admin_verification_request', input: z.object({ p_id: id }) },
+  'verification-decide': {
+    fn: 'admin_verification_decide',
+    input: z.object({ p_id: id, p_decision: z.enum(['start', 'ask_info', 'approve', 'decline', 'revoke'], 'Choose what to do'), p_message: optionalText(1000), p_note: optionalText(1000) }),
+  },
+  'verification-assign': { fn: 'admin_verification_assign', input: z.object({ p_id: id, p_user_id: id.nullable() }) },
+  'verification-note': { fn: 'admin_verification_note', input: z.object({ p_id: id, p_note: reason }) },
+  'verification-mode': { fn: 'admin_verification_mode', input: z.object({ p_mode: z.enum(['manual', 'automatic', 'both'], 'Choose how requests are sent') }) },
+  'verification-team': { fn: 'admin_verification_team', input: z.object({}) },
+  'verification-news': { fn: 'admin_verification_news', input: z.object({ p_seen: z.boolean() }) },
 
   words: { fn: 'admin_words', input: z.object({ p_search: optionalText(80), p_category: wordCategory.nullish() }) },
   'add-word': { fn: 'admin_add_word', input: z.object({ p_term: z.string().trim().min(2, 'Write at least 2 characters').max(80, 'Write at most 80 characters'), p_category: wordCategory }) },

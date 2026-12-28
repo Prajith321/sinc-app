@@ -102,6 +102,8 @@ interface ActionDialogProps<N extends AdminCallName> {
   reason?: { label: string; hint?: string };
   /** For the most serious actions: this has to be typed exactly. */
   typeToConfirm?: string;
+  /** Fields below the reason; `children` come above it. */
+  after?: React.ReactNode;
   ready?: boolean;
   success: string;
   onDone: () => void;
@@ -113,7 +115,7 @@ export function ActionDialog<N extends AdminCallName>({ open, ...props }: Action
   return open ? <OpenActionDialog {...props} /> : null; // mounted anew each time, so nothing typed before is left
 }
 
-function OpenActionDialog<N extends AdminCallName>({ onClose, title, description, confirm, tone = 'default', call, input, reason, typeToConfirm, ready = true, success, onDone, children }: ActionDialogProps<N>) {
+function OpenActionDialog<N extends AdminCallName>({ onClose, title, description, confirm, tone = 'default', call, input, reason, typeToConfirm, after, ready = true, success, onDone, children }: ActionDialogProps<N>) {
   const { run, askingCode } = useAdmin();
   const toast = useToast();
   const [text, setText] = useState('');
@@ -167,6 +169,7 @@ function OpenActionDialog<N extends AdminCallName>({ onClose, title, description
             {reason.hint && <span className="adm-hint">{reason.hint}</span>}
           </label>
         )}
+        {after}
         {typeToConfirm && (
           <label className="sinc-field">
             <span className="sinc-field-label">Type {typeToConfirm} to confirm</span>

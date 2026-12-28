@@ -1,7 +1,7 @@
 import { REPORT_REASONS, type ReportReason, type ReportTargetType } from '@sinc/shared';
-import type { ReportState, Role, WordCategory } from './types';
+import type { ReportState, RequestSource, RequestStatus, Role, VerificationEventKind, WordCategory } from './types';
 
-export const ROLE_NAME: Record<Role, string> = { owner: 'Owner', moderator: 'Moderator', support: 'Support' };
+export const ROLE_NAME: Record<Role, string> = { owner: 'Owner', moderator: 'Moderator', support: 'Support', verification_team: 'Verification team' };
 
 /** Log actions and server work, as a person would say them. */
 export const ACTION_NAME: Record<string, string> = {
@@ -24,6 +24,11 @@ export const ACTION_NAME: Record<string, string> = {
   decline_verification: 'Declined the verified badge',
   remove_verification: 'Removed the verified badge',
   decide_verification: 'Decide about the verified badge',
+  start_verification: 'Started a verification review',
+  ask_verification_info: 'Asked for more information',
+  assign_verification: 'Assigned a verification request',
+  note_verification: 'Wrote a verification note',
+  change_verification_mode: 'Changed how verification requests are sent',
   open_attachment: 'Opened a private attachment',
   add_word: 'Added a blocked word',
   remove_word: 'Removed a blocked word',
@@ -51,6 +56,14 @@ export const REASON_NAME = Object.fromEntries(REPORT_REASONS.map((r) => [r.value
 export const STATE_NAME: Record<ReportState, string> = { waiting: 'Waiting', owner: 'For the owner', completed: 'Completed' };
 export const CATEGORY_NAME: Record<WordCategory, string> = { spam: 'Spam', scam: 'Scam', sexual: 'Sexual', hate: 'Hate', violence: 'Violence', other: 'Other' };
 
+export const REQUEST_STATUS_NAME: Record<RequestStatus, string> = { pending: 'Pending', in_review: 'Under review', needs_info: 'Needs information', approved: 'Approved', declined: 'Declined', revoked: 'Badge removed' };
+export const REQUEST_TONE = { pending: 'neutral', in_review: 'brand', needs_info: 'warn', approved: 'good', declined: 'bad', revoked: 'bad' } as const satisfies Record<RequestStatus, string>;
+export const SOURCE_NAME: Record<RequestSource, string> = { manual: 'Asked by the member', automatic: 'Sent by itself', team: 'Given by the team' };
+export const EVENT_NAME: Record<VerificationEventKind, string> = {
+  submitted: 'Request sent', assigned: 'Assigned', released: 'Back in the queue', started: 'Review started', info_requested: 'Asked for information',
+  info_sent: 'The member answered', approved: 'Approved', declined: 'Declined', revoked: 'Badge removed', note: 'Note',
+};
+
 export const RESULT_NAME = { done: 'Done', started: 'Started', failed: 'Failed', refused: 'Refused' } as const;
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -65,4 +78,10 @@ export function age(iso: string): string {
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
   if (hours < 48) return `${Math.floor(hours)} h`;
   return `${Math.floor(hours / 24)} days`;
+}
+/** A length of time in the unit a person would use: "40 min", "5 h", "3 days". */
+export function lasting(seconds: number): string {
+  if (seconds < 5400) return `${Math.max(1, Math.round(seconds / 60))} min`;
+  if (seconds < 172_800) return `${Math.round(seconds / 3600)} h`;
+  return `${Math.round(seconds / 86_400)} days`;
 }
