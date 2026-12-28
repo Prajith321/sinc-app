@@ -1,0 +1,2 @@
+# Reviewed false alarms of the App Store Compliance Guard. FINDING | file | last day | reason
+WEB-COOKIE-CONSENT | src/components/legal/docs/DeviceStorageContent.tsx | 2027-03-01 | The match is the sentence that says SINC does not set cookies via document.cookie; no code sets a non-essential cookie. Reviewed 28 December 2026
