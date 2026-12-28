@@ -1,0 +1,135 @@
+import 'server-only';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { decodeJwt } from 'jose';
+import { z } from 'zod';
+import { getServerSupabaseAdminClient, verifyServerAuth } from '@/lib/serverAuth';
+import { performOperation } from './operations';
+import { ADMIN_CALLS, type AdminCallDefinition, type AdminCallName } from './calls';
+
+/** What a database function answers when it refuses, and what the browser receives. */
+export interface AdminRefusal {
+  ok: false;
+  code: string;
+  message: string;
+}
+
+const STATUS: Record<string, number> = { not_found: 404, not_allowed: 403, team_protected: 403, code_needed: 403, last_owner: 409, slow_down: 429, running: 409 };
+const NOT_FOUND: AdminRefusal = { ok: false, code: 'not_found', message: 'Not found' };
+const FAILED: AdminRefusal = { ok: false, code: 'failed', message: 'This did not work. Try again in a moment.' };
+const MAX_BODY = 20_000;
+
+export function answer(body: unknown, status = 200): Response {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+}
+export const refuse = (refusal: AdminRefusal): Response => answer(refusal, STATUS[refusal.code] ?? (refusal.code === 'failed' ? 500 : 400));
+
+export interface AdminCaller {
+  userId: string;
+  /** Acts as the person themselves: the database decides what they may do. */
+  db: SupabaseClient;
+}
+
+/**
+ * Who is calling, from their signed token only. Everyone without a proper login gets the same
+ * "not found" as an unknown page. Whether they are on the team is decided by the database.
+ */
+export async function getCaller(req: Request, needsCode: boolean): Promise<AdminCaller | Response> {
+  const auth = await verifyServerAuth(req);
+  if (!auth.authenticated) {
+    if (auth.status >= 500) console.error(`[admin] ${auth.error}`);
+    return refuse(NOT_FOUND);
+  }
+  const claims = decodeJwt(auth.token); // the signature was checked above
+  if (claims.aud !== 'authenticated' || claims.role !== 'authenticated' || !claims.session_id) return refuse(NOT_FOUND);
+  if (needsCode && claims.aal !== 'aal2') return refuse(NOT_FOUND);
+
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) {
+    console.error('[admin] SUPABASE_URL or the publishable key is not set');
+    return refuse(FAILED);
+  }
+  const requestId = z.uuid().safeParse(req.headers.get('x-request-id'));
+  return {
+    userId: auth.userId,
+    db: createClient(url, key, {
+      global: { headers: { Authorization: `Bearer ${auth.token}`, ...(requestId.success && { 'x-request-id': requestId.data }) } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    }),
+  };
+}
+
+/** Runs a database function as the caller. Refusals come back as data, whichever way the database gave them. */
+export async function callDatabase(caller: AdminCaller, fn: string, args: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await caller.db.rpc(fn, args);
+  if (!error) return data;
+  if (error.hint && error.hint in STATUS) return { ok: false, code: error.hint, message: error.message } satisfies AdminRefusal;
+  // The details can hold member data, so only the code is logged.
+  console.error(`[admin] ${fn} failed with ${error.code}`);
+  return FAILED;
+}
+
+const isRefusal = (value: unknown): value is AdminRefusal => typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false;
+
+/**
+ * Work the database cannot do itself. The database checks the caller again and hands the work out
+ * once; the secret key is used only for that work and for recording how it ended.
+ */
+async function runOperation(caller: AdminCaller, id: string): Promise<AdminRefusal | null> {
+  const claim = await callDatabase(caller, 'admin_claim_operation', { p_id: id });
+  if (isRefusal(claim)) return claim;
+  if ((claim as { already_done: boolean }).already_done) return null;
+
+  const service: SupabaseClient | null = getServerSupabaseAdminClient();
+  if (!service) {
+    console.error('[admin] SUPABASE_SECRET_KEY is not set');
+    return FAILED;
+  }
+  const { data: work, error: workError } = await service.rpc('admin_operation_work', { p_id: id });
+  let problem: string | null = workError ? `work ${workError.code}` : null;
+  if (!problem) {
+    try {
+      await performOperation(service, work);
+    } catch (error) {
+      problem = error instanceof Error ? error.message : 'unknown';
+    }
+  }
+  const { error } = await service.rpc('admin_finish_operation', { p_id: id, p_actor: caller.userId, p_ok: !problem, p_error: problem });
+  if (error) console.error(`[admin] operation ${id} could not be recorded: ${error.code}`);
+  if (problem) console.error(`[admin] operation ${id} failed: ${problem}`);
+  return problem || error ? FAILED : null;
+}
+
+export async function handleAdminCall(req: Request, name: string): Promise<Response> {
+  if (!Object.hasOwn(ADMIN_CALLS, name)) return refuse(NOT_FOUND);
+  const call = ADMIN_CALLS[name as AdminCallName] as AdminCallDefinition;
+  const caller = await getCaller(req, call.needsCode !== false);
+  if (caller instanceof Response) return caller;
+
+  const text = await req.text();
+  if (text.length > MAX_BODY) return refuse({ ok: false, code: 'invalid', message: 'This is too long' });
+  let body: unknown;
+  try {
+    body = JSON.parse(text || '{}');
+  } catch {
+    return refuse({ ok: false, code: 'invalid', message: 'This request is not valid' });
+  }
+  const input = call.input.safeParse(body);
+  if (!input.success) return refuse({ ok: false, code: 'invalid', message: input.error.issues[0]?.message ?? 'This request is not valid' });
+
+  if (name === 'run-operation') {
+    const refusal = await runOperation(caller, (input.data as { p_id: string }).p_id);
+    return refusal ? refuse(refusal) : answer({ ok: true });
+  }
+
+  const data = await callDatabase(caller, call.fn, input.data as Record<string, unknown>);
+  if (isRefusal(data)) return refuse(data);
+  // Someone who is not on the team learns nothing, not even that this exists.
+  if (name === 'session' && (data as { state?: string }).state === 'none') return refuse(NOT_FOUND);
+
+  // The change is saved. Files, logins and emails that belong to it follow; a failure there can be run again.
+  const operations = (data as { operations?: string[] } | null)?.operations ?? [];
+  let unfinished = false;
+  for (const id of operations) unfinished = (await runOperation(caller, id)) !== null || unfinished;
+  return answer(operations.length ? { ok: true, unfinished } : data);
+}

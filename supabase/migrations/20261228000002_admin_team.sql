@@ -22,7 +22,7 @@ CREATE TABLE public.team_members (
   setup_expires_at timestamptz,
   accepted_at timestamptz,
   revoked_at timestamptz,
-  -- NULL until a code from their authenticator was checked. No secret is stored here.
+  -- When the first code from their current authenticator was accepted. No secret is stored here.
   authenticator_verified_at timestamptz
 );
 CREATE INDEX team_members_role_idx ON public.team_members (role) WHERE status = 'active';
@@ -159,6 +159,14 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
   );
 $$;
 
+/* When the caller last entered an authenticator code in this login. */
+CREATE FUNCTION admin_private.last_code_at()
+RETURNS timestamptz LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT to_timestamp(max((m ->> 'timestamp')::bigint))
+  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(auth.jwt() -> 'amr') = 'array' THEN auth.jwt() -> 'amr' ELSE '[]'::jsonb END) m
+  WHERE m ->> 'method' = 'totp';
+$$;
+
 /* The caller's role, or NULL unless every sign-in condition holds. */
 CREATE FUNCTION admin_private.caller_role()
 RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
@@ -166,19 +174,12 @@ RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
   FROM public.team_members t
   WHERE t.user_id = auth.uid()
     AND t.status = 'active'
-    AND t.authenticator_verified_at IS NOT NULL
     AND auth.jwt() ->> 'aal' = 'aal2'
+    -- A login from before the current authenticator was set up (a stolen phone, say) does not count.
+    AND admin_private.last_code_at() >= t.authenticator_verified_at
     -- The token may outlive a login that was ended, or an authenticator that was reset.
     AND EXISTS (SELECT 1 FROM auth.sessions s WHERE s.id::text = auth.jwt() ->> 'session_id' AND s.user_id = t.user_id)
     AND EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = t.user_id AND f.status = 'verified');
-$$;
-
-/* When the caller last entered an authenticator code in this login. */
-CREATE FUNCTION admin_private.last_code_at()
-RETURNS timestamptz LANGUAGE sql STABLE SET search_path = '' AS $$
-  SELECT to_timestamp(max((m ->> 'timestamp')::bigint))
-  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(auth.jwt() -> 'amr') = 'array' THEN auth.jwt() -> 'amr' ELSE '[]'::jsonb END) m
-  WHERE m ->> 'method' = 'totp';
 $$;
 
 /* The one permission decision. NULL means allowed; otherwise a short code for why not. */
@@ -393,12 +394,13 @@ BEGIN
     RETURN admin_private.fail('expired', 'This invitation has ended. Ask an owner for a new one.');
   END IF;
   IF auth.jwt() ->> 'aal' IS DISTINCT FROM 'aal2'
+     OR coalesce(admin_private.last_code_at() < now() - interval '5 minutes', true)
      OR NOT EXISTS (SELECT 1 FROM auth.sessions s WHERE s.id::text = auth.jwt() ->> 'session_id' AND s.user_id = t.user_id)
      OR NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = t.user_id AND f.status = 'verified') THEN
     RETURN admin_private.fail('code_needed');
   END IF;
   UPDATE public.team_members
-  SET status = 'active', accepted_at = coalesce(accepted_at, now()), authenticator_verified_at = now(), setup_expires_at = NULL
+  SET status = 'active', accepted_at = coalesce(accepted_at, now()), authenticator_verified_at = admin_private.last_code_at(), setup_expires_at = NULL
   WHERE user_id = t.user_id;
   PERFORM admin_private.write_log(CASE WHEN t.status = 'invited' THEN 'accept_invitation' ELSE 'set_up_authenticator' END, t.user_id);
   RETURN jsonb_build_object('ok', true);
@@ -534,7 +536,7 @@ BEGIN
   FROM public.team_members t
   WHERE t.user_id = p_user_id OR (t.role = 'owner' AND t.status = 'active' AND t.user_id <> auth.uid());
   v_op := admin_private.add_operation('reset_authenticator', 'reset_authenticator', p_user_id, v_reason);
-  RETURN jsonb_build_object('ok', true, 'operation', v_op);
+  RETURN jsonb_build_object('ok', true, 'operations', jsonb_build_array(v_op));
 END;
 $$;
 

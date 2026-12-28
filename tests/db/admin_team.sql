@@ -105,8 +105,13 @@ do $$ declare s jsonb; begin
   assert public.admin_confirm_authenticator() ->> 'code' = 'code_needed', 'accepting needs a code';
   perform pg_temp.login('member2');
   assert public.admin_confirm_authenticator() ->> 'code' = 'not_found', 'nobody else can use it';
+  perform pg_temp.login('member', 'aal2', 600);
+  assert public.admin_confirm_authenticator() ->> 'code' = 'code_needed', 'an old login cannot accept it';
   perform pg_temp.login('member');
   assert (public.admin_confirm_authenticator() ->> 'ok')::boolean, 'the invited person accepts';
+  perform pg_temp.login('member', 'aal2', 60);
+  assert pg_temp.code('select public.admin_activity()') = 'not_found', 'a login from before this authenticator does not count';
+  perform pg_temp.login('member');
   assert pg_temp.code('select public.admin_activity()') = 'ok', 'and is in';
   assert pg_temp.code('select public.admin_team()') = 'not_allowed', 'as support, not as owner';
 end $$;
@@ -151,7 +156,7 @@ do $$ declare v_op uuid; r jsonb; begin
   perform pg_temp.login('owner');
   assert pg_temp.code('select public.admin_reset_authenticator(pg_temp.id(''owner''),''Lost my phone'')') = 'invalid', 'not your own';
   r := public.admin_reset_authenticator(pg_temp.id('moderator'), 'Lost their phone');
-  v_op := (r ->> 'operation')::uuid;
+  v_op := (r -> 'operations' ->> 0)::uuid;
   perform set_config('test.op', v_op::text, true);
   perform pg_temp.login('moderator'); assert pg_temp.code('select public.admin_activity()') = 'not_found', 'access ends at once';
   assert pg_temp.code(format('select public.admin_claim_operation(%L)', v_op)) = 'not_found', 'they cannot run it';

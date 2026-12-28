@@ -13,14 +13,16 @@ update public.profiles p set username = 't_'||x.name, name = 'Test '||x.name fro
 insert into auth.sessions (id, user_id, created_at, updated_at, aal) select session, id, now(), now(), 'aal2' from people;
 insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at, secret)
  select gen_random_uuid(), id, 'totp', 'verified', now(), now(), 'x' from people;
--- These tests check a clean team, so any local team is set aside until the rollback.
+-- These tests count team rows and log entries, so any local ones are set aside until the rollback.
 set local session_replication_role = replica;
 delete from public.team_members;
+delete from public.admin_log;
+delete from public.admin_operations;
 set local session_replication_role = origin;
 insert into public.team_members (user_id, role, status, accepted_at, authenticator_verified_at, setup_expires_at, revoked_at)
  select id, case name when 'owner2' then 'owner' when 'moderator2' then 'moderator' when 'revoked' then 'moderator' when 'expired' then 'moderator' else name end,
    case name when 'revoked' then 'revoked' when 'expired' then 'invited' else 'active' end,
-   case when name <> 'expired' then now() end, case when name not in ('expired') then now() end,
+   case when name <> 'expired' then now() end, case when name not in ('expired') then now() - interval '1 day' end,
    case name when 'expired' then now() - interval '1 minute' end, case name when 'revoked' then now() end
  from people where name not in ('member','member2');
 create function pg_temp.login(p_name text, p_aal text default 'aal2', p_code_age integer default 10) returns void language plpgsql as $$
