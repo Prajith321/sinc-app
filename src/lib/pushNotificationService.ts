@@ -22,6 +22,11 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+const sameKey = (a: ArrayBuffer | null, b: Uint8Array): boolean => {
+  const bytes = a && new Uint8Array(a);
+  return !!bytes && bytes.length === b.length && bytes.every((v, i) => v === b[i]);
+};
+
 // Check if browser supports modern Web Push APIs
 export function isPushNotificationSupported(): boolean {
   if (typeof window === 'undefined') return false;
@@ -160,9 +165,11 @@ export async function subscribeToPush(userId: string): Promise<SubscribeToPushRe
   }
 
   // 3. Resolve VAPID Public Key
-  const rawVapidKey =
-    (typeof process !== 'undefined' && process.env && (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY)) ||
-    'BKd8ugnmQaYtu0mReGLVHEqLvyEBG9EOPWsV2bh8QctlG1GTfN4IkOl0NVTBKUtzWZsi36BIoYfCFQiGdslZ6FQ';
+  const rawVapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  if (!rawVapidKey) {
+    console.error('[PushService] NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing');
+    return { success: false, error: 'Notifications are not available right now.' };
+  }
 
   let applicationServerKey: Uint8Array;
   try {
@@ -175,6 +182,11 @@ export async function subscribeToPush(userId: string): Promise<SubscribeToPushRe
   let subscription: PushSubscription | null = null;
   try {
     subscription = await registration.pushManager.getSubscription();
+    // Made with an earlier key: the push service would refuse everything we send to it.
+    if (subscription && !sameKey(subscription.options.applicationServerKey, applicationServerKey)) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,

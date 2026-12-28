@@ -157,8 +157,34 @@ See `MOBILE-RELEASE-CHECKLIST.md` before the first submission.
 
 - **Web:** in Vercel, promote the previous deployment.
 - **Database:** write a forward migration that reverts the change. Do not delete migration files
-  that have been applied. For data loss, restore with PITR.
+  that have been applied. For data loss, see section 6.
+- **Hub rule** (`20261229000006`): a forward migration with
+  `ALTER POLICY domain_messages_insert ON public.domain_messages WITH CHECK ((SELECT auth.uid()) = user_id);`
+  brings back the old behaviour. No data is touched either way.
+- **Push function:** deploy `supabase/functions/send-web-push` again from the last good commit.
 - **Mobile:** ship a fixed build. With EAS Update configured, publish a JS-only fix to the affected channel.
+
+## 6. Backup and recovery
+
+Make a backup before every production migration, into a folder **outside** the repository. It holds personal data.
+
+1. **Database.** Use a separate container of the same Postgres image, not the running local database, with
+   `DIRECT_URL` in the environment. It only reads.
+   ```bash
+   docker run --rm -e DIRECT_URL --entrypoint sh <local supabase/postgres image> -c 'pg_dump "$DIRECT_URL" -Fc --no-owner \
+     --schema=public --schema=auth --schema=storage --schema=app_private --schema=admin_private --schema=supabase_migrations' > database.dump
+   ```
+   Repeat with `-s --schema=realtime` into `realtime-schema.sql` for the realtime rules. Check that both exit with 0.
+2. **Stored files.** A database backup has only their names. `node scripts/backup-files.mjs .env <folder>` copies the
+   files, the settings of the buckets and a SHA-256 checksum for each file (`files.json`).
+3. **Rehearse.** Restore into a new, empty database on the local stack: create `pgcrypto`, `uuid-ossp` and `pg_trgm` in
+   the schema `extensions`, load `realtime-schema.sql`, then `pg_restore --no-owner`. Expected messages: `schema "public"
+   already exists` and three realtime rules that name functions restored later. Compare the row counts with production,
+   run the new migration on the copy, compare again, and drop the copy.
+4. **Recover.** For a few lost rows, take them out of the rehearsal copy and write them back with a reviewed script. For a
+   lost project, create a new one, push the migrations, load the data (`auth` first, then `public`), upload the files to
+   the same paths, compare the checksums, deploy the functions, set the secrets, then change the addresses and keys in
+   Vercel and in the app. **[owner approval]**
 
 ## Brand assets
 

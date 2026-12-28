@@ -82,6 +82,19 @@ try {
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/posts.png`, fullPage: true });
     await other.context().close();
   });
+  await check('a link that ran out while the page was open is replaced', async () => {
+    const other = await (await openAs(browser, await signedIn(reader), { viewport: { width: 390, height: 844 } })).newPage();
+    await other.clock.install();
+    await other.goto(`${WEB}/profile/${writer.id}`);
+    const source = () => other.evaluate(() => [...document.images].find((i) => i.src.includes('/object/sign/post-media/') && i.naturalWidth > 0)?.src);
+    const until = async (ok) => { for (let i = 0; i < 60; i++) { const s = await source(); if (s && ok(s)) return s; await new Promise((r) => setTimeout(r, 250)); } return assert.fail('no picture'); };
+    const old = await until(() => true);
+    await new Promise((r) => setTimeout(r, 1200)); // a link made in the same second would be the same
+    await other.clock.fastForward('56:00');
+    await other.evaluate(() => [...document.images].find((i) => i.src.includes('/object/sign/post-media/')).dispatchEvent(new Event('error')));
+    await until((s) => s !== old);
+    await other.context().close();
+  });
   await check('after the account becomes private, a stranger gets neither the post nor a link to the picture', async () => {
     const path = picturePath();
     sql(`update public.profiles set is_private = true where id = '${writer.id}'`);

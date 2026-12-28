@@ -113,7 +113,7 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
     }
     if (!success) {
       console.warn('[DomainChat] Message not sent:', error?.message || error);
-      setSendError(error?.message || 'The message could not be sent.');
+      setSendError(error?.code === '42501' ? `Join ${domainName} to write here.` : error?.message || 'The message could not be sent.');
     }
   };
 

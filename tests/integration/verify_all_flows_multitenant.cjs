@@ -348,7 +348,9 @@ async function main() {
     // ------------------------------------------------------------------------
     console.log('\n--- Verifying Flow 7: Domain Chat ---');
     try {
-      // User A sends message in Tech domain general channel
+      // User A joins the Tech domain and sends a message in its general channel
+      const { error: joinErr } = await clientA.from('profiles').update({ domains: ['tech'] }).eq('id', userA.id);
+      if (joinErr) throw joinErr;
       const { data: dmMsg, error: dmErr } = await clientA.from('domain_messages').insert([
         {
           domain_id: 'tech',

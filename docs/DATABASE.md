@@ -40,6 +40,7 @@ migrate and push scripts are deliberately disabled.
 | `20261229000003_messaging_and_push_checks.sql` | Applied to the hosted project on 28 December 2026. **Security.** Attachment checks, private typing topics, `push_to_send()`. Deploy the Edge Function `send-web-push` right after it. |
 | `20261229000004_post_links_code_and_verification.sql` | Applied to the hosted project on 28 December 2026. `posts.link_url`, `code_snippet`, `code_language`; the team sees files of reported stories; one waiting request per member for the verified badge. |
 | `20261229000005_admin_statistics_and_verification.sql` | Applied to the hosted project on 28 December 2026. Overview figures over time; `admin_set_verified()`. |
+| `20261229000006_hub_membership.sql` | Applied to the hosted project on 28 December 2026. Only members of a hub (`profiles.domains`) write in its channels. |
 
 ## Hosted project
 

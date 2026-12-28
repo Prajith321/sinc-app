@@ -26,7 +26,8 @@ export function usePostMediaUrls(media: (string | null | undefined)[]) {
   /** For a file that failed to load: true when its address had run out and a new one is on its way. */
   const renew = (url?: string | null): boolean => {
     const found = results[paths.indexOf(extractPostMediaPath(url) ?? '')];
-    if (!found?.isStale) return false;
+    // Its age, not isStale: nothing draws the page again when an address gets old, so that flag is out of date here.
+    if (!found || Date.now() - found.dataUpdatedAt < FRESH_MS) return false;
     void found.refetch();
     return true;
   };

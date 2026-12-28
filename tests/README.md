@@ -66,7 +66,10 @@ node scripts/web-local.mjs dev        # website on port 3100
 node scripts/mobile-web-local.mjs     # mobile app in a browser on port 8090
 node tests/e2e/messaging.mjs
 node tests/e2e/messaging-mobile.mjs
+node tests/e2e/hub-channels.mjs       # who may write in a hub, website and app
+node tests/e2e/posts.mjs              # posts, and who can open their pictures
 ```
+`push-delivery.mjs` sends a real push message to Chrome. It needs the internet and a pair of test keys; see the top of the file.
 
 ### C. Sidebar & Bottom Navigation Verification
 ```bash
