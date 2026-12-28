@@ -27,7 +27,7 @@ if (!key?.startsWith('sb_publishable_')) stop('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_
 if (!process.argv.includes('--check')) {
   console.log('Building the Android test app. This takes several minutes.');
   // --rerun: Gradle does not notice changed EXPO_PUBLIC_* values by itself.
-  const built = spawnSync('gradlew.bat', [':app:createBundleReleaseJsAndAssets', '--rerun', 'assembleRelease', '--console=plain'], {
+  const built = spawnSync(`"${join(android, 'gradlew.bat')}"`, [':app:createBundleReleaseJsAndAssets', '--rerun', 'assembleRelease', '--console=plain'], {
     cwd: android,
     shell: true,
     stdio: 'inherit',
