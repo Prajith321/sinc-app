@@ -398,51 +398,20 @@ export const calculateAge = (dobString: string | null | undefined): number | nul
 };
 
 // ============================================================
-// 7. CHECK USERNAME AVAILABILITY (REAL SUPABASE QUERY)
+// 7. USERNAMES (checked by the database, also before sign-in)
 // ============================================================
-export const checkUsernameAvailability = async (
-  username: string,
-  currentUserId: string | null = null
-): Promise<{ available: boolean; error?: string }> => {
-  if (!username) return { available: false, error: 'Username is required' };
-  const clean = username.trim().toLowerCase().replace(/^@/, '');
-  
-  if (clean.length < 3) {
-    return { available: false, error: 'Username must be at least 3 characters' };
-  }
-  if (!/^[a-z0-9_.-]+$/.test(clean)) {
-    return { available: false, error: 'Username can only contain letters, numbers, underscores, dashes, and dots' };
-  }
+/** False when someone else has it. Throws when the check could not be made: never assume a name is free. */
+export const isUsernameAvailable = async (username: string): Promise<boolean> => {
+  const { data, error } = await supabase.rpc('username_available', { p_username: username });
+  if (error) throw error;
+  return data === true;
+};
 
-  if (!isSupabaseConfigured) {
-    return { available: true };
-  }
-
-  try {
-    let query = supabase
-      .from('profiles')
-      .select('id, username')
-      .eq('username', clean);
-
-    if (currentUserId) {
-      query = query.neq('id', currentUserId);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      console.warn('[ProfileService] Username check error:', error);
-      return { available: true };
-    }
-
-    if (data && data.length > 0) {
-      return { available: false, error: 'Username already taken' };
-    }
-
-    return { available: true };
-  } catch (err) {
-    console.error('[ProfileService] checkUsernameAvailability error:', err);
-    return { available: true };
-  }
+/** A free username made from a full name. */
+export const suggestUsername = async (name: string): Promise<string> => {
+  const { data, error } = await supabase.rpc('suggest_username', { p_name: name });
+  if (error) throw error;
+  return data;
 };
 
 // ============================================================
@@ -1006,7 +975,6 @@ export const uploadProfilePhoto = async (
             .getPublicUrl(filePath);
 
           if (publicUrlData?.publicUrl) {
-            console.log(`[ProfileService] Photo uploaded successfully to bucket '${bucket}':`, publicUrlData.publicUrl);
             return publicUrlData.publicUrl;
           }
         }

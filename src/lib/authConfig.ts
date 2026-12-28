@@ -5,7 +5,8 @@
  * for both local development (http://localhost:3000) and production domains.
  */
 
-export function getOAuthRedirectUrl(): string {
+/** `origin` is for code on the server, which has no window to read the address from. */
+export function getOAuthRedirectUrl(origin?: string): string {
   const envRedirect =
     process.env.NEXT_PUBLIC_AUTH_REDIRECT_URL ||
     process.env.VITE_AUTH_REDIRECT_URL ||
@@ -21,5 +22,5 @@ export function getOAuthRedirectUrl(): string {
     return window.location.origin;
   }
 
-  return 'http://localhost:3000';
+  return origin ?? 'http://localhost:3000';
 }

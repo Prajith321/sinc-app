@@ -13,6 +13,28 @@ export const usernameSchema = z
   .max(30, 'Username must be 30 characters or fewer')
   .regex(/^[a-z0-9_]+$/, 'Use lowercase letters, numbers and underscores only');
 
+/** What the member typed, as it is stored: no capitals, spaces or leading @. */
+export const cleanUsername = (value: string): string => value.toLowerCase().replace(/\s+/g, '').replace(/^@/, '');
+
+/** Why this username cannot be used, or '' when it follows the rules. The database checks whether it is free. */
+export const usernameProblem = (username: string): string => {
+  if (!username) return 'Choose a username';
+  const result = usernameSchema.safeParse(username);
+  return result.success ? '' : result.error.issues[0].message;
+};
+
+/**
+ * Other usernames to offer when the one typed is taken. They follow the rules, but only the database
+ * knows whether they are free. `random` is passed in by tests.
+ */
+export const usernameIdeas = (username: string, random: () => number = Math.random): string[] => {
+  const base = username.replace(/[^a-z0-9_]/g, '').replace(/_+$/, '').slice(0, 24);
+  if (base.length < 2) return [];
+  const digits = (count: number) => String(Math.floor(random() * 10 ** count)).padStart(count, '0');
+  const ideas = [`${base}_`, `${base}_${digits(2)}`, `the_${base}`, `${base}${digits(3)}`, `${base}_official`, `${base}_${digits(4)}`];
+  return [...new Set(ideas)].filter((idea) => idea !== username && usernameSchema.safeParse(idea).success);
+};
+
 export const postSchema = z.object({
   content: z
     .string()

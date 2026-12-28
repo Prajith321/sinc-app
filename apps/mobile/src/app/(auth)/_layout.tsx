@@ -1,10 +1,17 @@
 import { Stack } from 'expo-router';
+import { SignUpDraftProvider } from '@/providers/SignUpDraft';
 import { useTheme } from '@/theme';
 
-/** Sign-up and password reset always have sign-in underneath, so Back works there. */
-export const unstable_settings = { anchor: 'sign-in' };
+/** Every screen here has the welcome screen underneath, so Back always leads somewhere. */
+export const unstable_settings = { anchor: 'welcome' };
 
 export default function AuthLayout() {
   const t = useTheme();
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.bgApp } }} />;
+  return (
+    <SignUpDraftProvider>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.bgApp } }}>
+        <Stack.Screen name="welcome" />
+      </Stack>
+    </SignUpDraftProvider>
+  );
 }

@@ -20,7 +20,7 @@ export default function robots(): MetadataRoute.Robots {
           '/grievance-policy',
         ],
         // Signed-in areas render per-user data and have no value in search results.
-        disallow: ['/api/', '/messages', '/notifications', '/settings', '/saved', '/profile/'],
+        disallow: ['/admin', '/api/', '/messages', '/notifications', '/settings', '/saved', '/profile/'],
       },
     ],
     sitemap: `${siteUrl()}/sitemap.xml`,

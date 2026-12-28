@@ -9,6 +9,7 @@ import {
   type ChatAttachment, type ChatConversation, type ChatMember, type ChatMessage, type ChatPerson,
 } from './model';
 import { applyIncoming, patchConversation, patchMember, patchMessage, setReaction, upsertMessage, type ChatHistory } from './cache';
+import { searchTerm } from '../format';
 
 export type ChatKey = readonly ['messaging', string, ...string[]];
 export const chatKeys = {
@@ -383,8 +384,7 @@ export class ChatClient<S = unknown> {
 
   /** Members to message, by name or username. An empty query returns no one rather than everyone. */
   async searchPeople(query: string): Promise<(ChatPerson & { role: string | null })[]> {
-    // Characters with a meaning in the filter syntax or in LIKE are treated as spaces.
-    const q = query.replace(/[,()"\\%_*:]/g, ' ').trim();
+    const q = searchTerm(query);
     if (!q) return [];
     const { data, error } = await this.supabase.from('profiles').select('id, name, username, role, avatar_url')
       .neq('id', this.userId).or(`name.ilike.%${q}%,username.ilike.%${q}%`).order('name').limit(20);

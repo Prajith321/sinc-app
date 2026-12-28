@@ -1,0 +1,70 @@
+import React from 'react';
+import { Alert, View } from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { answerFollow, fetchFollowState, requestFollow, stopFollowing } from '@/features/follow';
+import { useAuth } from '@/providers/AuthProvider';
+import { friendlyError } from '@/lib/errors';
+import { useTheme } from '@/theme';
+import { AppText, Button, Card } from './ui';
+
+/** Follow button for another member's profile, plus the answer to a request from them. `children` sits beside the button. */
+export function FollowActions({ userId, name, children }: { userId: string; name: string; children: React.ReactNode }) {
+  const t = useTheme();
+  const qc = useQueryClient();
+  const { profile } = useAuth();
+  const key = ['follow', userId];
+  // Always fresh: the other member may have answered, and a notification leads here.
+  const state = useQuery({ queryKey: key, queryFn: () => fetchFollowState(profile!.id, userId), enabled: !!profile, staleTime: 0 });
+
+  const change = useMutation({
+    mutationFn: (action: 'follow' | 'stop' | 'accept' | 'decline') => {
+      if (action === 'follow') return requestFollow(profile!, userId);
+      if (action === 'stop') return stopFollowing(profile!.id, userId);
+      return answerFollow(profile!, userId, action === 'accept');
+    },
+    // Counts and lists change, and following a private profile opens it up.
+    onSettled: () => Promise.all([key, ['follow-counts'], ['people'], ['profile', userId], ['posts', 'user', userId]].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+  });
+
+  const mine = state.data?.mine ?? 'none';
+  const press = () => {
+    if (mine !== 'accepted') return change.mutate(mine === 'none' ? 'follow' : 'stop');
+    Alert.alert(`Unfollow ${name}?`, 'To follow again, you will need to send a new request.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unfollow', style: 'destructive', onPress: () => change.mutate('stop') },
+    ]);
+  };
+  const error = change.error ?? state.error;
+
+  return (
+    <>
+      {state.data?.theirs === 'pending' ? (
+        <Card style={{ gap: t.space[3] }}>
+          <AppText variant="bodyStrong">{name} asked to follow you</AppText>
+          <View style={{ flexDirection: 'row', gap: t.space[2] }}>
+            <Button title="Accept" size="sm" style={{ flex: 1 }} disabled={change.isPending} onPress={() => change.mutate('accept')} />
+            <Button title="Decline" size="sm" variant="secondary" style={{ flex: 1 }} disabled={change.isPending} onPress={() => change.mutate('decline')} />
+          </View>
+        </Card>
+      ) : null}
+      <View style={{ flexDirection: 'row', gap: t.space[2] }}>
+        <Button
+          title={mine === 'accepted' ? 'Following' : mine === 'pending' ? 'Requested' : 'Follow'}
+          accessibilityLabel={mine === 'accepted' ? `Following ${name}. Unfollow` : mine === 'pending' ? `Requested to follow ${name}. Cancel request` : `Follow ${name}`}
+          icon={mine === 'accepted' ? 'checkmark' : mine === 'pending' ? 'time-outline' : 'person-add-outline'}
+          variant={mine === 'none' ? 'primary' : 'secondary'}
+          loading={change.isPending}
+          disabled={!state.data}
+          onPress={press}
+          style={{ flex: 1 }}
+        />
+        {children}
+      </View>
+      {error ? (
+        <AppText tone="danger" variant="footnote">
+          {friendlyError(error)}
+        </AppText>
+      ) : null}
+    </>
+  );
+}

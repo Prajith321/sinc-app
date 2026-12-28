@@ -12,6 +12,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "apps/mobile", "run", "web", "--", "--port", "8090"],
       "port": 8090
+    },
+    {
+      "name": "sinc-web-local",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/web-local.mjs", "dev"],
+      "port": 3100
     }
   ]
 }

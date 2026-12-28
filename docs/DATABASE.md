@@ -29,6 +29,11 @@ migrate and push scripts are deliberately disabled.
 | `20261226000004_profile_form_fields.sql` | Everything Edit Profile collects is stored. Name parts, languages, skill groups and professional photo in `profiles`; profession details and work preferences in `user_private_details` (owner-only). |
 | `20261227000001_messaging_v2.sql` | Messaging: unread counts, delivery and read receipts, replies, edits, deletes, reactions, attachments, groups, per-member settings (`conversation_settings`), presence, search, private realtime topics and the private `chat-attachments` bucket. Adds to existing data; removes none. |
 | `20261227000002_push_idempotency_columns.sql` | Adds `push_idempotency_keys.result`, which the web push fallback stores its outcome in. |
+| `20261227000003_signup_username.sql` | Applied to the hosted project on 27 December 2026. `username_available()` and `suggest_username()` for the sign-up form; `handle_new_user()` keeps the chosen username and birth date; usernames are unique whatever their capitals. |
+| `20261228000001_protect_verification_fields.sql` | **Security.** Applied to the hosted project on 28 December 2026. Members can no longer set the verified badge on their own profile. |
+| `20261228000002_admin_team.sql` | Applied to the hosted project on 28 December 2026. SINC team, permissions, activity log, notices. See `ADMIN-CONSOLE.md`. |
+| `20261228000003_admin_moderation.sql` | Applied to the hosted project on 28 December 2026. Suspensions checked on every write, report decisions, removals, blocked words. |
+| `20261228000004_admin_members.sql` | Applied to the hosted project on 28 December 2026. Member search and pages for the team, support emails, overview figures; `pg_trgm` indexes on `profiles`. |
 
 ## Hosted project
 
@@ -55,7 +60,7 @@ with `supabase db push` on 11 December 2026. Checked afterwards (read-only):
   the correct argument order, or direct messages stop working.
 - Auth-level checks (leaked-password protection, OTP expiry) come from the platform API and were not run.
 
-## Tables (30, all with RLS enabled)
+## Tables (all with RLS enabled)
 
 | Area | Tables |
 |---|---|
@@ -67,7 +72,8 @@ with `supabase db push` on 11 December 2026. Checked afterwards (read-only):
 | Messaging | `conversations` (`last_message_id`), `conversation_members`, `messages`, `message_status` |
 | Communities | `domains`, `domain_messages` (`domain_id`, `channel_id`: general / doubt / work_job) |
 | Notifications | `notifications` (`recipient_id`, `actor_id`, `type`, `entity_type`, `entity_id`, `is_read`), `push_subscriptions`, `push_idempotency_keys` |
-| Moderation | `content_reports` (`target_type`, `target_id`, `target_user_id`, `reason`, `details`, `status`); see `MODERATION.md` |
+| Moderation | `content_reports` (`target_type`, `target_id`, `target_user_id`, `reason`, `details`, `status`), `member_suspensions`, `member_notices`, `removed_content` (90 days); see `MODERATION.md` |
+| SINC team | `team_members`, `admin_log` (cannot be changed or deleted), `admin_operations`; only through `admin_*` functions, see `ADMIN-CONSOLE.md` |
 
 **Foreign-key names used by client embeds** (renaming one breaks queries):
 - `posts_user_id_fkey`

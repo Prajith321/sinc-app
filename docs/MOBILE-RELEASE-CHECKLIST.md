@@ -12,7 +12,7 @@ Status key: ✅ done in code · ⚠️ partly done · ❌ not done · 👤 owner
 | 4 | Privacy policy URL | ⚠️ | `/privacy` page exists. Legal entity, contact, retention period and age limit are `[placeholders]` and need legal review. |
 | 5 | Terms URL | ⚠️ | `/terms` exists with placeholders. |
 | 6 | Report and block for user-generated content | ⚠️ | Built on web and mobile: report posts, comments, profiles and messages; block members. Reports land in `content_reports`. **Owner:** review the queue at least daily (SQL in `MODERATION.md`) and publish a support contact. There is no in-app moderator tool yet. |
-| 7 | Production Supabase redirect URLs include `sinc://**` | 👤 | Needed for email confirmation and password-reset links that open the app. |
+| 7 | Production Supabase redirect URLs include `sinc://**` | 👤 | Needed for Google sign-in in the app. See `MOBILE-AUTH.md`. |
 
 ## Platform requirements (verified December 2026; see `TECHNICAL-RESEARCH.md`)
 
@@ -30,7 +30,8 @@ Status key: ✅ done in code · ⚠️ partly done · ❌ not done · 👤 owner
 | Permission | Declared | Why |
 |---|---|---|
 | Photo library (iOS `NSPhotoLibraryUsageDescription`) | Yes | Choosing a profile photo or post image (expo-image-picker). |
-| Camera / microphone | No | Disabled in the image-picker plugin; `RECORD_AUDIO` blocked on Android. |
+| Camera | Yes | Only for **Take a photo** on the profile; asked for at that moment. |
+| Microphone | No | Disabled in the image-picker plugin; `RECORD_AUDIO` blocked on Android. |
 | Location | No | The mobile app does not request location. |
 | Notifications | No | Native push not implemented yet. |
 
@@ -50,7 +51,7 @@ Status key: ✅ done in code · ⚠️ partly done · ❌ not done · 👤 owner
 
 ## Pre-submission QA
 
-- [ ] Sign up, confirm email (link opens the app), sign in, sign out, password reset.
+- [ ] Sign up, confirm email, sign in, sign out, password reset.
 - [ ] Feed loads, paginates, pull-to-refresh, like/save optimistic and rolls back offline.
 - [ ] Compose post (text, length limit), comment, view post.
 - [ ] Domains → channel messages send and arrive in realtime.

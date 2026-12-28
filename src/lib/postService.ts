@@ -49,7 +49,7 @@ export interface FormattedPost {
   is_private?: boolean;
   created_at: string;
   [key: string]: any;
-}
+};
 
 // ============================================================
 // FORMAT POST ROW (SUPPORTS BOTH NEW POST_MEDIA & LEGACY POSTS)

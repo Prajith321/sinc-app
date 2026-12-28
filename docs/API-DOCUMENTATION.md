@@ -106,6 +106,7 @@ alternative to the Next.js route for dispatch. Set the secrets with
 | 200 | `{ "deleted": true, "filesRemoved": n }` |
 | 400 | Missing confirmation |
 | 401 | Missing or invalid token |
+| 409 | The caller is the last SINC owner and has to add another one first |
 | 500 | Deletion failed. Nothing is reported as deleted. Retry is safe. |
 
 ## 5. Content reports (PostgREST)
@@ -123,7 +124,16 @@ alternative to the Next.js route for dispatch. Set the secrets with
   `reportErrorMessage()` in `@sinc/shared` maps these to plain language.
 - Members can `select` their own reports. No update or delete.
 
-## 6. Socket gateway events (`backend/socket-gateway`)
+## 6. Admin area
+
+`POST /api/admin/<call>` and `POST /api/admin/file`, for the SINC team only. The calls and their input are in
+`src/admin/calls.ts`; who may use them is in the database. See [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md).
+A refused request answers `{ ok: false, code, message }`; anyone outside the team gets 404 for every call.
+
+Members read their own notices with the functions `my_suspension()`, `my_notices()` and `confirm_notice(p_id)`.
+A write refused because of a suspension has the error code `P0001` and the hint `suspended`; its message can be shown as it is.
+
+## 7. Socket gateway events (`backend/socket-gateway`)
 
 Every handshake must send `auth: { token: <supabase access token> }`. If `userId` is also
 sent, it must match the token.

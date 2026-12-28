@@ -43,15 +43,15 @@ Severity: **Critical** = data exposure across accounts · **High** = privacy byp
   `NEXT_PUBLIC_*` secret exists, and built static chunks contain no service-role reference. Mobile uses only `EXPO_PUBLIC_SUPABASE_URL` and the publishable key.
 - **Web-push API:** caller JWT verification, targeting rules, freshness, block and visibility
   checks, idempotency, and fail-closed behavior. 70/70 checks in `test_web_push_api_security.cjs`.
-- **Mobile session:** stored only in Keychain / Keystore (SecureStore, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), chunked under the size limit, PKCE flow.
+- **Mobile session:** stored only in Keychain / Keystore (SecureStore, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), chunked under the size limit. Google sign-in uses PKCE.
 
 ## Open findings (not fixed)
 
 | # | Severity | Finding | Recommendation |
 |---|---|---|---|
 | O1 | Medium | All three storage buckets are **public**. Object URLs bypass the bucket SELECT policies, so media from a private profile can be fetched by anyone who has the URL (paths include user IDs). | Make `post-media` and `updates-media` private and serve signed URLs (`createSignedUrl`, short expiry). This needs client changes in the post and update media components. |
-| O2 | Medium | No Content-Security-Policy or other security headers (HSTS, frame-ancestors, Referrer-Policy) on the web app. | Add `headers()` in `next.config.mjs`. Start CSP in report-only mode with `connect-src` for the Supabase URL and wss, plus `img-src` for storage and `data:`. |
-| O3 | Medium | Socket gateway falls back to `SOCKET_CORS_ORIGIN='*'`. | Fail at startup when `NODE_ENV=production` and the origin is `*` or unset. |
+| O2 | Low | The live site sends HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy and a Content-Security-Policy (`vercel.json`; checked 27 Dec 2026). The CSP still allows `'unsafe-inline'` and `'unsafe-eval'` scripts. | Move to nonces, then drop both. |
+| O3 | Fixed | The socket gateway accepted every origin when `SOCKET_CORS_ORIGIN` was missing. | It now refuses to start in production without one (27 Dec 2026). |
 | O4 | Low | Presence on the socket gateway and Supabase Realtime is broadcast to every signed-in user (who is online). | Accept as a product decision, or limit presence to accepted connections. |
 | O5 | Low | Dead policies: five policies call `is_member_of` with swapped arguments and always evaluate to false. Several tables have duplicate equivalent policies (`*_all_own` and `*_owner_mod`). | Drop them in a cleanup migration after confirming production matches. They grant nothing today but make audits harder. |
 | O6 | Low | No rate limiting on sign-up, posting or messaging beyond Supabase Auth defaults. | Configure Auth rate limits in the dashboard. Consider a Postgres function plus trigger for per-user post and message rate limits. |
@@ -99,3 +99,28 @@ Not changed, noted: `updates` has two equivalent SELECT policies (`updates_selec
 | S19 | Deleting a story on the web left its media file in storage | Low (privacy) | `deleteUpdate` removes the media file after the row | Fixed |
 | S20 | Push code fell back to an invented contact (`notifications@sinc.network`) as the VAPID subject | Low | Subject must be configured (function secret: the site URL); no invented default | Fixed. The push function is deployed with VAPID secrets |
 | S21 | `dotenv` was used by the socket gateway and the reset scripts without being declared (resolved only through another package) | Low (supply chain / reproducibility) | Declared in `package.json` | Fixed |
+
+## Update: mobile 1.1.0 (27 Dec 2026)
+
+Checked again: row-level security is on for every table, functions that run with owner rights have a fixed `search_path`, storage policies are limited to the owner's folder, no keys in tracked files, `npm audit` 0 for the website.
+
+| ID | Finding | Severity | Fix | Status |
+|---|---|---|---|---|
+| S22 | Known vulnerabilities in website packages (`socket.io`, `ws`, `postcss-selector-parser`) | High (reported by npm) | Patched releases | Fixed |
+| S23 | Debug logs printed member ids and search results in the browser console | Low (privacy) | Removed | Fixed |
+| S24 | A search with a comma or bracket changed the database filter it was put into (still limited by row-level security) | Low | Those characters are stripped | Fixed |
+| S25 | Android app asked for `SYSTEM_ALERT_WINDOW` and could be copied into cloud backups | Low | Permission blocked, `allowBackup: false` | Fixed |
+| S26 | After logging out, data the last member had loaded stayed in memory for the next one on the same phone | Medium (privacy) | The cache is cleared on log out | Fixed |
+| S27 | React Native has no Web Crypto, so the proof used for Google sign-in and emailed links came from a weak random source and was sent unhashed | Low (Google sign-in is still off) | `expo-crypto`; the proof is now random and hashed | Fixed |
+| O8 | `is_blocked`, `is_member_of`, `can_view_post` and `can_view_user_content` accept any pair of ids, also without login. Someone who knows two member ids can ask if one blocked the other | Low | Migration that checks `auth.uid()` or removes the grant from `anon` | Open: needs a production migration |
+| O9 | 3 moderate npm warnings in the mobile build tools (`minimatch` through `@expo/fingerprint`). Not part of the app | Low | Wait for the Expo release | Open |
+| O10 | Preview APKs are signed with the public Android debug key, so anyone could build an app that installs over one | Medium | A private upload key before any public release | Open: owner |
+
+## Update: admin area (28 Dec 2026)
+
+| ID | Finding | Severity | Fix | Status |
+|---|---|---|---|---|
+| S28 | Members could write the verification fields of their own profile, and so give themselves the verified badge | Medium | `20261228000001_protect_verification_fields.sql` | Fixed, live since 28 Dec 2026 |
+| S29 | Channel messages announced by another browser were shown without being saved, so a name could be forged and the phrase filter avoided | Medium | Only saved messages are shown | Fixed locally, not live |
+
+Checked for the admin area: every operation as eight kinds of visitor, through the website and at the database; forged, unsigned and key tokens; guessed files and paths; row-level security and grants on every new table; fixed `search_path` on every function with owner rights; no secret key in the built browser files. Results in [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md).

@@ -1,3 +1,4 @@
+import { searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
 import { getOrCreateDirectConversation } from '../messaging/services/conversationService';
@@ -495,8 +496,8 @@ export const getAppProfiles = async (currentUserId: string, searchQuery: string 
         .select('id, name, username, role, avatar_url')
         .neq('id', currentUserId);
 
-      if (searchQuery.trim()) {
-        const q = `%${searchQuery.trim()}%`;
+      if (searchTerm(searchQuery)) {
+        const q = `%${searchTerm(searchQuery)}%`;
         query = query.or(`name.ilike.${q},username.ilike.${q}`);
       }
 
@@ -533,10 +534,6 @@ export const sharePost = async (
   if (senderId === recipientId) {
     throw new Error('You cannot share a post with yourself.');
   }
-
-  console.log('[SHARE DEBUG] sender:', senderId);
-  console.log('[SHARE DEBUG] recipient:', recipientId);
-  console.log('[SHARE DEBUG] post:', postId);
 
   // 1. Insert into public.post_shares
   if (isSupabaseConfigured && !postId.startsWith('post-')) {

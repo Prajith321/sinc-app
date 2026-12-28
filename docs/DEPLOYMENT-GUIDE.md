@@ -25,6 +25,8 @@ npx supabase db push --dry-run             # review what would run
 npx supabase db push                       # [owner approval] for production
 ```
 
+**The admin area** has its own list of steps in [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md#going-live).
+
 Before pushing to production:
 
 1. Take a backup or confirm point-in-time recovery is on (Dashboard → Database → Backups).
@@ -140,6 +142,21 @@ eas build --profile production --platform all      # store builds [owner approva
 eas submit --profile production --platform android # Play internal track, draft [owner approval]
 eas submit --profile production --platform ios     # TestFlight [owner approval]
 ```
+
+### Preview APK on a Windows computer, without an Expo account
+
+`npx expo prebuild --platform android` creates the git-ignored `android/` folder. It also changes the
+scripts in `package.json`; undo that part. Then:
+
+1. In `android/app/build.gradle`, inside `defaultConfig`, add
+   `externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=250" } }`. Without it the build
+   stops with "Filename longer than 260 characters".
+2. With 16 GB of memory or less, add `org.gradle.workers.max=2` on its own line in `android/gradle.properties`.
+3. Set the live `EXPO_PUBLIC_*` values as environment variables of the shell, then run `gradlew assembleRelease` in
+   `android/`. Do not rely on the files: `.env.local` wins over `.env` and usually points at the local database.
+   Check the built file for `127.0.0.1` before sharing it.
+
+The result is signed with the public Android debug key. It is for testers only and cannot go to Google Play.
 
 See `MOBILE-RELEASE-CHECKLIST.md` before the first submission.
 

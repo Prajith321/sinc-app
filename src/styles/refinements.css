@@ -778,3 +778,15 @@ p {
   .profile-pinned-header-container .profile-actions-toolbar { margin-top: 56px; }
   .incoming-req-label { flex-basis: 100%; text-align: right; }
 }
+
+/* ---------- Messages from the SINC team ---------- */
+.sinc-notice-message { margin: 0 0 16px; padding: 14px 16px; border-radius: var(--sinc-radius-md); background: var(--sinc-bg-surface-secondary); font: var(--sinc-text-body); line-height: 1.55; color: var(--sinc-text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sinc-suspended { min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; background: var(--sinc-bg-app); color: var(--sinc-text-secondary); }
+.sinc-suspended > div { width: 100%; max-width: 520px; }
+.sinc-suspended h1 { margin: 40px 0 8px; font: var(--sinc-text-title1); color: var(--sinc-text-primary); text-wrap: balance; }
+.sinc-suspended h2 { margin: 28px 0 8px; font: var(--sinc-text-body-strong); color: var(--sinc-text-primary); }
+.sinc-suspended p:not(.sinc-notice-message) { margin: 0 0 12px; line-height: 1.55; }
+.sinc-suspended .sinc-suspended-end { font: var(--sinc-text-title3); color: var(--sinc-text-primary); }
+.sinc-suspended-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.sinc-suspended-actions .sinc-btn { min-height: 48px; }
+.sinc-suspended a, .sinc-dialog-text a { color: var(--sinc-brand); }

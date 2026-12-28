@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import LocationSelector from './LocationSelector';
 import SkillMultiSelect from './SkillMultiSelect';
 import { validateLocationFields } from '../../lib/locationService';
-import { checkUsernameAvailability, calculateAge, saveStepProfile, uploadProfilePhoto, isValidUrl } from '../../lib/profileService';
+import { useUsernameCheck } from '../../lib/useUsernameCheck';
+import { calculateAge, saveStepProfile, uploadProfilePhoto, isValidUrl } from '../../lib/profileService';
 import { DOMAINS } from '@sinc/shared';
 import { normalizePrivacySettings } from '../../lib/privacySettings';
 import { SKILL_OPTIONS } from '../../data/skillsData';
@@ -243,7 +244,6 @@ export default function ProfileSetupWizard({
     return '';
   });
   const [username, setUsername] = useState(profileUser?.username || '');
-  const [usernameStatus, setUsernameStatus] = useState({ state: 'idle', message: '' });
   const [avatarUrl, setAvatarUrl] = useState(profileUser?.avatarUrl || profileUser?.avatar_url || '');
   const [dateOfBirth, setDateOfBirth] = useState(profileUser?.date_of_birth || '');
   const [gender, setGender] = useState(profileUser?.gender || 'prefer_not_to_say');
@@ -254,43 +254,7 @@ export default function ProfileSetupWizard({
   // Derived age
   const derivedAge = useMemo(() => calculateAge(dateOfBirth), [dateOfBirth]);
 
-  // Username validation & availability checker with debounce
-  const usernameCheckTimerRef = useRef<NodeJS.Timeout | null>(null);
-  useEffect(() => {
-    if (!username || !username.trim()) {
-      setUsernameStatus({ state: 'idle', message: '' });
-      return;
-    }
-    const clean = username.trim().toLowerCase().replace(/^@/, '');
-    if (clean === (profileUser?.username || '').toLowerCase()) {
-      setUsernameStatus({ state: 'available', message: '✓ Current username' });
-      return;
-    }
-    if (clean.length < 3) {
-      setUsernameStatus({ state: 'error', message: 'Username must be at least 3 characters' });
-      return;
-    }
-    if (!/^[a-z0-9_.-]+$/.test(clean)) {
-      setUsernameStatus({ state: 'error', message: 'Only letters, numbers, _, -, and . allowed' });
-      return;
-    }
-
-    setUsernameStatus({ state: 'checking', message: 'Checking availability...' });
-    if (usernameCheckTimerRef.current) clearTimeout(usernameCheckTimerRef.current);
-
-    usernameCheckTimerRef.current = setTimeout(async () => {
-      const res = await checkUsernameAvailability(clean, profileUser?.id);
-      if (res.available) {
-        setUsernameStatus({ state: 'available', message: '✓ Username available' });
-      } else {
-        setUsernameStatus({ state: 'taken', message: res.error || 'Username already taken' });
-      }
-    }, 450);
-
-    return () => {
-      if (usernameCheckTimerRef.current) clearTimeout(usernameCheckTimerRef.current);
-    };
-  }, [username, profileUser?.id, profileUser?.username]);
+  const usernameStatus = useUsernameCheck(username, profileUser?.username);
 
   // Photo upload handler
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -523,9 +487,7 @@ export default function ProfileSetupWizard({
       if (!firstName.trim()) errs.firstName = 'First name is required.';
       if (!username.trim()) {
         errs.username = 'Please choose a username.';
-      } else if (usernameStatus.state === 'taken') {
-        errs.username = 'Username is already taken.';
-      } else if (usernameStatus.state === 'error') {
+      } else if (usernameStatus.state !== 'available') {
         errs.username = usernameStatus.message;
       }
     } else if (stepNumber === 2) {
@@ -1155,7 +1117,7 @@ export default function ProfileSetupWizard({
                   style={{
                     ...inputStyle,
                     paddingLeft: '32px',
-                    borderColor: errors.username ? 'var(--sinc-danger)' : usernameStatus.state === 'available' ? 'var(--sinc-success)' : 'var(--sinc-border-strong)'
+                    borderColor: usernameStatus.state === 'available' ? 'var(--sinc-success)' : errors.username ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                   }}
                 />
                 <span style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)', fontWeight: '700' }}>
@@ -1173,15 +1135,15 @@ export default function ProfileSetupWizard({
                     color:
                       usernameStatus.state === 'available'
                         ? 'var(--sinc-success)'
-                        : usernameStatus.state === 'taken' || usernameStatus.state === 'error'
-                        ? 'var(--sinc-danger)'
-                        : 'var(--text-muted)'
+                        : usernameStatus.state === 'checking'
+                        ? 'var(--text-muted)'
+                        : 'var(--sinc-danger)'
                   }}
                 >
                   {usernameStatus.message}
                 </div>
               )}
-              {errors.username && <div style={errorTextStyle}>{errors.username}</div>}
+              {errors.username && !usernameStatus.message && <div style={errorTextStyle}>{errors.username}</div>}
             </div>
 
             {/* Q4: Profile Photo */}

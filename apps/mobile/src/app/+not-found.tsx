@@ -12,7 +12,7 @@ export default function NotFound() {
       <BrandLogo size={40} wordmark={false} />
       <View style={{ alignItems: 'center', gap: t.space[1] }}>
         <AppText variant="title2" style={{ textAlign: 'center' }}>
-          This page doesn't exist
+          This page doesn’t exist
         </AppText>
         <AppText tone="secondary" style={{ textAlign: 'center' }}>
           The link may be old, or the content was removed.

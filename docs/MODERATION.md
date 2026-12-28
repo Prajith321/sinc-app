@@ -27,35 +27,10 @@ Reports go into `public.content_reports`; the rules live in migration `202612110
 - **Privacy:** members can read only their own reports. They cannot edit or delete them. The reported member is never told who reported them.
 - **Account deletion:** if the reporter deletes their account, the report stays with `reporter_id = NULL`.
 
-## Reviewing reports (owner / moderators)
+## Reviewing reports
 
-Moderation uses the service role, through the Supabase dashboard SQL editor or a future admin
-tool. There is no moderator UI in the apps yet.
-
-```sql
--- Open queue, oldest first
-select r.id, r.created_at, r.target_type, r.target_id, r.reason, r.details,
-       owner.name as reported_member, r.target_user_id
-from public.content_reports r
-left join public.profiles owner on owner.id = r.target_user_id
-where r.status in ('open', 'reviewing')
-order by r.created_at;
-
--- See the reported content (pick the matching table)
-select * from public.posts where id = '<target_id>';
-select * from public.post_comments where id = '<target_id>';
-select * from public.messages where id = '<target_id>';
-select * from public.domain_messages where id = '<target_id>';
-
--- Resolve
-update public.content_reports
-set status = 'actioned', reviewed_at = now(), resolution_note = 'Removed post; warned member'
-where id = '<report id>';
-```
-
-Removing content and suspending members are deliberate, manual actions. Delete the row from
-the content table, or ban the auth user from the dashboard (Authentication → Users → Ban).
-Record what you did in `resolution_note`.
+The team works at `/admin` on the website: see [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md). Every decision is in the activity log.
+Until that area is live, use `node scripts/moderation.mjs list` and `show`, and the Supabase dashboard to act.
 
 **Owner responsibilities:**
 - Review the queue at least daily. Apple expects objectionable content to be removed within 24 hours.
@@ -86,21 +61,11 @@ in, the privacy policy names a contact address, which is still a placeholder.
 
 ## Moderation console and content filter (11 Dec 2026)
 
-**Console.** `node scripts/moderation.mjs` uses the service role from `.env`. Commands that change data ask for confirmation; pass `--yes` to skip it.
-
-| Command | What it does |
-|---|---|
-| `list [--all]` | Open and reviewing reports, oldest first; flags anything older than 24 h |
-| `show <id>` | The report and the reported text |
-| `dismiss <id> [note]` | No violation |
-| `remove <id> [note]` | Deletes the reported post, comment, message, channel message or story, and marks the report actioned |
-| `suspend <id> <days> [note]` | Bans the author for N days (Supabase Auth `ban_duration`) and marks the report actioned |
-| `block-term "<phrase>" [category]` | Adds a phrase to the server-side filter |
-
-Suggested routine: run `list` at least daily, and act within 24 h. Apple reviewers have asked for that turnaround.
+**From a terminal.** `node scripts/moderation.mjs` only reads, with the service role from `.env`: `list [--all]` and `show <id>`.
+Its commands that changed data were removed, because they left no trace in the activity log.
 
 **Filter** (migration `20261211000009_content_filter.sql`):
 - A `BEFORE INSERT/UPDATE` trigger refuses posts, comments, stories and domain-channel messages that contain a blocked phrase. Matching is whole-word and case-insensitive. Members get the message "This contains language that is not allowed on SINC". Direct messages are private and not filtered, but they stay reportable.
-- Phrases live in `public.moderation_blocked_terms`, which only the service role can read or change. The seed list (spam, scams, explicit terms) is deliberately short. Extend it with a curated list for your audience and languages.
+- Phrases live in `public.moderation_blocked_terms`. Owners and moderators change them at `/admin/words`. The seed list (spam, scams, explicit terms) is deliberately short. Extend it with a curated list for your audience and languages.
 - It is a text filter only. Images and videos are not scanned; add an image moderation service for media before launch at scale.
 - Tests: `tests/db/content_filter.sql`, plus a production check with a throwaway account (blocked phrase refused; "pornography regulation" allowed; members cannot read the list).

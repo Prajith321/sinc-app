@@ -102,7 +102,7 @@ The website is a responsive web application; the mobile apps are native (Expo Ro
 | Web | Next.js 16.5, React 19.3, TypeScript (strict), Tailwind CSS 3.4, TanStack Query, Zustand |
 | Mobile | Expo SDK 58, React Native 0.88 (New Architecture), Expo Router, Reanimated 4, Gesture Handler 3, expo-video, expo-image-picker |
 | Shared | `@sinc/shared`: brand configuration, design tokens with a contrast check, zod validation, domain and story catalogs, generated database types |
-| Backend | Supabase: Postgres 17 with row-level security, Auth (PKCE), Storage, Realtime, Edge Functions (Deno), pg_cron |
+| Backend | Supabase: Postgres 17 with row-level security, Auth, Storage, Realtime, Edge Functions (Deno), pg_cron |
 | Optional | Socket.IO gateway (`backend/socket-gateway`) for presence |
 | Delivery | GitHub Actions CI, Vercel (web), EAS Build (mobile, not yet configured) |
 
@@ -119,9 +119,9 @@ Every client talks to Supabase with the public key only; what a member may read 
 ## 13. Security and privacy
 
 - Authorization in the database (row-level security), with regression tests in `tests/db/`
-- Sessions in the iOS Keychain and Android Keystore; PKCE sign-in
+- Sessions in the iOS Keychain and Android Keystore; PKCE for Google sign-in
 - Story media in a private bucket, served through short-lived signed links only while visible
-- No advertising trackers; minimal mobile permissions (no camera, microphone, location or contacts)
+- No advertising trackers; minimal mobile permissions (no microphone, location or contacts; camera only for a profile photo)
 - Reporting, blocking, content filtering, a moderation console, and in-app account deletion
 
 See [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md), [docs/STORE-COMPLIANCE.md](docs/STORE-COMPLIANCE.md) and the in-app [Privacy Policy](src/app/privacy/page.tsx) and [Child Safety Standards](src/app/child-safety/page.tsx).

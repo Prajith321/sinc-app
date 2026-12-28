@@ -85,7 +85,7 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
 
     fetchHistory();
 
-    // 2. Realtime subscription (PostgreSQL INSERT + Realtime Broadcast)
+    // 2. Realtime subscription (saved rows)
     const unsubscribe = subscribeToDomainChannel({
       domainId,
       channelId,

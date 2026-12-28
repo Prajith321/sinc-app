@@ -78,6 +78,16 @@ function nativeExtras(name: ThemeName) {
   };
 }
 
+/** Sizes shared by every sign-up and login screen. */
+export const authTokens = {
+  inputHeight: 60,
+  buttonHeight: 52,
+  iconSize: 22,
+  headerHeight: 52,
+  codeBoxHeight: 58,
+  maxWidth: 480,
+} as const;
+
 export interface Theme {
   name: ThemeName;
   c: Palette;

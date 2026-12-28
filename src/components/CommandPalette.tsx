@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Home, Compass, MessageSquare, Bell, Bookmark, User, Settings, PlusCircle, CornerDownLeft, type LucideIcon,
 } from 'lucide-react';
-import { DOMAINS } from '@sinc/shared';
+import { DOMAINS, searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import DomainGlyph from './common/DomainGlyph';
 
@@ -35,9 +35,6 @@ const NAV: Extract<Item, { kind: 'nav' }>[] = [
 const initialsOf = (name: string) =>
   name.split(' ').filter(Boolean).map((n) => n[0]).join('').slice(0, 2).toUpperCase() || '?';
 
-/** Escapes characters that PostgREST treats specially inside an ilike pattern / or-filter. */
-const safeTerm = (q: string) => q.replace(/[%_,()\\*]/g, ' ').trim();
-
 /**
  * Global command palette (⌘K / Ctrl+K, or "/"). Jump to any section, find members and open
  * domain communities without leaving the keyboard. Member search is a live Supabase query,
@@ -68,7 +65,7 @@ export default function CommandPalette({ open, onClose, onNavigate, onOpenProfil
   // Debounced member search.
   useEffect(() => {
     if (!open) return;
-    const term = safeTerm(query);
+    const term = searchTerm(query);
     if (term.length < 2 || !isSupabaseConfigured) {
       setPeople([]);
       setLoadingPeople(false);
@@ -147,7 +144,7 @@ export default function CommandPalette({ open, onClose, onNavigate, onOpenProfil
     { title: 'Domains', kinds: ['domain'] },
     { title: '', kinds: ['search'] },
   ];
-  const term = safeTerm(query);
+  const term = searchTerm(query);
 
   return (
     <div className="cmdk-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
