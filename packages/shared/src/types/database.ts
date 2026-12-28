@@ -61,14 +61,14 @@ isOneToOne: false
                   ]
                 },"content_reports": {
                   Row: {
-                    "created_at": string,"details": string | null,"id": string,"reason": string,"reporter_id": string | null,"resolution_note": string | null,"reviewed_at": string | null,"status": string,"target_id": string,"target_type": string,"target_user_id": string | null
+                    "created_at": string,"details": string | null,"id": string,"origin": string,"raised_by": string | null,"reason": string,"reporter_id": string | null,"resolution_note": string | null,"reviewed_at": string | null,"status": string,"target_id": string,"target_type": string,"target_user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"details"?: string | null,"id"?: string,"reason": string,"reporter_id"?: string | null,"resolution_note"?: string | null,"reviewed_at"?: string | null,"status"?: string,"target_id": string,"target_type": string,"target_user_id"?: string | null
+                    "created_at"?: string,"details"?: string | null,"id"?: string,"origin"?: string,"raised_by"?: string | null,"reason": string,"reporter_id"?: string | null,"resolution_note"?: string | null,"reviewed_at"?: string | null,"status"?: string,"target_id": string,"target_type": string,"target_user_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"details"?: string | null,"id"?: string,"reason"?: string,"reporter_id"?: string | null,"resolution_note"?: string | null,"reviewed_at"?: string | null,"status"?: string,"target_id"?: string,"target_type"?: string,"target_user_id"?: string | null
+                    "created_at"?: string,"details"?: string | null,"id"?: string,"origin"?: string,"raised_by"?: string | null,"reason"?: string,"reporter_id"?: string | null,"resolution_note"?: string | null,"reviewed_at"?: string | null,"status"?: string,"target_id"?: string,"target_type"?: string,"target_user_id"?: string | null
                   }
                   Relationships: [
                     
@@ -221,6 +221,20 @@ isOneToOne: false
                   }
                   Update: {
                     "content_type"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: string,"message"?: string,"read_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"member_suspensions": {
+                  Row: {
+                    "close_reason": string | null,"closed_at": string | null,"closed_by": string | null,"created_at": string,"created_by": string | null,"created_by_role": string,"ends_at": string | null,"id": string,"reason": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "close_reason"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"created_by_role": string,"ends_at"?: string | null,"id"?: string,"reason": string,"user_id": string
+                  }
+                  Update: {
+                    "close_reason"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"created_by_role"?: string,"ends_at"?: string | null,"id"?: string,"reason"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -649,6 +663,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"removed_content": {
+                  Row: {
+                    "body": string | null,"content_id": string,"content_type": string,"delete_after": string,"file_count": number,"id": string,"removed_at": string,"removed_by": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body"?: string | null,"content_id": string,"content_type": string,"delete_after"?: string,"file_count"?: number,"id"?: string,"removed_at"?: string,"removed_by"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "body"?: string | null,"content_id"?: string,"content_type"?: string,"delete_after"?: string,"file_count"?: number,"id"?: string,"removed_at"?: string,"removed_by"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"team_members": {
                   Row: {
                     "accepted_at": string | null,"added_by": string | null,"authenticator_verified_at": string | null,"created_at": string,"revoked_at": string | null,"role": string,"setup_expires_at": string | null,"status": string,"user_id": string
@@ -801,8 +829,14 @@ isOneToOne: false
 "add_group_members":
 { Args: { "p_conversation_id": string,"p_member_ids": (string)[] }; Returns: number
                            },
+"admin_act_on_member":
+{ Args: { "p_days"?: number,"p_measure": string,"p_reason": string,"p_user_id": string }; Returns: Json
+                           },
 "admin_activity":
 { Args: { "p_action"?: string,"p_actor"?: string,"p_before"?: string,"p_before_id"?: string,"p_from"?: string,"p_member"?: string,"p_result"?: string,"p_to"?: string }; Returns: Json
+                           },
+"admin_add_word":
+{ Args: { "p_category": string,"p_term": string }; Returns: Json
                            },
 "admin_bootstrap_owner":
 { Args: { "p_username": string }; Returns: string
@@ -816,6 +850,12 @@ isOneToOne: false
 "admin_confirm_authenticator":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"admin_decide_report":
+{ Args: { "p_days"?: number,"p_decision": string,"p_id": string,"p_reason": string,"p_remove"?: boolean,"p_type": string }; Returns: Json
+                           },
+"admin_file_place":
+{ Args: { "p_id": string,"p_n": number,"p_type": string }; Returns: Json
+                           },
 "admin_finish_operation":
 { Args: { "p_actor": string,"p_error"?: string,"p_id": string,"p_ok": boolean }; Returns: undefined
                            },
@@ -825,14 +865,35 @@ isOneToOne: false
 "admin_invite":
 { Args: { "p_role": string,"p_username": string }; Returns: Json
                            },
+"admin_lift_suspension":
+{ Args: { "p_reason": string,"p_user_id": string }; Returns: Json
+                           },
+"admin_open_file":
+{ Args: { "p_id": string,"p_n": number,"p_type": string }; Returns: Json
+                           },
 "admin_open_operations":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "admin_operation_work":
 { Args: { "p_id": string }; Returns: Json
                            },
+"admin_passed_reports":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"admin_raise_report":
+{ Args: { "p_note": string,"p_reason": string,"p_user_id": string }; Returns: Json
+                           },
 "admin_remove_team_member":
 { Args: { "p_reason": string,"p_user_id": string }; Returns: Json
+                           },
+"admin_remove_word":
+{ Args: { "p_term": string }; Returns: Json
+                           },
+"admin_report":
+{ Args: { "p_id": string,"p_type": string }; Returns: Json
+                           },
+"admin_reports":
+{ Args: { "p_before"?: string,"p_before_id"?: string,"p_tab": string }; Returns: Json
                            },
 "admin_reset_authenticator":
 { Args: { "p_reason": string,"p_user_id": string }; Returns: Json
@@ -842,6 +903,9 @@ isOneToOne: false
                            },
 "admin_team":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"admin_words":
+{ Args: { "p_category"?: string,"p_search"?: string }; Returns: Json
                            },
 "assert_group_admin":
 { Args: { "_conversation_id": string }; Returns: undefined
@@ -942,6 +1006,9 @@ isOneToOne: false
 "is_member_of":
 { Args: { "_conversation_id": string,"_user_id": string }; Returns: boolean
                            },
+"is_suspended":
+{ Args: { "member_id": string }; Returns: boolean
+                           },
 "is_valid_notification_event":
 { Args: { "p_actor_id": string,"p_entity_id": string,"p_entity_type": string,"p_recipient_id": string,"p_type": string }; Returns: boolean
                            },
@@ -956,6 +1023,14 @@ isOneToOne: false
               "content_type": string,"created_at": string,"id": string,"kind": string,"message": string
             }[]
                            },
+"my_suspension":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"ends_at": string,"reason": string
+            }[]
+                           },
+"not_suspended":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "notify_conversation":
 { Args: { "_actor": string,"_conversation_id": string,"_event": string,"_payload": Json }; Returns: undefined
                            },
@@ -963,6 +1038,9 @@ isOneToOne: false
 { Args: { "_conversation_id": string,"_text": string }; Returns: undefined
                            },
 "purge_expired_updates":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"purge_removed_content":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "remove_group_member":

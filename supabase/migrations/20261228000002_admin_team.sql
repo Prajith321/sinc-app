@@ -45,6 +45,7 @@ CREATE TABLE public.admin_log (
 CREATE INDEX admin_log_created_idx ON public.admin_log (created_at DESC, id DESC);
 CREATE INDEX admin_log_actor_idx ON public.admin_log (actor_id, created_at DESC);
 CREATE INDEX admin_log_target_idx ON public.admin_log (target_id, created_at DESC);
+CREATE INDEX admin_log_request_idx ON public.admin_log (request_id);
 CREATE INDEX admin_log_content_idx ON public.admin_log ((details ->> 'content_id'), created_at DESC) WHERE details ? 'content_id';
 
 -- Work the database cannot do itself (login service, files, email). The server runs it by id.
@@ -81,11 +82,29 @@ CREATE TABLE public.member_notices (
 );
 CREATE INDEX member_notices_user_idx ON public.member_notices (user_id, created_at DESC);
 
+-- The source of truth for suspensions and permanent bans (ends_at is NULL).
+CREATE TABLE public.member_suspensions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  reason text NOT NULL,
+  created_by uuid,
+  created_by_role text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  ends_at timestamptz,
+  -- Set when it is lifted, or replaced by another one. One that has simply run out keeps NULL.
+  closed_at timestamptz,
+  closed_by uuid,
+  close_reason text
+);
+CREATE UNIQUE INDEX member_suspensions_one_open_idx ON public.member_suspensions (user_id) WHERE closed_at IS NULL;
+CREATE INDEX member_suspensions_user_idx ON public.member_suspensions (user_id, created_at DESC);
+
+ALTER TABLE public.member_suspensions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.member_notices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.team_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_operations ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.team_members, public.admin_log, public.admin_operations, public.member_notices FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON public.team_members, public.admin_log, public.admin_operations, public.member_notices, public.member_suspensions FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON TABLE public.team_members IS 'People who can use /admin. Only admin functions read or change it.';
 COMMENT ON TABLE public.admin_log IS 'What the team did. Rows are only ever added.';
@@ -127,8 +146,8 @@ INSERT INTO admin_private.permissions (action, roles, recent_code, protects_team
   ('warn_member',         '{owner,moderator}',         false, true),
   ('suspend_member',      '{owner,moderator}',         false, true),
   ('lift_suspension',     '{owner,moderator}',         false, true),
-  ('ask_owner',           '{owner,moderator}',         false, true),
-  ('pass_to_moderator',   '{support}',                 false, true),
+  ('ask_owner',           '{owner,moderator}',         false, false),
+  ('pass_to_moderator',   '{support}',                 false, false),
   ('ban_member',          '{owner}',                   true,  true),
   ('delete_account',      '{owner}',                   true,  true),
   ('send_password_reset', '{owner,support}',           false, true),
@@ -147,6 +166,15 @@ INSERT INTO admin_private.permissions (action, roles, recent_code, protects_team
 CREATE FUNCTION admin_private.username_of(p_user_id uuid)
 RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT username FROM public.profiles WHERE id = p_user_id;
+$$;
+
+/* The one answer to "is this member suspended now?". A suspension ends by itself. */
+CREATE FUNCTION public.is_suspended(member_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.member_suspensions s
+    WHERE s.user_id = member_id AND s.closed_at IS NULL AND (s.ends_at IS NULL OR s.ends_at > now())
+  );
 $$;
 
 /* On the team now: active, or invited and still able to accept. */
@@ -447,6 +475,9 @@ BEGIN
   IF admin_private.is_team(v_user) THEN
     RETURN admin_private.fail('invalid', 'This person is already on the team or invited');
   END IF;
+  IF public.is_suspended(v_user) THEN
+    RETURN admin_private.fail('invalid', 'This member is suspended');
+  END IF;
   INSERT INTO public.team_members (user_id, role, status, added_by, setup_expires_at)
   VALUES (v_user, p_role, 'invited', auth.uid(), now() + interval '7 days')
   ON CONFLICT (user_id) DO UPDATE SET role = excluded.role, status = 'invited', added_by = excluded.added_by, created_at = now(),
@@ -701,7 +732,7 @@ $$;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA admin_private FROM PUBLIC, anon, authenticated, service_role;
 
 REVOKE EXECUTE ON FUNCTION
-  public.account_deletion_blocked(uuid), public.admin_session(), public.admin_confirm_authenticator(), public.admin_team(),
+  public.is_suspended(uuid), public.account_deletion_blocked(uuid), public.admin_session(), public.admin_confirm_authenticator(), public.admin_team(),
   public.admin_invite(text, text), public.admin_change_role(uuid, text, text), public.admin_remove_team_member(uuid, text),
   public.admin_reset_authenticator(uuid, text), public.admin_claim_operation(uuid), public.admin_operation_work(uuid),
   public.admin_finish_operation(uuid, uuid, boolean, text), public.admin_open_operations(),
@@ -717,6 +748,6 @@ GRANT EXECUTE ON FUNCTION
 TO authenticated;
 
 GRANT EXECUTE ON FUNCTION
-  public.account_deletion_blocked(uuid), public.admin_operation_work(uuid), public.admin_finish_operation(uuid, uuid, boolean, text),
+  public.is_suspended(uuid), public.account_deletion_blocked(uuid), public.admin_operation_work(uuid), public.admin_finish_operation(uuid, uuid, boolean, text),
   public.admin_bootstrap_owner(text), public.admin_has_owner()
 TO service_role;
