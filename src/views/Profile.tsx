@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -27,6 +27,7 @@ import ProfileFollowersModal from '../components/profile/ProfileFollowersModal';
 import ProfileFollowingModal from '../components/profile/ProfileFollowingModal';
 import ProfileEditModal from '../components/profile/ProfileEditModal';
 import ProfileSetupWizard from '../components/profile/ProfileSetupWizard';
+import VerificationCard from '../components/profile/VerificationCard';
 import PostCardInteractions from '../components/PostCardInteractions';
 import { usePostSummaries } from '../lib/usePostSummaries';
 import PostInsightsModal from '../components/PostInsightsModal';
@@ -43,8 +44,9 @@ import ProfileEducation from '../components/profile/ProfileEducation';
 import ProjectsPage from './ProjectsPage';
 import ExperiencePage from './ExperiencePage';
 import EducationPage from './EducationPage';
+import { useQueryClient } from '@tanstack/react-query';
 import { categoryLabel } from '@sinc/shared';
-import { Lock, FileText, FolderGit2, Briefcase, GraduationCap, Info, Sparkles, Plus } from 'lucide-react';
+import { Lock, FileText, FolderGit2, Briefcase, GraduationCap, Info } from 'lucide-react';
 
 export interface ProfileProps {
   targetUser?: any;
@@ -87,6 +89,7 @@ export default function Profile({
   const activeUserId = isSelf ? currentUser?.id : targetUser?.id;
 
   // Profile data & loading states
+  const queryClient = useQueryClient();
   const [profileData, setProfileData] = useState<any>(isSelf ? currentUser : targetUser);
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -540,6 +543,7 @@ export default function Profile({
         avatar_url: updates.avatarUrl || updates.avatar_url || prev?.avatar_url
       }));
 
+      void queryClient.invalidateQueries({ queryKey: ['my-verification'] });
       setIsWizardOpen(false);
       if (saved?._notice) {
         toast.warning(saved._notice);
@@ -567,63 +571,6 @@ export default function Profile({
       toast.error(err?.message || 'Failed to save changes.');
     });
   };
-
-  // Profile Completion Evaluation (Real sections check)
-  const profileCompletion = useMemo(() => {
-    if (!profileData) return { percentage: 0, completedSections: [], incompleteSections: [] };
-
-    const sections = [
-      {
-        id: 'basic',
-        name: 'Basic Information',
-        step: 1,
-        isComplete: Boolean(profileData.name && profileData.username && (profileData.avatar_url || profileData.avatarUrl))
-      },
-      {
-        id: 'location',
-        name: 'Location',
-        step: 2,
-        isComplete: Boolean(profileData.location_city || profileData.location)
-      },
-      {
-        id: 'profession',
-        name: 'Profession',
-        step: 3,
-        isComplete: Boolean(profileData.role && profileData.role !== 'Member') || Boolean(profileData.profession_type)
-      },
-      {
-        id: 'skills',
-        name: 'Skills & Expertise',
-        step: 4,
-        isComplete: Boolean(
-          (Array.isArray(profileData.skills) && profileData.skills.length > 0) ||
-          (Array.isArray(profileData.skills_technical) && profileData.skills_technical.length > 0)
-        )
-      },
-      {
-        id: 'portfolio',
-        name: 'Portfolio & Links',
-        step: 5,
-        isComplete: Boolean(profileData.portfolio_url || profileData.github_url || profileData.linkedin_url)
-      },
-      {
-        id: 'domains',
-        name: 'Domains',
-        step: 8,
-        isComplete: Boolean(Array.isArray(profileData.domains) && profileData.domains.length > 0)
-      }
-    ];
-
-    const completed = sections.filter((s) => s.isComplete);
-    const incomplete = sections.filter((s) => !s.isComplete);
-    const percentage = Math.round((completed.length / sections.length) * 100);
-
-    return {
-      percentage,
-      completedSections: completed,
-      incompleteSections: incomplete
-    };
-  }, [profileData]);
 
   const handleOpenWizardAtStep = (stepNumber: number) => {
     setWizardInitialStep(stepNumber);
@@ -791,49 +738,7 @@ export default function Profile({
           id="profile-scrollable-body"
           ref={scrollBodyRef}
         >
-          {/* PROFILE COMPLETION INDICATOR (OWNER-ONLY) */}
-          {isSelf && profileCompletion.percentage < 100 && (
-          <div className="profile-completion-card">
-            <div className="profile-completion-header">
-              <div className="completion-title-wrap">
-                <span className="completion-icon" aria-hidden="true"><Sparkles size={16} /></span>
-                <div>
-                  <h3 className="completion-title">Complete your profile</h3>
-                  <p className="completion-caption">Members with complete profiles get found and followed more often.</p>
-                </div>
-              </div>
-              <span className="completion-percentage" aria-label={`${profileCompletion.percentage}% complete`}>{profileCompletion.percentage}%</span>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="completion-progress-track">
-              <div
-                className="completion-progress-fill"
-                style={{ width: `${profileCompletion.percentage}%` }}
-              />
-            </div>
-
-            {/* Incomplete Sections Warnings & Quick Action Buttons */}
-            {profileCompletion.incompleteSections.length > 0 && (
-              <div className="completion-incomplete-wrap">
-                <span className="completion-subtext">Still to add</span>
-                <div className="incomplete-sections-list">
-                  {profileCompletion.incompleteSections.map((sec: any) => (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => handleOpenWizardAtStep(sec.step)}
-                      className="incomplete-sec-pill"
-                    >
-                      <Plus size={14} className="sec-alert-icon" aria-hidden="true" />
-                      <span>{sec.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+          {isSelf && activeUserId && <VerificationCard userId={activeUserId} onOpenStep={handleOpenWizardAtStep} />}
 
         {/* 3. PROFILE TABS BAR */}
         <div className="profile-tabs-header-bar" role="tablist">

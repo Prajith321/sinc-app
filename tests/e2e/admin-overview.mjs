@@ -1,13 +1,12 @@
-// The overview figures, the verified badge from request to decision, and scrolling on every admin page with
+// The overview figures and scrolling on every admin page with
 // wheel, touch and keyboard, against the LOCAL stack. Usage: as for admin-team.mjs. Brings its own team.
+// The verified badge from request to decision is in verification.mjs.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { checker, leaveTeam, member, openAs, signedIn, sql, teamLogin, tooWide, WEB } from './admin-people.mjs';
+import { checker, leaveTeam, member, openAs, sql, teamLogin, tooWide, WEB } from './admin-people.mjs';
 
 const { check, done } = checker();
-const [owner, asker] = await Promise.all([member('qa_owner', 'Asha Rao'), member('qa_badge', 'Bela Nair')]);
-const cleanUp = () => sql(`set session_replication_role = replica; delete from public.verification_requests where user_id = '${asker.id}'; delete from public.member_notices where user_id = '${asker.id}'; update public.profiles set is_verified = false, verification_status = 'none' where id = '${asker.id}';`);
-cleanUp();
+const [owner, someone] = await Promise.all([member('qa_oowner', 'Asha Rao'), member('qa_someone', 'Bela Nair')]);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
 const shot = async (page, name, fullPage = true) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage });
 const problems = [];
@@ -25,21 +24,10 @@ const room = (page) => page.evaluate(() => document.documentElement.scrollHeight
 try {
   const { client } = await teamLogin(owner, 'owner');
 
-  await check('a member asks for the badge; asking is remembered after a reload', async () => {
-    const page = watch(await (await openAs(browser, await signedIn(asker))).newPage());
-    await page.goto(`${WEB}/profile/details`);
-    await page.getByRole('button', { name: '+ Request Verification' }).click();
-    await page.getByText('Verification Pending Review').waitFor();
-    assert.equal(sql(`select status from public.verification_requests where user_id = '${asker.id}'`), 'pending');
-    await page.reload();
-    await page.getByText('Verification Pending Review').waitFor();
-    await page.context().close();
-  });
-
   const page = watch(await (await openAs(browser, client)).newPage());
   await check('the overview shows the real totals of the database', async () => {
     await page.goto(`${WEB}/admin`);
-    await page.locator('.adm-week').waitFor();
+    await page.locator('.adm-week', { hasText: 'Comments' }).waitFor();
     const shown = await page.locator('.adm-total strong').allInnerTexts();
     const real = sql('select (select count(*) from public.profiles), (select count(*) from public.posts)').split('|');
     assert.deepEqual(shown.map((t) => t.replace(/\D/g, '')), real);
@@ -61,21 +49,6 @@ try {
       await chart.getByText('Show as a table').click();
     }
   });
-  await check('the badge: decided from the overview, seen by everyone, and the member is told', async () => {
-    await page.getByRole('link', { name: 'Decide about @qa_badge' }).click();
-    await page.getByRole('button', { name: 'Give the badge' }).click();
-    await page.getByRole('dialog').getByLabel('How you checked').fill('Checked by the browser test.');
-    await page.getByRole('dialog').getByRole('button', { name: 'Give the badge' }).click();
-    await page.getByRole('dialog').waitFor({ state: 'detached' });
-    await page.locator('.adm-member-head').getByText('Verified', { exact: true }).waitFor();
-    assert.equal(sql(`select p.is_verified, r.status from public.profiles p join public.verification_requests r on r.user_id = p.id where p.id = '${asker.id}'`), 't|approved');
-    await page.getByRole('button', { name: 'Remove the badge' }).waitFor();
-    const told = watch(await (await openAs(browser, await signedIn(asker))).newPage());
-    await told.goto(`${WEB}/`);
-    await told.getByText('Your profile is verified').waitFor();
-    await told.context().close();
-  });
-
   // A busy community, so the charts have shapes and the page is long.
   const step = (i) => { const d = new Date(); d.setDate(d.getDate() - i); return d.toLocaleDateString('sv'); };
   const wave = (n, size) => Array.from({ length: n }, (_, i) => ({ from: step((n - 1 - i) * size), members: Math.round(40 + 30 * Math.sin(i / 2) + i * 2), posts: Math.round(220 + 160 * Math.cos(i / 3) + i * 9) }));
@@ -95,10 +68,10 @@ try {
       const p = watch(await context.newPage());
       await p.route('**/api/admin/dashboard', (r) => r.fulfill({ json: busy }));
       await p.goto(`${WEB}/admin`);
-      await p.locator('.adm-bars').waitFor();
+      await p.locator('.adm-bars').nth(2).waitFor(); // two of the verification section, one of the hubs
       assert.equal(await p.locator('html').getAttribute('data-theme'), theme);
       assert.deepEqual(await tooWide(p), []);
-      const widths = await p.locator('.adm-bar i').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().width));
+      const widths = await p.locator('.adm-bars').last().locator('.adm-bar i').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().width));
       assert.ok(Math.abs(widths[1] / widths[0] - 4100 / 5200) < 0.01, 'the bars are in proportion');
       const end = await room(p);
       assert.ok(end > 200, 'the page is longer than the screen');
@@ -121,7 +94,7 @@ try {
       await p.evaluate(() => scrollTo(0, 0));
       await shot(p, `overview-${name}`);
       await p.unroute('**/api/admin/dashboard');
-      for (const path of ['/members', `/members/${asker.id}`, '/reports', '/words', '/team', '/activity']) {
+      for (const path of ['/members', `/members/${someone.id}`, '/reports', '/verification', '/verification/team', '/words', '/team', '/activity']) {
         await p.goto(`${WEB}/admin${path}`);
         await p.locator('.adm-page').waitFor();
         await p.locator('[role=status][aria-label^=Loading]').first().waitFor({ state: 'detached' });
@@ -137,7 +110,6 @@ try {
   await check('no browser errors and no failed requests on the way', () => assert.deepEqual([...new Set(problems)], []));
 } finally {
   await browser.close();
-  cleanUp();
   leaveTeam(owner);
 }
 process.exit(done() ? 1 : 0);

@@ -10,12 +10,12 @@ import { api, checker, leaveTeam, member, ok, service, sessionOf, sql, stack, te
 const { check, done } = checker();
 const people = await Promise.all([
   member('qa_owner', 'Asha Rao'), member('qa_mod', 'Ben Ortiz'), member('qa_support', 'Chen Li'), member('qa_plain', 'Dara Quinn'),
-  member('qa_revoked', 'Kim Novak'), member('qa_expired', 'Lars Holm'), member('qa_target', 'Mara Vint'), member('qa_reporter', 'Farah Aziz'),
+  member('qa_revoked', 'Kim Novak'), member('qa_expired', 'Lars Holm'), member('qa_target', 'Mara Vint'), member('qa_reporter', 'Farah Aziz'), member('qa_checker', 'Noor Haddad'),
 ]);
-const [owner, mod, sup, plain, revoked, expired, target, reporter] = people;
+const [owner, mod, sup, plain, revoked, expired, target, reporter, checks] = people;
 const cleanUp = () => sql(`set session_replication_role = replica; delete from public.admin_operations where target_id = '${target.id}'; delete from public.member_suspensions where user_id = '${target.id}'; delete from public.content_reports where target_user_id = '${target.id}'; delete from public.moderation_blocked_terms where term = 'qa matrix word';`);
 
-const O = ['owner'], OM = ['owner', 'moderator'], OS = ['owner', 'support'], ALL = ['owner', 'moderator', 'support'];
+const O = ['owner'], OM = ['owner', 'moderator'], OS = ['owner', 'support'], ALL = ['owner', 'moderator', 'support'], VERIFY = ['owner', 'moderator', 'verification_team'], TEAM = [...ALL, 'verification_team'];
 const why = 'Tried by the matrix test';
 const item = { p_type: 'profile', p_id: target.id };
 const decide = (p_decision, extra) => ({ ...item, p_decision, p_reason: why, p_remove: false, p_days: null, ...extra });
@@ -24,13 +24,19 @@ const act = (p_measure, extra) => ({ p_user_id: target.id, p_measure, p_reason: 
 const TABLE = [
   ['team', {}, O], ['dashboard', {}, ALL], ['members', { p_search: 'qa_', p_before: null, p_before_id: null }, ALL], ['member', { p_user_id: target.id }, ALL],
   ['reports', { p_tab: 'waiting', p_before: null, p_before_id: null }, OM], ['report', item, OM], ['open-file', { ...item, p_n: 0 }, OM],
-  ['passed-reports', {}, ALL], ['words', { p_search: 'qa', p_category: null }, OM], ['activity', {}, ALL], ['open-operations', {}, ALL],
+  ['passed-reports', {}, ALL], ['words', { p_search: 'qa', p_category: null }, OM], ['activity', {}, TEAM], ['open-operations', {}, ALL],
   ['add-word', { p_term: 'qa matrix word', p_category: 'other' }, OM], ['remove-word', { p_term: 'qa matrix word' }, OM],
   ['send-email', { p_user_id: target.id, p_kind: 'send_password_reset', p_reason: why }, OS],
   ['raise-report', { p_user_id: target.id, p_reason: 'spam', p_note: why }, ALL],
   ['act-on-member', act('warn_member'), OM], ['act-on-member', act('suspend_member', { p_days: 2 }), OM], ['lift-suspension', { p_user_id: target.id, p_reason: why }, OM],
   ['set-verified', { p_user_id: target.id, p_verified: true, p_reason: why }, OM], ['set-verified', { p_user_id: target.id, p_verified: false, p_reason: why }, OM],
   ['decide-report', decide('ask_owner'), OM], ['decide-report', decide('ban_member'), O], ['decide-report', decide('no_violation'), OM],
+  ['verification-figures', { p_zone: 'UTC' }, VERIFY], ['verification-requests', { p_filter: 'all', p_search: 'qa_', p_sort: 'newest', p_page: 1 }, VERIFY], ['verification-news', { p_seen: false }, VERIFY],
+  ['verification-request', { p_id: randomUUID() }, VERIFY], ['verification-note', { p_id: randomUUID(), p_note: why }, VERIFY],
+  ...['start', 'ask_info', 'approve', 'decline'].map((p_decision) => ['verification-decide', { p_id: randomUUID(), p_decision, p_message: why, p_note: why }, VERIFY]),
+  ['verification-decide', { p_id: randomUUID(), p_decision: 'revoke', p_message: why, p_note: why }, OM],
+  ['verification-assign', { p_id: randomUUID(), p_user_id: null }, VERIFY], ['verification-assign', { p_id: randomUUID(), p_user_id: owner.id }, O],
+  ['verification-team', {}, O], ['verification-mode', { p_mode: 'both' }, O],
   ['invite', { p_username: 'nobody_with_this_name', p_role: 'support' }, O], ['change-role', { p_user_id: randomUUID(), p_role: 'support', p_reason: why }, O],
   ['remove-team-member', { p_user_id: randomUUID(), p_reason: why }, O], ['reset-authenticator', { p_user_id: randomUUID(), p_reason: why }, O],
   ['act-on-member', act('ban_member'), O], ['act-on-member', act('delete_account'), O],
@@ -50,9 +56,9 @@ try {
     ok(await reporterClient.from('content_reports').insert({ target_type: 'profile', target_id: target.id, reason: 'spam' }));
   };
   await startAgain();
-  const logins = await Promise.all([teamLogin(owner, 'owner'), teamLogin(mod, 'moderator'), teamLogin(sup, 'support'), teamLogin(revoked, 'moderator'), teamLogin(expired, 'moderator')]);
+  const logins = await Promise.all([teamLogin(owner, 'owner'), teamLogin(mod, 'moderator'), teamLogin(sup, 'support'), teamLogin(revoked, 'moderator'), teamLogin(expired, 'moderator'), teamLogin(checks, 'verification_team')]);
   sql(`update public.team_members set status = 'revoked' where user_id = '${revoked.id}'; update public.team_members set status = 'invited', accepted_at = null, setup_expires_at = now() - interval '1 minute' where user_id = '${expired.id}';`);
-  const clients = { owner: logins[0].client, moderator: logins[1].client, support: logins[2].client };
+  const clients = { owner: logins[0].client, moderator: logins[1].client, support: logins[2].client, verification_team: logins[5].client };
   const outside = {
     'logged out': null, member: await signedInClient(stack, plain.email, plain.password), 'removed from the team': logins[3].client,
     'expired invitation': logins[4].client, 'team login without a code': await signedInClient(stack, sup.email, sup.password),
@@ -85,7 +91,7 @@ try {
       assert.deepEqual(wrong, []);
     });
   }
-  for (const role of ['support', 'moderator', 'owner']) {
+  for (const role of ['verification_team', 'support', 'moderator', 'owner']) {
     await check(`${role}: exactly the operations of the role`, async () => {
       const token = await tokenOf(clients[role]);
       const wrong = [];
@@ -102,7 +108,7 @@ try {
         if (call === 'lift-suspension') await api('act-on-member', token, act('suspend_member', { p_days: 2 }));
         const web = await api(call, token, input);
         // Made-up people and files are refused for what they are, never for the role.
-        const madeUp = ['invite', 'change-role', 'remove-team-member', 'reset-authenticator', 'open-file'].includes(call);
+        const madeUp = ['invite', 'change-role', 'remove-team-member', 'reset-authenticator', 'open-file', 'verification-request', 'verification-note', 'verification-decide', 'verification-assign'].includes(call);
         if (madeUp ? !['invalid', 'not_found'].includes(web.body?.code) : web.status !== 200) wrong.push(`${call} ${input.p_measure ?? input.p_decision ?? ''}: website ${web.status} ${JSON.stringify(web.body)}`);
       }
       assert.deepEqual(wrong, []);

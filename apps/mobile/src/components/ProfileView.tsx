@@ -6,9 +6,11 @@ import { Image } from 'expo-image';
 import { brandMark } from '@/brand';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DOMAINS, compactNumber, formatLocation, professionLabel, profileCompletion } from '@sinc/shared';
+import { DOMAINS, compactNumber, formatLocation, professionLabel } from '@sinc/shared';
 import { AppText, Avatar, Button, EmptyState, EnterItem, ErrorState, IconButton, PostSkeleton, PressableScale, SegmentedControl, Skeleton } from './ui';
 import { PostCard } from './PostCard';
+import { VerificationCard } from './VerificationCard';
+import { VerifiedBadge } from './VerifiedBadge';
 import { FollowActions } from './FollowActions';
 import { goBack } from './HeaderCancel';
 import { fetchFollowCounts, fetchProfile, fetchSavedPosts, fetchUserPosts } from '@/features/api';
@@ -18,54 +20,6 @@ import { useModeration } from '@/providers/ModerationProvider';
 import { usePostMutations } from '@/hooks/usePostMutations';
 import { friendlyError } from '@/lib/errors';
 import { contentFrame, fonts, useTheme } from '@/theme';
-
-type Profile = NonNullable<Awaited<ReturnType<typeof fetchProfile>>>;
-
-function StrengthCard({ p }: { p: Profile }) {
-  const t = useTheme();
-  const s = profileCompletion(p);
-  if (s.pct === 100) return null;
-  const todo = s.steps.filter((x) => !x.done);
-  return (
-    <View style={{ padding: t.space[4], borderRadius: t.radius.xl, backgroundColor: t.c.bgCard, borderWidth: 1, borderColor: t.x.hairline, gap: t.space[3] }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[2] }}>
-          <Ionicons name="sparkles" size={16} color={t.x.accent} />
-          <AppText variant="bodyStrong">Profile strength</AppText>
-        </View>
-        <AppText variant="bodyStrong" tone="brand" style={{ fontVariant: ['tabular-nums'] }} accessibilityLabel={`${s.pct} percent complete`}>
-          {s.pct}%
-        </AppText>
-      </View>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: t.c.bgSurfaceSecondary, overflow: 'hidden' }}>
-        <View style={{ width: `${s.pct}%`, height: '100%', borderRadius: 3, backgroundColor: t.c.brand }} />
-      </View>
-      <View>
-        {todo.map((x) => (
-          <PressableScale
-            key={x.key}
-            onPress={() => router.push({ pathname: '/edit-profile', params: { section: x.key } })}
-            accessibilityRole="button"
-            accessibilityLabel={`${x.label}, ${x.required ? 'required' : 'optional'}. Add it now.`}
-            bg="transparent"
-            pressedBg={t.c.bgCardHover}
-            scaleTo={0.99}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[2], minHeight: 44, paddingHorizontal: t.space[1], borderRadius: t.radius.md }}
-          >
-            <Ionicons name="ellipse-outline" size={16} color={t.c.textMuted} />
-            <AppText variant="callout" style={{ flex: 1 }}>
-              {x.label}
-            </AppText>
-            <AppText variant="caption" style={{ fontFamily: fonts.semibold, color: x.required ? t.x.accent : t.c.textMuted }}>
-              {x.required ? 'Required' : 'Optional'}
-            </AppText>
-            <Ionicons name="chevron-forward" size={16} color={t.c.textMuted} />
-          </PressableScale>
-        ))}
-      </View>
-    </View>
-  );
-}
 
 function Stat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
   const t = useTheme();
@@ -186,7 +140,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
 
         <View style={{ gap: 2 }}>
           <AppText variant="title1" accessibilityRole="header">
-            {p.name}
+            {p.name}<VerifiedBadge userId={userId} size={22} />
           </AppText>
           <AppText tone="muted">@{p.username}</AppText>
           {p.role ? (
@@ -229,7 +183,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
           <Stat value={counts.data?.following ?? 0} label="Following" onPress={() => router.push({ pathname: '/people/[userId]', params: { userId, kind: 'following', name: p.name } })} />
         </View>
 
-        {isMe ? <StrengthCard p={p} /> : null}
+        {isMe ? <VerificationCard userId={userId} profile={p} /> : null}
 
         {p.skills && p.skills.length ? (
           <View style={{ gap: t.space[2] }}>
@@ -304,6 +258,8 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
             profile.refetch();
             list.refetch();
             counts.refetch();
+            if (isMe) void qc.invalidateQueries({ queryKey: ['my-verification', userId] });
+            void qc.invalidateQueries({ queryKey: ['verified'] });
             void qc.invalidateQueries({ queryKey: ['follow', userId] });
           }}
           tintColor={t.c.brandBright}

@@ -9,20 +9,23 @@ Design and reasons: [design](superpowers/specs/2026-12-28-admin-area-design.md).
 
 The database decides (`admin_private.permissions`), on every request. The screens only hide what would be refused.
 
-| | Owner | Moderator | Support |
-|---|---|---|---|
-| Overview, find members, open a member | yes | yes | yes |
-| See and search by email address | yes | no | yes |
-| Send password reset or confirmation email | yes | no | yes |
-| Pass a member to the moderators | | | yes |
-| Handle reports, remove content, warn | yes | yes | no |
-| Suspend | any length | up to 30 days | no |
-| Lift a suspension | any | not one set by an owner | no |
-| Suspend permanently, delete an account | yes, with a recent code | no | no |
-| Verified badge: give, decline, remove (never their own) | yes | yes | no |
-| Blocked words | yes | yes | no |
-| Team: invite, change role, remove, reset authenticator | yes, with a recent code | no | no |
-| Activity log | everyone's | their own | their own |
+| | Owner | Moderator | Support | Verification team |
+|---|---|---|---|---|
+| Overview, find members, open a member | yes | yes | yes | no |
+| See and search by email address | yes | no | yes | no |
+| Send password reset or confirmation email | yes | no | yes | no |
+| Pass a member to the moderators | | | yes | no |
+| Handle reports, remove content, warn | yes | yes | no | no |
+| Suspend | any length | up to 30 days | no | no |
+| Lift a suspension | any | not one set by an owner | no | no |
+| Suspend permanently, delete an account | yes, with a recent code | no | no | no |
+| Requests for the verified badge: see, review, ask, approve, decline, note (never their own) | yes | yes | no | yes |
+| Give a badge without a request, remove a badge | yes | yes | no | no |
+| Assign requests to others, approve what was declined or is incomplete | yes | no | no | no |
+| Reviewers' work, how requests are sent | yes, changing needs a recent code | no | no | no |
+| Blocked words | yes | yes | no | no |
+| Team: invite, change role, remove, reset authenticator | yes, with a recent code | no | no | no |
+| Activity log | everyone's | their own | their own | their own |
 
 Nobody sees birth dates, phone numbers, addresses or locations. Reporters are never named. Team members cannot be acted against until an owner removes them from the team. The last owner cannot be removed, step down or delete their account.
 
@@ -53,6 +56,28 @@ Next.js route  runs that work with the secret key: files, logins, emails, accoun
 
 Kept in the database, so they start and end by themselves and bind the website, the app and direct requests alike. Triggers and restrictive policies stop: posts, comments, likes, saves, shares, stories, follows and accepting them, direct and channel messages, edits, reactions, group changes, live chat topics, public profile changes and every upload. Still allowed: reading, reporting, blocking, deleting own content, private settings, logging out, deleting the account. A permanent suspension also blocks the login.
 
+## Verified badge
+
+The badge says that the SINC team looked at a profile and believes it belongs to the person it describes. A complete profile makes a member able to ask; it never gives the badge.
+
+- **Complete** means: name and headline, profession, city and country, at least 3 skills, at least 1 domain. Bio, links and photo are suggestions. The database decides (`app_private.profile_steps`); the website and the app show the same (`profileCompletion()` in `packages/shared`, compared in `tests/db/profile_completion.mjs`).
+- **Asking.** A member agrees to the review and presses the button. Owners choose under Verification → Reviewers and settings how requests are sent: *each member chooses* (the default: nothing is sent unless the member asked or switched it on), *only by hand*, or *by itself for complete profiles* (every public profile, once, unless the member switched it off). A request is sent by itself at most once per account.
+- **Statuses.** The database refuses every other step:
+
+```
+not eligible -> eligible -> pending <-> in review <-> needs information
+                              any of the three -> approved -> revoked
+                              any of the three -> declined -> approved (owner only)
+declined or revoked: the member can send a new request after 7 days
+```
+
+- **`profiles.is_verified` follows the request** through a trigger. Nobody writes it directly.
+- **History** (`verification_events`) is only added to: who, when, from which status to which, what the member was told, and the note for the team. Members never get notes or the names of reviewers.
+- **Evidence.** SINC asks for no identity documents and takes no files. The team asks a question; the member answers in words or with links. So there is nothing to store privately or to delete later.
+- **Location** is never shown to the team, only that it is filled in. A private profile is shown to the team only if its owner agreed.
+- **Telling people.** Members get a notice in SINC (website and app) when a request was sent by itself, a question came, and at each decision. Reviewers see what is new under Verification, with a number in the menu. No email and no push for reviewers. The queue holds every request even if nobody reads the news.
+- **Where.** The team's screens, calls and functions are only on the website. `apps/mobile/test/separation.test.mjs` fails if the app calls any of them. The app has the badge and the member's own card.
+
 ## Inventory
 
 **Migrations** (in this order; all applied to production on 28 December 2026)
@@ -65,21 +90,23 @@ Kept in the database, so they start and end by themselves and bind the website, 
 | `20261229000005_admin_statistics_and_verification.sql` | Overview figures over time (days start at midnight where the reader is), `admin_set_verified()` |
 | `20261228000004_admin_members.sql` | Member search and page, support emails, overview figures; `pg_trgm` and search indexes |
 
+Later: `20261230000001_verification_system.sql` (verified badge: statuses, history, automatic sending, verification team).
+
 They add tables, functions, triggers, policies and indexes, and change no member's data.
 
-**Tables:** `team_members`, `admin_log`, `admin_operations`, `member_notices`, `member_suspensions`, `removed_content`, `admin_private.permissions`, `admin_private.rate_limits`. All have row-level security and no direct access for anyone using the website or app.
+**Tables:** `team_members`, `admin_log`, `admin_operations`, `member_notices`, `member_suspensions`, `removed_content`, `admin_private.permissions`, `admin_private.rate_limits`; for the badge `verification_requests`, `verification_events`, `verification_preferences`, `admin_private.verification_settings`, `admin_private.verification_seen`. All have row-level security and no direct access for anyone using the website or app, except that members can read the status and dates of their own badge request.
 
 **Functions**
 
 | For | Functions |
 |---|---|
-| Team, through the API | `admin_session`, `admin_confirm_authenticator`, `admin_team`, `admin_invite`, `admin_change_role`, `admin_remove_team_member`, `admin_reset_authenticator`, `admin_dashboard`, `admin_members`, `admin_member`, `admin_send_email`, `admin_reports`, `admin_report`, `admin_open_file`, `admin_decide_report`, `admin_act_on_member`, `admin_lift_suspension`, `admin_raise_report`, `admin_passed_reports`, `admin_words`, `admin_add_word`, `admin_remove_word`, `admin_activity`, `admin_open_operations`, `admin_claim_operation` |
+| Team, through the API | `admin_session`, `admin_confirm_authenticator`, `admin_team`, `admin_invite`, `admin_change_role`, `admin_remove_team_member`, `admin_reset_authenticator`, `admin_dashboard`, `admin_members`, `admin_member`, `admin_send_email`, `admin_reports`, `admin_report`, `admin_open_file`, `admin_decide_report`, `admin_act_on_member`, `admin_lift_suspension`, `admin_raise_report`, `admin_passed_reports`, `admin_words`, `admin_add_word`, `admin_remove_word`, `admin_activity`, `admin_open_operations`, `admin_claim_operation`, `admin_set_verified`, `admin_verification_figures`, `admin_verification_requests`, `admin_verification_request`, `admin_verification_decide`, `admin_verification_assign`, `admin_verification_note`, `admin_verification_mode`, `admin_verification_team`, `admin_verification_news` |
 | Server key only | `admin_bootstrap_owner`, `admin_has_owner`, `admin_operation_work`, `admin_finish_operation`, `admin_file_place`, `account_deletion_blocked`, `purge_removed_content` |
-| Every member, about themselves | `my_suspension`, `my_notices`, `confirm_notice`, `not_suspended` |
+| Every member, about themselves | `my_suspension`, `my_notices`, `confirm_notice`, `not_suspended`, `my_verification`, `request_verification`, `answer_verification`, `set_verification_preference` |
 
-**Endpoints:** `POST /api/admin/<call>` for the 26 calls in `src/admin/calls.ts`, and `POST /api/admin/file` for a reported private file. Only POST, only with a Bearer token, answers never cached.
+**Endpoints:** `POST /api/admin/<call>` for the calls in `src/admin/calls.ts`, and `POST /api/admin/file` for a reported private file. Only POST, only with a Bearer token, answers never cached.
 
-**Screens:** Overview, Reports, Members, Blocked words, Team, Activity log. Members get a suspension page and notices on the website and in the app.
+**Screens:** Overview, Reports, Verification (`/admin/verification`, `/admin/verification/team`), Members, Blocked words, Team, Activity log. Members get a suspension page and notices on the website and in the app.
 
 ## Set up the first owner
 
@@ -103,9 +130,10 @@ All on the local stack, 28 December 2026.
 
 | Area | Test | Result |
 |---|---|---|
-| Permissions | `tests/e2e/admin-matrix.mjs`: every operation as owner, moderator, support, member, logged out, removed, expired invitation, and team login without a code; through the website and straight at the database | 10 of 10 |
+| Permissions | `tests/e2e/admin-matrix.mjs`: every operation as owner, moderator, support, verification team, member, logged out, removed, expired invitation, and team login without a code; through the website and straight at the database | 11 of 11 |
 | Team, login, log | `tests/e2e/admin-team.mjs` in a browser; `tests/db/admin_team.sql`; `tests/db/admin_mfa.mjs` (real codes) | 13 of 13; pass; pass |
-| Overview figures, verified badge, scrolling at 360 to 1440 px | `tests/e2e/admin-overview.mjs`; `tests/db/admin_statistics.sql` | 10 of 10; pass |
+| Overview figures, scrolling at 360 to 1440 px | `tests/e2e/admin-overview.mjs`; `tests/db/admin_statistics.sql` | 8 of 8; pass |
+| Verified badge: member, reviewer and owner, by hand and by itself, attacks | `tests/e2e/verification.mjs`; `tests/e2e/verification-mobile.mjs` (app in a browser); `tests/db/verification.sql` | 16 of 16; 6 of 6; pass |
 | Reports, removal, files, notices | `tests/e2e/admin-reports.mjs`; `tests/db/admin_moderation.sql` | 14 of 14; pass |
 | Suspensions on every write | `tests/db/admin_suspension.sql` | pass |
 | Members, emails, retry, deletion | `tests/e2e/admin-members.mjs`; `tests/db/admin_members.sql` | 11 of 11; pass |

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getPostLikers } from '../lib/postInteractionService';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface PostLikersModalProps {
   postId: string;
@@ -150,7 +151,7 @@ export default function PostLikersModal({ postId, onClose }: PostLikersModalProp
                   </div>
                   <div>
                     <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-main, #1e3860)' }}>
-                      {user.name}
+                      {user.name} <VerifiedBadge userId={user.id} size={14} />
                     </div>
                     <div style={{ fontSize: '11px', color: 'var(--text-muted, #7b98bd)' }}>
                       @{user.username || 'user'} • {user.role || 'Member'}

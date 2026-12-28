@@ -13,6 +13,8 @@ import { getAchievementsByUserId } from '../lib/achievementService';
 import { getPostsByAuthor, FormattedPost } from '../lib/postService';
 import { getOrCreateDirectConversation } from '../messaging/services/conversationService';
 
+import VerifiedBadge from '@/components/common/VerifiedBadge';
+import VerificationCard from '../components/profile/VerificationCard';
 import ProfileProjects from '../components/profile/ProfileProjects';
 import ProfileExperience from '../components/profile/ProfileExperience';
 import ProfileEducation from '../components/profile/ProfileEducation';
@@ -77,7 +79,6 @@ export default function ProfileDetails({
   const [proPhotoError, setProPhotoError] = useState(false);
   // The database decides both; the page only shows the answers.
   const [canView, setCanView] = useState(true);
-  const [verificationPending, setVerificationPending] = useState(false);
 
   // Collections
   const [projects, setProjects] = useState<any[]>([]);
@@ -120,7 +121,7 @@ export default function ProfileDetails({
         getAchievementsByUserId(activeUserId),
         getPostsByAuthor(activeUserId)
       ]);
-      const [privRes, dbProfile, sharedPlace, visible, pending] = await Promise.all([
+      const [privRes, dbProfile, sharedPlace, visible] = await Promise.all([
         isSelf ? getUserPrivateDetails(activeUserId) : null,
         isSupabaseConfigured
           ? getProfileRow(activeUserId).catch((err) => {
@@ -129,13 +130,10 @@ export default function ProfileDetails({
             })
           : null,
         isSelf ? null : getProfileLocation(activeUserId),
-        isSelf || !currentUser?.id ? null : supabase.rpc('can_view_user_content', { _viewer_id: currentUser.id, _author_id: activeUserId }),
-        isSelf ? supabase.from('verification_requests').select('id').eq('user_id', activeUserId).eq('status', 'pending').limit(1) : null
+        isSelf || !currentUser?.id ? null : supabase.rpc('can_view_user_content', { _viewer_id: currentUser.id, _author_id: activeUserId })
       ]);
       if (visible?.error) console.warn('[ProfileDetails] Could not ask who may see this profile:', visible.error.message);
-      if (pending?.error) console.warn('[ProfileDetails] Could not read the verification request:', pending.error.message);
       setCanView(visible?.data !== false);
-      setVerificationPending(!!pending?.data?.length);
       const privateDetails: any = privRes?.data || null;
       let baseProfile: any = targetUser || currentUser || {};
 
@@ -158,7 +156,6 @@ export default function ProfileDetails({
             gender: isSelf ? (privateDetails?.gender || savedWizardMeta.gender || null) : null,
             gender_custom: isSelf ? (privateDetails?.gender_custom || savedWizardMeta.gender_custom || null) : null,
             privacy_settings: isSelf ? (privateDetails?.privacy_settings || savedWizardMeta.privacy_settings || {}) : {},
-            is_verified: Boolean(dbProfile.is_verified),
             ...loadProfileFields(dbProfile, privateDetails, isSelf ? savedWizardMeta : {})
           };
         }
@@ -239,20 +236,6 @@ export default function ProfileDetails({
       console.error('[ProfileDetails] Start chat error:', err);
       toast.error('Unable to open direct message. Please try again.');
     }
-  };
-
-  const handleRequestVerification = async () => {
-    if (!isSelf || !currentUser?.id) return;
-    setVerificationPending(true);
-    const { error } = await supabase.from('verification_requests').insert({ user_id: currentUser.id });
-    // 23505: a request is waiting already.
-    if (error && error.code !== '23505') {
-      console.error('[ProfileDetails] Verification request not saved:', error.message);
-      setVerificationPending(false);
-      toast.error('Your verification request could not be sent. Please try again later.');
-      return;
-    }
-    toast.success('Request sent. The SINC team will look at your profile.');
   };
 
   const avatar = profileData?.avatarUrl || profileData?.avatar_url;
@@ -364,6 +347,7 @@ export default function ProfileDetails({
           </div>
         ) : (
           <>
+            {isSelf && activeUserId && <VerificationCard userId={activeUserId} />}
             {/* 1. PROFILE HEADER CARD */}
             <div
               className="profile-header-card"
@@ -417,59 +401,8 @@ export default function ProfileDetails({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1, minWidth: '200px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <h2 style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main, #1e3860)', margin: 0 }}>
-                      {profileData?.name || 'User'}
+                      {profileData?.name || 'User'} <VerifiedBadge userId={activeUserId} size={18} />
                     </h2>
-                    {Boolean(profileData?.is_verified) ? (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          color: 'var(--text-link)',
-                          backgroundColor: 'var(--sinc-brand-surface)',
-                          border: '1px solid var(--brand-border)',
-                          padding: '2px 8px',
-                          borderRadius: '6px',
-                          fontSize: '12px',
-                          fontWeight: 700
-                        }}
-                        title="Verified Profile by SINC Platform"
-                      >
-                        <span>✓</span> Verified Profile
-                      </span>
-                    ) : isSelf ? (
-                      verificationPending ? (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            color: 'var(--sinc-warning)',
-                            backgroundColor: 'var(--sinc-warning-surface)',
-                            padding: '2px 8px',
-                            borderRadius: '6px',
-                            fontWeight: 600
-                          }}
-                        >
-                          ⏳ Verification Pending Review
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleRequestVerification}
-                          style={{
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            color: 'var(--text-link)',
-                            backgroundColor: 'var(--sinc-brand-surface)',
-                            border: '1px solid var(--brand-border)',
-                            borderRadius: '6px',
-                            padding: '2px 8px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          + Request Verification
-                        </button>
-                      )
-                    ) : null}
                   </div>
 
                   <span style={{ fontSize: '13.5px', color: 'var(--text-muted)', fontWeight: 600 }}>

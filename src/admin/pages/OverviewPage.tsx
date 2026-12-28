@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { DOMAINS } from '@sinc/shared';
@@ -10,9 +11,10 @@ import { useAdminTitle } from '../Authenticator';
 import { Bars, Columns, type Unit } from '../charts';
 import { useAdmin } from '../context';
 import type { Compared, Dashboard, OpenOperation } from '../types';
-import { ActionDialog, LoadError, Loading, PageHead, Person } from '../ui';
+import { ActionDialog, LoadError, Loading, PageHead } from '../ui';
 import { age, formatDateTime, hoursSince, TYPE_NAME, WORK_NAME } from '../words';
 import { NoAccess } from './NoAccess';
+import { VerificationSummary } from './VerificationSummary';
 
 /** Every waiting report on one line from "just now" to the 24 hours in which SINC answers, and beyond. */
 function DayLine({ reports }: { reports: NonNullable<Dashboard['reports']> }) {
@@ -72,25 +74,6 @@ function Unfinished() {
   );
 }
 
-/** Members who asked for the verified badge, longest waiting first. */
-function BadgeRequests({ requests }: { requests: NonNullable<Dashboard['verification']> }) {
-  if (requests.waiting === 0) return null;
-  return (
-    <section>
-      <h2>{requests.waiting === 1 ? '1 member asks' : `${requests.waiting.toLocaleString()} members ask`} for the verified badge</h2>
-      <ul className="adm-list">
-        {requests.oldest.map(({ person, at }) => (
-          <li key={person.id} className="adm-row adm-spread">
-            <Person username={person.username} name={person.name} avatarUrl={person.avatar_url} />
-            <span className="adm-badge-ask"><span className="adm-small">asked {age(at)} ago</span><Link className="sinc-btn sinc-btn-secondary" href={`/admin/members/${person.id}`}>Decide<span className="adm-heard"> about @{person.username}</span></Link></span>
-          </li>
-        ))}
-      </ul>
-      {requests.waiting > requests.oldest.length && <p className="adm-small adm-under">The {requests.oldest.length} oldest are shown.</p>}
-    </section>
-  );
-}
-
 function difference(now: number, before: number, name: string): string {
   if (now === before) return `same as ${name}`;
   return `${Math.abs(now - before).toLocaleString()} ${now > before ? 'more' : 'fewer'} than ${name}`;
@@ -125,7 +108,10 @@ export function OverviewPage() {
     queryFn: () => adminCall<Dashboard>('dashboard', { p_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     enabled: can('view_dashboard'), staleTime: 60_000, refetchInterval: 60_000,
   });
-  if (!can('view_dashboard')) return <NoAccess />;
+  if (!can('view_dashboard')) {
+    if (can('view_verification')) redirect('/admin/verification'); // the first page of the verification team
+    return <NoAccess />;
+  }
   if (overview.isPending) return <><PageHead title="Overview" /><Loading rows={5} label="Loading the overview" /></>;
   // Figures that were loaded stay on the page when a later refresh fails; the line under the title says how old they are.
   if (!overview.data) return <><PageHead title="Overview" /><LoadError error={overview.error} onRetry={() => overview.refetch()} /></>;
@@ -134,7 +120,7 @@ export function OverviewPage() {
   const steps = d.over_time[unit];
   const activity: [string, number][] = [
     ['Members seen today', d.seen.today], ['Seen in 7 days', d.seen.week], ['Seen in 30 days', d.seen.month], ['Comments', d.totals.comments],
-    ['Likes', d.totals.likes], ['Messages', d.totals.messages], ['Stories live now', d.totals.stories], ['Verified members', d.totals.verified], ['Suspended now', d.suspended],
+    ['Likes', d.totals.likes], ['Messages', d.totals.messages], ['Stories live now', d.totals.stories], ['Suspended now', d.suspended],
   ];
   return (
     <div className="adm-overview">
@@ -143,7 +129,6 @@ export function OverviewPage() {
       </PageHead>
       {d.reports && <DayLine reports={d.reports} />}
       <Unfinished />
-      {d.verification && <BadgeRequests requests={d.verification} />}
       <div className="adm-pair">
         <Growth title="Members" total={d.totals.members} added={d.joined} />
         <Growth title="Posts" total={d.totals.posts} added={d.posted} />
@@ -160,6 +145,7 @@ export function OverviewPage() {
           <Columns key={`posts-${unit}`} title={`Posts ${per}`} unit={unit} one="post" many="posts" steps={steps.map((s) => ({ from: s.from, n: s.posts }))} />
         </div>
       </section>
+      {can('view_verification') && <VerificationSummary unit={unit} per={per} />}
       <section>
         <h2>Activity</h2>
         <dl className="adm-week">

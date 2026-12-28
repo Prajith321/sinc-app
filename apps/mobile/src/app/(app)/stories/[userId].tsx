@@ -19,6 +19,7 @@ import { deleteStory, fetchStoryViewers, markStorySeen, type Story, type StoryVi
 import { useAuth } from '@/providers/AuthProvider';
 import { useModeration } from '@/providers/ModerationProvider';
 import { fonts } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 function ProgressBar({ state, progress }: { state: 'done' | 'active' | 'todo'; progress: SharedValue<number> }) {
   const fill = useAnimatedStyle(() => ({ width: `${(state === 'done' ? 1 : state === 'todo' ? 0 : progress.value) * 100}%` }));
@@ -311,7 +312,7 @@ export default function StoryViewerScreen() {
               <Avatar uri={group?.author?.avatar_url} name={name} size={34} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.name} numberOfLines={1}>
-                  {name}
+                  {name}<VerifiedBadge userId={userId} color="#ffffff" />
                 </Text>
                 {story ? (
                   <Text style={styles.meta} numberOfLines={1}>

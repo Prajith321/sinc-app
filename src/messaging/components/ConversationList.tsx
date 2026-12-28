@@ -14,6 +14,7 @@ import ActionMenu, { anchorBelow, type MenuAnchor } from './ActionMenu';
 import ChatAvatar, { ConversationAvatar } from './ChatAvatar';
 import { ConfirmDialog, SearchField } from './Dialogs';
 import { Ticks } from './MessageRow';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 type Filter = 'all' | 'unread' | 'groups' | 'archived';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -60,7 +61,7 @@ const Row = memo(function Row({ conversation: c, me, active, query, onOpen, onMe
         <ConversationAvatar conversation={c} me={me} />
         <span className="chat-row-text">
           <span className="chat-row-line">
-            <span className="chat-row-name"><Highlight text={title} query={query} /></span>
+            <span className="chat-row-name"><Highlight text={title} query={query} /> <VerifiedBadge userId={otherMember(c, me)?.id} size={14} /></span>
             {c.last_message && <time dateTime={c.updated_at}>{listTime(c.updated_at)}</time>}
           </span>
           <span className="chat-row-line">
@@ -190,7 +191,7 @@ export default function ConversationList({ conversations, loading, error, onRetr
                     <button type="button" className="chat-row-main" onClick={() => onOpenMessage(h)}>
                       {c ? <ConversationAvatar conversation={c} me={me} size={40} /> : <ChatAvatar name={h.sender?.name ?? 'Member'} url={h.sender?.avatar_url} size={40} />}
                       <span className="chat-row-text">
-                        <span className="chat-row-line"><span className="chat-row-name">{c ? conversationTitle(c, me) : h.sender?.name}</span><time dateTime={h.created_at}>{listTime(h.created_at)}</time></span>
+                        <span className="chat-row-line"><span className="chat-row-name">{c ? conversationTitle(c, me) : h.sender?.name} <VerifiedBadge userId={c ? otherMember(c, me)?.id : h.sender_id} size={14} /></span><time dateTime={h.created_at}>{listTime(h.created_at)}</time></span>
                         <span className="chat-row-line"><span className="chat-row-preview">{h.sender_id === me && 'You: '}<Highlight text={searchSnippet(messageText(h), query)} query={query} /></span></span>
                       </span>
                     </button>
@@ -209,7 +210,7 @@ export default function ConversationList({ conversations, loading, error, onRetr
                   <button type="button" className="chat-row-main" onClick={() => void startDirect(p.id)}>
                     <ChatAvatar name={p.name || p.username || 'Member'} url={p.avatar_url} size={40} />
                     <span className="chat-row-text">
-                      <span className="chat-row-name"><Highlight text={p.name || p.username || 'Member'} query={query} /></span>
+                      <span className="chat-row-name"><Highlight text={p.name || p.username || 'Member'} query={query} /> <VerifiedBadge userId={p.id} size={14} /></span>
                       <span className="chat-row-preview">@{p.username}</span>
                     </span>
                   </button>

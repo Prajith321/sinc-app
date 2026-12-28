@@ -1,6 +1,6 @@
-import type { ReportReason, ReportTargetType } from '@sinc/shared';
+import type { CompletionSection, MyVerification, ReportReason, ReportTargetType, VerificationStatus } from '@sinc/shared';
 
-export type Role = 'owner' | 'moderator' | 'support';
+export type Role = 'owner' | 'moderator' | 'support' | 'verification_team';
 
 export type AdminSession =
   | { state: 'expired' }
@@ -133,6 +133,8 @@ export interface Member {
   is_verified: boolean;
   /** When they asked for the badge, while nobody has answered. */
   verification_requested_at: string | null;
+  /** The newest request, whatever became of it. */
+  verification_request: { id: string; status: RequestStatus } | null;
   /** Null for a private account. */
   profile: { role: string | null; bio: string | null; domains: string[] | null; links: string[] } | null;
   suspension: Suspension | null;
@@ -159,18 +161,90 @@ export interface Dashboard {
   seen: { today: number; week: number; month: number };
   over_time: Record<'day' | 'week' | 'month', { from: string; members: number; posts: number }[]>;
   hubs: { id: string; posts: number }[];
-  /** Null for support. */
-  verification: { waiting: number; oldest: { person: Person; at: string }[] } | null;
   suspended: number;
   /** Null for support. */
   reports: { waiting: number; late: number; owner: number; line: { target_type: ReportTargetType; target_id: string; at: string }[] } | null;
 }
-export interface OpenOperation {
+
+/** Where a request for the verified badge stands. */
+export type RequestStatus = Exclude<VerificationStatus, 'not_eligible' | 'eligible'>;
+export type RequestSource = 'manual' | 'automatic' | 'team';
+type Periods = Record<'today' | 'week' | 'month', number>;
+export interface VerificationFigures {
+  members: number;
+  verified: number;
+  total: number;
+  status: Record<RequestStatus, number>;
+  mine: number;
+  unassigned: number;
+  oldest_open_at: string | null;
+  submitted: Periods;
+  /** From sending to the decision, over the last 30 days. */
+  average_seconds: number | null;
+  decided: { approved: Periods; declined: Periods };
+  over_time: Record<'day' | 'week' | 'month', { from: string; submitted: number; approved: number; declined: number }[]>;
+  mode: MyVerification['mode'];
+}
+export interface VerificationLine {
   id: string;
-  kind: string;
-  target_username: string | null;
-  reason: string | null;
-  status: 'waiting' | 'running' | 'failed';
-  attempts: number;
-  created_at: string;
+  person: Person;
+  account_created_at: string;
+  completion: number;
+  submitted_at: string;
+  source: RequestSource;
+  status: RequestStatus;
+  assigned_to: string | null;
+  mine: boolean;
+  /** The member answered a question and nobody has decided since. */
+  answered: boolean;
+  updated_at: string;
+  decided_at: string | null;
+}
+export interface VerificationList {
+  total: number;
+  page: number;
+  page_size: number;
+  items: VerificationLine[];
+}
+export type VerificationEventKind = 'submitted' | 'assigned' | 'released' | 'started' | 'info_requested' | 'info_sent' | 'approved' | 'declined' | 'revoked' | 'note';
+export interface VerificationRequest {
+  id: string;
+  status: RequestStatus;
+  source: RequestSource;
+  submitted_at: string;
+  updated_at: string;
+  decided_at: string | null;
+  person: Person;
+  account_created_at: string;
+  is_verified: boolean;
+  is_private: boolean;
+  suspended: boolean;
+  steps: Partial<Record<CompletionSection, boolean>>;
+  completion: number;
+  /** Null for a private profile whose owner has not agreed to a review. */
+  profile: { headline: string | null; bio: string | null; profession_type: string | null; skills: string[]; domains: string[]; links: string[] } | null;
+  assigned_to: { id: string; username: string } | null;
+  question: string | null;
+  info_text: string | null;
+  info_sent_at: string | null;
+  /** False when the member asked again after this one. */
+  newest: boolean;
+  events: { id: string; at: string; event: VerificationEventKind; by: string | null; by_kind: 'member' | 'team' | 'system'; from: RequestStatus | null; to: RequestStatus | null; message: string | null; note: string | null; assigned_to: string | null }[];
+  earlier: { id: string; status: RequestStatus; submitted_at: string; decided_at: string | null; message: string | null; decided_by: string | null }[];
+}
+export interface Reviewer {
+  person: Person;
+  role: Role;
+  waiting: number;
+  needs_info: number;
+  /** The last 30 days. */
+  approved: number;
+  declined: number;
+  asked: number;
+  last_at: string | null;
+  average_seconds: number | null;
+}
+export interface VerificationNews {
+  unread: number;
+  items: { id: string; request_id: string; at: string; event: 'submitted' | 'assigned' | 'info_sent'; username: string; unread: boolean }[];
 }

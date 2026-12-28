@@ -15,6 +15,7 @@ const ROLE_HELP: Record<Role, string> = {
   owner: 'Everything, including the team, permanent bans and deleting accounts.',
   moderator: 'Reports, removals, warnings, suspensions up to 30 days and blocked words.',
   support: 'Finds members, sends login emails and passes problems to a moderator.',
+  verification_team: 'Only requests for the verified badge: reviews, asks for information, approves and declines.',
 };
 
 function RoleField({ value, onChange }: { value: Role; onChange: (role: Role) => void }) {

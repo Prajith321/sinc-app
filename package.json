@@ -21,7 +21,7 @@
     "mobile": "npm --prefix apps/mobile run start",
     "test:legacy-e2e": "node tests/e2e/verify_sidebar_bottom_nav_master.cjs",
     "test:perf": "node tests/performance/perf_remediation_runner.cjs",
-    "test:db": "node tests/db/run.mjs && node tests/db/mobile_queries.mjs && node tests/db/account_deletion.mjs && node tests/db/people_lists.mjs && node tests/db/admin_mfa.mjs",
+    "test:db": "node tests/db/run.mjs && node tests/db/mobile_queries.mjs && node tests/db/account_deletion.mjs && node tests/db/people_lists.mjs && node tests/db/admin_mfa.mjs && node tests/db/profile_completion.mjs",
     "db:seed": "node scripts/seed-local.mjs",
     "admin:bootstrap-owner": "node scripts/admin-bootstrap-owner.mjs",
     "brand": "node scripts/generate-brand-assets.mjs"

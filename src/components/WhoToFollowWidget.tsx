@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { WHO_TO_FOLLOW } from '../lib/cachedRead';
 import { getBatchFollowStatuses, sendFollowRequest, searchProfiles, type FollowInfo } from '../lib/socialService';
 import { Users, UserPlus, Check, Clock } from 'lucide-react';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface WhoToFollowUser {
   id: string;
@@ -118,7 +119,7 @@ export default function WhoToFollowWidget({ onNavigateToProfile }: WhoToFollowWi
               </div>
 
               <div className="rec-user-meta">
-                <span className="rec-user-name">{recUser.name}</span>
+                <span className="rec-user-name">{recUser.name} <VerifiedBadge userId={recUser.id} size={14} /></span>
                 <span className="rec-user-role">{recUser.role || recUser.bio || 'Member'}</span>
               </div>
 

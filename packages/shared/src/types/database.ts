@@ -797,16 +797,56 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
-                },"verification_requests": {
+                },"verification_events": {
                   Row: {
-                    "created_at": string,"document_url": string | null,"id": string,"notes": string | null,"status": string,"updated_at": string,"user_id": string
+                    "actor_id": string | null,"actor_kind": string,"actor_username": string | null,"assigned_to": string | null,"assigned_username": string | null,"created_at": string,"event": string,"from_status": string | null,"id": string,"internal_note": string | null,"message": string | null,"request_id": string,"to_status": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"document_url"?: string | null,"id"?: string,"notes"?: string | null,"status"?: string,"updated_at"?: string,"user_id": string
+                    "actor_id"?: string | null,"actor_kind": string,"actor_username"?: string | null,"assigned_to"?: string | null,"assigned_username"?: string | null,"created_at"?: string,"event": string,"from_status"?: string | null,"id"?: string,"internal_note"?: string | null,"message"?: string | null,"request_id": string,"to_status"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"document_url"?: string | null,"id"?: string,"notes"?: string | null,"status"?: string,"updated_at"?: string,"user_id"?: string
+                    "actor_id"?: string | null,"actor_kind"?: string,"actor_username"?: string | null,"assigned_to"?: string | null,"assigned_username"?: string | null,"created_at"?: string,"event"?: string,"from_status"?: string | null,"id"?: string,"internal_note"?: string | null,"message"?: string | null,"request_id"?: string,"to_status"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "verification_events_request_id_fkey"
+      columns: ["request_id"]
+isOneToOne: false
+      referencedRelation: "verification_requests"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"verification_preferences": {
+                  Row: {
+                    "automatic": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "automatic": boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "automatic"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "verification_preferences_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"verification_requests": {
+                  Row: {
+                    "assigned_to": string | null,"consent_at": string | null,"created_at": string,"decided_at": string | null,"decided_by": string | null,"document_url": string | null,"id": string,"info_sent_at": string | null,"info_text": string | null,"member_message": string | null,"notes": string | null,"source": string,"status": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assigned_to"?: string | null,"consent_at"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"document_url"?: string | null,"id"?: string,"info_sent_at"?: string | null,"info_text"?: string | null,"member_message"?: string | null,"notes"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "assigned_to"?: string | null,"consent_at"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"document_url"?: string | null,"id"?: string,"info_sent_at"?: string | null,"info_text"?: string | null,"member_message"?: string | null,"notes"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -919,8 +959,38 @@ isOneToOne: false
 "admin_team":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"admin_verification_assign":
+{ Args: { "p_id": string,"p_user_id": string }; Returns: Json
+                           },
+"admin_verification_decide":
+{ Args: { "p_decision": string,"p_id": string,"p_message"?: string,"p_note"?: string }; Returns: Json
+                           },
+"admin_verification_figures":
+{ Args: { "p_zone"?: string }; Returns: Json
+                           },
+"admin_verification_mode":
+{ Args: { "p_mode": string }; Returns: Json
+                           },
+"admin_verification_news":
+{ Args: { "p_seen"?: boolean }; Returns: Json
+                           },
+"admin_verification_note":
+{ Args: { "p_id": string,"p_note": string }; Returns: Json
+                           },
+"admin_verification_request":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"admin_verification_requests":
+{ Args: { "p_filter"?: string,"p_page"?: number,"p_search"?: string,"p_sort"?: string }; Returns: Json
+                           },
+"admin_verification_team":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "admin_words":
 { Args: { "p_category"?: string,"p_search"?: string }; Returns: Json
+                           },
+"answer_verification":
+{ Args: { "p_text": string }; Returns: Json
                            },
 "assert_group_admin":
 { Args: { "_conversation_id": string }; Returns: undefined
@@ -1046,6 +1116,9 @@ isOneToOne: false
               "created_at": string,"ends_at": string,"reason": string
             }[]
                            },
+"my_verification":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "not_suspended":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -1073,6 +1146,9 @@ isOneToOne: false
 "rename_group":
 { Args: { "p_conversation_id": string,"p_name": string }; Returns: undefined
                            },
+"request_verification":
+{ Args: { "p_consent": boolean }; Returns: Json
+                           },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string,"p_user_agent": string }; Returns: undefined
                            },
@@ -1087,6 +1163,9 @@ isOneToOne: false
                            },
 "set_message_reaction":
 { Args: { "p_emoji": string,"p_message_id": string }; Returns: undefined
+                           },
+"set_verification_preference":
+{ Args: { "p_automatic": boolean }; Returns: Json
                            },
 "storage_objects_for_user":
 { Args: { "p_user_id": string }; Returns: {

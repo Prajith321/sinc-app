@@ -145,9 +145,9 @@ scripts in `package.json`; undo that part. Then:
    `externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=250" } }`. Without it the build
    stops with "Filename longer than 260 characters".
 2. With 16 GB of memory or less, add `org.gradle.workers.max=2` on its own line in `android/gradle.properties`.
-3. Set the live `EXPO_PUBLIC_*` values as environment variables of the shell, then run `gradlew assembleRelease` in
-   `android/`. Do not rely on the files: `.env.local` wins over `.env` and usually points at the local database.
-   Check the built file for `127.0.0.1` before sharing it.
+3. Run `node scripts/android-test-build.mjs` in your own terminal. It takes the public live values from `.env`, builds,
+   and checks the version, the addresses and that no secret is in the file. Run it yourself: the App Store Compliance
+   Guard ignores `compliance-waivers.txt` when an AI tool starts a build.
 
 The result is signed with the public Android debug key. It is for testers only and cannot go to Google Play.
 

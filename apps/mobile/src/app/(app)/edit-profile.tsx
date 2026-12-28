@@ -239,6 +239,7 @@ export default function EditProfile() {
     onSuccess: async () => {
       await refreshProfile();
       qc.invalidateQueries({ queryKey: ['profile', user!.id] });
+      qc.invalidateQueries({ queryKey: ['my-verification', user!.id] });
       setFinished(true);
       allowLeave();
       goBack();

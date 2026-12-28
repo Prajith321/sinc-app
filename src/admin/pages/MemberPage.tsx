@@ -11,7 +11,7 @@ import { useAdmin } from '../context';
 import { MeasureDialog, type Measure } from '../measures';
 import type { Member } from '../types';
 import { LoadError, Loading, Person, Tag } from '../ui';
-import { formatDate, REASON_NAME, STATE_NAME, TYPE_NAME } from '../words';
+import { formatDate, REASON_NAME, REQUEST_STATUS_NAME, STATE_NAME, TYPE_NAME } from '../words';
 import { NoAccess } from './NoAccess';
 import { History, SuspensionNote } from './ReportDetail';
 
@@ -30,7 +30,7 @@ export function MemberPage({ userId }: { userId: string }) {
   const m = member.data;
   const open = !m.person.on_team;
   const s = m.suspension;
-  const decides = can('decide_verification') && m.person.username !== me.username;
+  const decides = can('give_badge') && m.person.username !== me.username;
   const mayLift = Boolean(s) && open && can('lift_suspension') && (me.role === 'owner' || (!s!.by_owner && s!.ends_at !== null));
   const groups: { title: string; items: [Measure, string, boolean][] }[] = [
     { title: 'Help', items: [
@@ -62,7 +62,8 @@ export function MemberPage({ userId }: { userId: string }) {
           {s && <Tag tone="bad">{s.ends_at ? 'Suspended' : 'Suspended permanently'}</Tag>}
           {m.person.on_team && <Tag tone="brand">On the team</Tag>}
           {m.is_verified && <Tag tone="good">Verified</Tag>}
-          {m.verification_requested_at && <Tag tone="warn">Asked for the badge</Tag>}
+          {m.verification_requested_at && !(m.verification_request && can('view_verification')) && <Tag tone="warn">Asked for the badge</Tag>}
+          {m.verification_request && can('view_verification') && <Link className="adm-small" href={`/admin/verification?item=${m.verification_request.id}`}>Badge request: {REQUEST_STATUS_NAME[m.verification_request.status].toLowerCase()}</Link>}
           {m.is_private && <Tag>Private account</Tag>}
         </span>
       </header>

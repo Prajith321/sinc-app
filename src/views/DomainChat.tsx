@@ -10,6 +10,7 @@ import {
   subscribeToDomainChannel,
   FormattedDomainMessage
 } from '../messaging/services/domainMessageService';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface DomainChatProps {
   onBack?: () => void;
@@ -213,7 +214,7 @@ export default function DomainChat({ onBack, domain, channel, channelTitle }: Do
               >
                 {msg.type === 'received' && (
                   <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
-                    {msg.senderName}
+                    {msg.senderName} <VerifiedBadge userId={msg.userId} size={13} />
                   </div>
                 )}
                 <div>{msg.text}</div>

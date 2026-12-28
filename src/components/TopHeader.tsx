@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import BrandLogo from './brand/BrandLogo';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface TopHeaderProps {
   activeTab?: string;
@@ -187,7 +188,7 @@ export default function TopHeader({
           {showUserDropdown && (
             <div className="header-dropdown-menu user-menu-dropdown" role="menu">
               <div className="user-dropdown-header">
-                <p className="user-full-name">{userName}</p>
+                <p className="user-full-name">{userName} <VerifiedBadge userId={user?.id} size={14} /></p>
                 <p className="user-email">{user?.email || userRole}</p>
               </div>
 

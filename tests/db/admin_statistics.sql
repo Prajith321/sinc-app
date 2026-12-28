@@ -40,8 +40,10 @@ do $$
 declare n int;
 begin
   perform pg_temp.login('member');
-  insert into public.verification_requests (user_id) values (auth.uid());
-  begin insert into public.verification_requests (user_id) values (auth.uid()); assert false, 'asked twice'; exception when unique_violation then null; end;
+  update public.profiles set role = 'Designer', profession_type = 'student', skills = '{a,b,c}', domains = '{tech}', location_city = 'Pune', location_country = 'India' where id = auth.uid();
+  perform public.request_verification(true);
+  perform public.request_verification(true);
+  assert (select count(*) from public.verification_requests) = 1, 'asked twice is one request';
   begin insert into public.verification_requests (user_id) values (pg_temp.id('member2')); assert false, 'for someone else'; exception when insufficient_privilege then null; end;
   begin insert into public.verification_requests (user_id, status) values (auth.uid(), 'approved'); assert false, 'approved by themselves'; exception when insufficient_privilege then null; end;
   begin
@@ -81,8 +83,15 @@ begin
   assert public.admin_set_verified(pg_temp.id('member'), false, 'Add a photo first') ->> 'ok' = 'true';
   assert public.admin_dashboard() #>> '{verification,waiting}' = '0';
   perform pg_temp.login('member');
-  assert (select status from public.verification_requests) = 'rejected' and not (select is_verified from public.profiles where id = auth.uid());
-  insert into public.verification_requests (user_id) values (auth.uid());
+  assert (select status from public.verification_requests) = 'declined' and not (select is_verified from public.profiles where id = auth.uid());
+end $$;
+reset role;
+update public.verification_requests set decided_at = now() - interval '8 days'; -- asking again is possible after a week
+set local role authenticated;
+do $$
+begin
+  perform pg_temp.login('member');
+  perform public.request_verification(true);
   perform pg_temp.login('owner'); perform pg_temp.request();
   assert public.admin_set_verified(pg_temp.id('member'), true, 'Checked the documents') ->> 'ok' = 'true';
   assert public.admin_set_verified(pg_temp.id('member'), true, 'Checked the documents') ->> 'ok' = 'true', 'the same request again';

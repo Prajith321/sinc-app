@@ -16,6 +16,7 @@ import { FileCard, Lightbox, MediaThumb } from './Attachments';
 import ChatAvatar, { ConversationAvatar } from './ChatAvatar';
 import { DeleteChatDialog, useConversationActions } from './ConversationList';
 import { AddPeopleDialog, ConfirmDialog } from './Dialogs';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 const TABS: { id: SharedKind; label: string; empty: string }[] = [
   { id: 'media', label: 'Media', empty: 'Photos and videos you share appear here.' },
@@ -109,7 +110,7 @@ export default function InfoPanel({ conversation: c, conversations, onClose }: {
       <div className="chat-info-scroll">
         <div className="chat-info-who">
           <ConversationAvatar conversation={c} me={me} size={88} />
-          {c.type === 'group' ? <GroupName conversation={c} /> : <h2>{title}</h2>}
+          {c.type === 'group' ? <GroupName conversation={c} /> : <h2>{title} <VerifiedBadge userId={other?.id} size={18} /></h2>}
           {other?.username && <p>@{other.username}</p>}
           {other?.headline && <p>{other.headline}</p>}
           {other && !c.is_blocked && <p className={other.online ? 'is-online' : undefined}>{lastSeenLabel(other)}</p>}
@@ -134,7 +135,7 @@ export default function InfoPanel({ conversation: c, conversations, onClose }: {
                 <li key={m.id}>
                   <button type="button" className="chat-picker-row" onClick={() => openProfile({ id: m.id })}>
                     <ChatAvatar name={m.name ?? 'Member'} url={m.avatar_url} online={m.online && m.id !== me} size={36} />
-                    <span className="chat-picker-text"><strong>{m.id === me ? 'You' : m.name}</strong>{m.role === 'admin' && <span>Admin</span>}</span>
+                    <span className="chat-picker-text"><strong>{m.id === me ? 'You' : m.name} <VerifiedBadge userId={m.id} size={14} /></strong>{m.role === 'admin' && <span>Admin</span>}</span>
                   </button>
                   {admin && m.id !== me && <button type="button" className="chat-icon-btn" aria-haspopup="menu" aria-label={`Options for ${m.name}`} onClick={(e) => setMemberMenu({ member: m, at: anchorBelow(e.currentTarget) })}><MoreHorizontal size={18} /></button>}
                 </li>

@@ -13,6 +13,7 @@ import { useChatContext } from '../ChatContext';
 import { anchorBelow, type MenuAnchor } from './ActionMenu';
 import ChatAvatar from './ChatAvatar';
 import { FileCard, MediaThumb } from './Attachments';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 const STATUS_LABEL: Record<DeliveryStatus, string> = { sent: 'Sent', delivered: 'Delivered', read: 'Read' };
 
@@ -130,7 +131,7 @@ function MessageRow({ message: m, conversation, first, last, status, pending, fl
       {drag > 0 && <span className="chat-swipe" style={{ opacity: Math.min(1, drag / SWIPE) }}><Reply size={18} aria-hidden="true" /></span>}
       {group && !mine && <span className="chat-msg-avatar">{last && <ChatAvatar name={m.sender?.name ?? 'Member'} url={m.sender?.avatar_url} size={28} />}</span>}
       <div className="chat-msg-col" style={drag ? { transform: `translateX(${drag}px)` } : undefined} onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); suppressClick.current = false; } }} {...touch}>
-        {group && !mine && first && <span className="chat-msg-name">{m.sender?.name ?? 'Deleted account'}</span>}
+        {group && !mine && first && <span className="chat-msg-name">{m.sender?.name ?? 'Deleted account'} <VerifiedBadge userId={m.sender_id} size={13} /></span>}
         <div className={`chat-bubble${big ? ' is-big' : ''}${media.length + waiting.length > 0 ? ' has-media' : ''}${m.deleted_at ? ' is-deleted' : ''}`}>
           {m.forwarded && !m.deleted_at && <span className="chat-forwarded"><Forward size={13} aria-hidden="true" />Forwarded</span>}
           {m.reply_to && !m.deleted_at && (

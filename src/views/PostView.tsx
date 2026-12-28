@@ -8,6 +8,7 @@ import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { categoryLabel } from '@sinc/shared';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 function formatTimeAgo(isoString?: string | null): string {
   if (!isoString) return 'Just now';
@@ -243,7 +244,7 @@ export default function PostView({ postId, initialPost = null, onBack, onNavigat
               <div className="feed-user-lines" style={{ marginLeft: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main, #1e3860)' }}>
-                    {post.author}
+                    {post.author} <VerifiedBadge userId={post.user_id || post.author_id} />
                   </span>
                   {post.username && (
                     <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
