@@ -74,13 +74,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" className={jakarta.variable} suppressHydrationWarning>
+    <html lang="en" data-theme="light" className={jakarta.variable} suppressHydrationWarning>
       <head>
-        {/* Applies the saved theme before first paint, so light-mode users never see a dark flash. */}
+        {/* Applies the saved theme before first paint, defaulting to light mode. */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var t=localStorage.getItem('sinc_theme');var d=t==='light'||t==='dark'?t:(t==='system'&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');var r=document.documentElement;r.setAttribute('data-theme',d);r.classList.add('theme-'+d);r.style.colorScheme=d;}catch(e){}})();",
+              "(function(){try{var t=localStorage.getItem('sinc_theme');var d=t==='light'||t==='dark'?t:(t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):'light');var r=document.documentElement;r.setAttribute('data-theme',d);r.classList.add('theme-'+d);r.style.colorScheme=d;}catch(e){}})();",
           }}
         />
       </head>

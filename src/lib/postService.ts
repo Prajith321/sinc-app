@@ -50,7 +50,7 @@ export interface FormattedPost {
   is_private?: boolean;
   created_at: string;
   [key: string]: any;
-}
+};
 
 // ============================================================
 // FORMAT POST ROW (SUPPORTS BOTH NEW POST_MEDIA & LEGACY POSTS)
@@ -168,12 +168,7 @@ export const uploadPostMediaFile = async (
       return null;
     }
 
-    const { data: publicUrlData } = clientToUse.storage
-      .from('post-media')
-      .getPublicUrl(filePath);
-
-    const publicUrl = publicUrlData?.publicUrl || null;
-    return publicUrl;
+    return filePath;
   } catch (e) {
     console.warn('[PostService] Storage upload exception:', e);
     return null;

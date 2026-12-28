@@ -340,26 +340,6 @@ $$;
 -- Writes the public summary again from what each member saved. The trigger above does the work; the saved text stays as it is.
 UPDATE public.profiles SET is_private = is_private WHERE location IS NOT NULL;
 
--- ── Pictures and videos of posts ────────────────────────────────────────────
-
-/* posts/<author>/<post>/<file>: readable by whoever can see that post now. */
-CREATE FUNCTION public.can_view_post_media(p_name text)
-RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.posts p
-    WHERE p.id::text = split_part(p_name, '/', 3)
-      AND p.user_id::text = split_part(p_name, '/', 2)
-      AND public.can_view_post(auth.uid(), p.id)
-  );
-$$;
-REVOKE EXECUTE ON FUNCTION public.can_view_post_media(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.can_view_post_media(text) TO authenticated;
-
-UPDATE storage.buckets SET public = false WHERE id = 'post-media';
-ALTER POLICY post_media_select_visibility ON storage.objects
-  USING (bucket_id = 'post-media'
-    AND ((SELECT auth.uid())::text = (storage.foldername(name))[2] OR public.can_view_post_media(name)));
-
 -- ── Reports ─────────────────────────────────────────────────────────────────
 
 /* A member can report what they can read. A profile can always be reported: whoever harasses someone and then

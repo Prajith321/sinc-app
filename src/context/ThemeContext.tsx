@@ -18,9 +18,9 @@ export interface ThemeContextType {
 }
 
 const ThemeContext = createContext<ThemeContextType>({
-  theme: 'dark',
-  effectiveTheme: 'dark',
-  resolvedTheme: 'dark',
+  theme: 'light',
+  effectiveTheme: 'light',
+  resolvedTheme: 'light',
   setTheme: () => {}
 });
 
@@ -32,14 +32,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         return saved;
       }
     }
-    return 'dark'; // Midnight Navy is default
+    return 'light'; // Light mode is default
   });
 
   const [systemPreference, setSystemPreference] = useState<EffectiveTheme>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
       return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
-    return 'dark';
+    return 'light';
   });
 
   useEffect(() => {

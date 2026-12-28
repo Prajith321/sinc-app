@@ -1,4 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import {
+  extractPostMediaPath,
+  getCachedSignedPostMediaUrl,
+  setCachedSignedPostMediaUrl,
+  SIGNED_URL_TTL_SECONDS,
+} from '@/lib/postMediaUrl';
 
 // The box has its full height before the picture or video arrives, so the posts below do not move.
 const FIXED_BOX: React.CSSProperties = { width: '100%', aspectRatio: '4 / 3', maxHeight: 'clamp(280px, 55vh, 600px)', boxSizing: 'border-box' };
@@ -23,9 +30,13 @@ export interface PostMediaProps {
 }
 
 // Resolves a media_url that might be a complete URL, a Supabase Storage path, or DataURL
-export function resolveMediaUrl(url?: string | null): string {
+export function resolveMediaUrl(url?: string | null, signedMap?: Record<string, string>): string {
   if (!url || typeof url !== 'string' || url === '[object Object]') return '';
   const trimmed = url.trim();
+  const storagePath = extractPostMediaPath(trimmed);
+  if (storagePath) {
+    return signedMap?.[storagePath] || getCachedSignedPostMediaUrl(storagePath) || '';
+  }
   if (
     trimmed.startsWith('http://') ||
     trimmed.startsWith('https://') ||
@@ -34,14 +45,7 @@ export function resolveMediaUrl(url?: string | null): string {
   ) {
     return trimmed;
   }
-  // Supabase storage object path (e.g. "posts/userId/postId/photo.jpg" or "post-media/posts/...")
-  const cleanPath = trimmed.replace(/^\/?(post-media\/)?/, '');
-  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!baseUrl) {
-    console.error('[PostMedia] Configuration Error: NEXT_PUBLIC_SUPABASE_URL is not defined.');
-    return '';
-  }
-  return `${baseUrl}/storage/v1/object/public/post-media/${cleanPath}`;
+  return '';
 }
 
 export default function PostMedia({
@@ -56,6 +60,7 @@ export default function PostMedia({
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchEndX, setTouchEndX] = useState<number | null>(null);
   const [brokenMediaMap, setBrokenMediaMap] = useState<Record<string, boolean>>({});
+  const [signedUrlMap, setSignedUrlMap] = useState<Record<string, string>>({});
 
   // 1. Normalize media items: support normalized media array, JSON legacy string, and single legacy URLs
   let items: MediaItem[] = [];
@@ -83,6 +88,44 @@ export default function PostMedia({
   // Sort strictly by display_order
   items.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
 
+  const storagePaths = useMemo(() => {
+    const paths = new Set<string>();
+    for (const item of items) {
+      const raw = item.media_url || item.url || item.previewUrl;
+      const path = extractPostMediaPath(raw);
+      if (path) paths.add(path);
+    }
+    return Array.from(paths);
+  }, [items]);
+
+  useEffect(() => {
+    if (storagePaths.length === 0) return;
+    const missing = storagePaths.filter((p) => !getCachedSignedPostMediaUrl(p));
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    supabase.storage
+      .from('post-media')
+      .createSignedUrls(missing, SIGNED_URL_TTL_SECONDS)
+      .then(({ data, error }) => {
+        if (cancelled || error || !data) return;
+        const next: Record<string, string> = {};
+        for (const entry of data) {
+          if (entry.path && entry.signedUrl) {
+            setCachedSignedPostMediaUrl(entry.path, entry.signedUrl, SIGNED_URL_TTL_SECONDS);
+            next[entry.path] = entry.signedUrl;
+          }
+        }
+        if (Object.keys(next).length > 0) {
+          setSignedUrlMap((prev) => ({ ...prev, ...next }));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [storagePaths]);
+
   if (items.length === 0) return null;
 
   // 2. Determine robust layout type
@@ -98,7 +141,7 @@ export default function PostMedia({
   // Helper to render individual image with clean fallback if broken
   const renderItemImage = (item: MediaItem, idx: number, extraStyle: React.CSSProperties = {}, altText = '') => {
     const rawUrl = item.media_url || item.url || item.previewUrl;
-    const resolvedUrl = resolveMediaUrl(rawUrl);
+    const resolvedUrl = resolveMediaUrl(rawUrl, signedUrlMap);
     const itemKey = item.id || `${idx}_${rawUrl}`;
     const isBroken = brokenMediaMap[itemKey] || !resolvedUrl;
 
@@ -148,7 +191,7 @@ export default function PostMedia({
   // CASE A: SINGLE VIDEO
   // ==========================================
   if (items.length === 1 && items[0].media_type === 'video') {
-    const resolvedVideoUrl = resolveMediaUrl(items[0].media_url || items[0].url);
+    const resolvedVideoUrl = resolveMediaUrl(items[0].media_url || items[0].url, signedUrlMap);
     return (
       <div style={{ marginTop: '12px', borderRadius: '14px', overflow: 'hidden', border: '1px solid var(--border-color, #263750)', backgroundColor: '#000000', ...FIXED_BOX, aspectRatio: '16 / 9' }}>
         <video
@@ -170,7 +213,7 @@ export default function PostMedia({
   // ==========================================
   if (items.length === 1 || effectiveLayout === 'single') {
     const single = items[0];
-    const resolvedUrl = resolveMediaUrl(single.media_url || single.url);
+    const resolvedUrl = resolveMediaUrl(single.media_url || single.url, signedUrlMap);
     const isBroken = brokenMediaMap[single.id || 'single'] || !resolvedUrl;
 
     return (
@@ -299,7 +342,7 @@ export default function PostMedia({
         >
           {current.media_type === 'video' ? (
             <video
-              src={resolveMediaUrl(current.media_url || current.url)}
+              src={resolveMediaUrl(current.media_url || current.url, signedUrlMap)}
               controls
               style={{ width: '100%', height: '100%', objectFit: 'contain' }}
             />
