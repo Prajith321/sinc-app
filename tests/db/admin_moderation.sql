@@ -311,7 +311,9 @@ reset role;
 update public.removed_content set delete_after = now() - interval '1 minute' where content_type = 'comment';
 do $$ declare v integer := (select count(*) from public.removed_content where delete_after < now()); begin
   insert into public.removed_content (content_type, content_id, user_id, body, delete_after) values ('post', gen_random_uuid(), pg_temp.id('member2'), 'old', now() - interval '1 day');
-  assert public.purge_removed_content() = v + 1 and not exists (select 1 from public.removed_content where delete_after < now());
+  assert public.purge_removed_content() = v + 1, 'every old copy';
+  assert not exists (select 1 from public.removed_content where delete_after < now()), 'none left';
+  assert exists (select 1 from public.removed_content), 'newer copies stay';
   assert exists (select 1 from cron.job where command like '%purge_removed_content%' and active);
   assert not has_table_privilege('service_role', 'public.removed_content', 'select') and not has_table_privilege('authenticated', 'public.removed_content', 'select');
 end $$;
