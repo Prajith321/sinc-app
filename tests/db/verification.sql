@@ -35,7 +35,7 @@ declare v jsonb;
 begin
   perform pg_temp.login('member');
   v := public.my_verification();
-  assert v ->> 'status' = 'not_eligible' and v ->> 'completion' = '0' and v ->> 'can_ask' = 'false' and v ->> 'mode' = 'both' and v -> 'automatic' = 'null' and v -> 'request' = 'null', v::text;
+  assert v ->> 'status' = 'not_eligible' and v ->> 'completion' = '0' and v ->> 'can_ask' = 'false' and v ->> 'mode' = 'both' and v ->> 'automatic' = 'false' and v -> 'request' = 'null', v::text;
   assert pg_temp.code('select public.request_verification(true)') = 'incomplete', 'an incomplete profile';
   update public.profiles set role = 'Member', profession_type = 'student', skills = '{a,b}' where id = auth.uid();
   assert public.my_verification() ->> 'completion' = '20', 'the default headline and two skills are not enough';
@@ -268,6 +268,7 @@ begin
   perform pg_temp.login('owner');
   v := public.admin_verification_team();
   assert v::text !~ 't_support' and (select x -> 'waiting' from jsonb_array_elements(v) x where x #>> '{person,username}' = 't_reviewer') = '1', v::text;
+  assert public.admin_verification_requests('to:t_reviewer') ->> 'total' = '1' and public.admin_verification_requests('to:t_reviewer2') ->> 'total' = '0', 'one reviewer''s list';
   assert (select x -> 'declined' from jsonb_array_elements(v) x where x #>> '{person,username}' = 't_reviewer2') = '1', v::text;
   assert pg_temp.try('owner', 'public.admin_change_role(pg_temp.id(''reviewer''), ''support'', ''Moves to support'')') = 'ok';
   perform pg_temp.login('owner');
@@ -311,6 +312,7 @@ begin
     assert public.admin_verification_requests(s) ->> 'total' = f #>> array['status', s], s;
   end loop;
   assert public.admin_verification_requests('all') ->> 'total' = (f ->> 'total'), 'all of them';
+  assert public.admin_verification_requests('to:t_reviewer2') ->> 'total' = '0' and public.admin_verification_requests('to:') ->> 'total' = '0';
   assert public.admin_verification_requests('unassigned') ->> 'total' = f ->> 'unassigned' and public.admin_verification_requests('mine') ->> 'total' = f ->> 'mine';
   assert f ->> 'verified' = f #>> '{status,approved}', 'every badge has its request';
   assert f #>> '{submitted,today}' = f ->> 'total' and f #>> '{decided,approved,today}' = '2' and f #>> '{decided,declined,today}' = '2', f::text;

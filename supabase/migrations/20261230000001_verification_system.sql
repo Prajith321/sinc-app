@@ -276,7 +276,9 @@ BEGIN
     'can_ask', NOT v_verified AND NOT v_open AND app_private.steps_percent(v_steps) = 100 AND coalesce(v_from <= now(), true),
     'can_ask_from', v_from,
     'mode', v_mode,
-    'automatic', (SELECT p.automatic FROM public.verification_preferences p WHERE p.user_id = v_me),
+    -- The member's own choice, or what happens without one.
+    'automatic', coalesce((SELECT p.automatic FROM public.verification_preferences p WHERE p.user_id = v_me),
+      v_mode = 'automatic' AND EXISTS (SELECT 1 FROM public.profiles WHERE id = v_me AND NOT is_private)),
     'request', CASE WHEN r.id IS NOT NULL AND r.source <> 'team' THEN jsonb_build_object('submitted_at', r.created_at, 'source', r.source,
       'updated_at', r.updated_at, 'info_text', r.info_text, 'info_sent_at', r.info_sent_at) END,
     'decided_at', r.decided_at,
@@ -502,7 +504,7 @@ BEGIN
   IF p_mode IS NULL OR p_mode NOT IN ('manual', 'automatic', 'both') THEN RETURN admin_private.fail('invalid', 'Choose how requests are sent'); END IF;
   SELECT mode INTO v_old FROM admin_private.verification_settings FOR UPDATE;
   IF v_old = p_mode THEN RETURN jsonb_build_object('ok', true); END IF;
-  UPDATE admin_private.verification_settings SET mode = p_mode, updated_at = now(), updated_by = auth.uid();
+  UPDATE admin_private.verification_settings SET mode = p_mode, updated_at = now(), updated_by = auth.uid() WHERE mode = v_old; -- the API refuses an update without WHERE
   PERFORM admin_private.write_log('change_verification_mode', NULL, NULL, jsonb_build_object('from', v_old, 'to', p_mode));
   RETURN jsonb_build_object('ok', true);
 END;
@@ -606,8 +608,8 @@ BEGIN
     SELECT jsonb_build_object(
       'members', (SELECT count(*) FROM public.profiles),
       'verified', (SELECT count(*) FROM public.profiles WHERE is_verified),
-      -- A badge the team gave without a request is not a request.
-      'total', count(*) FILTER (WHERE source <> 'team'),
+      -- Everything the list "all" shows; a badge the team gave without being asked is in it, but is not a new request below.
+      'total', count(*),
       'status', jsonb_build_object('pending', count(*) FILTER (WHERE status = 'pending'), 'in_review', count(*) FILTER (WHERE status = 'in_review'),
         'needs_info', count(*) FILTER (WHERE status = 'needs_info'), 'approved', count(*) FILTER (WHERE status = 'approved'),
         'declined', count(*) FILTER (WHERE status = 'declined'), 'revoked', count(*) FILTER (WHERE status = 'revoked')),
@@ -646,7 +648,8 @@ BEGIN
           WHEN 'open' THEN r.status IN ('pending', 'in_review', 'needs_info')
           WHEN 'mine' THEN r.assigned_to = auth.uid() AND r.status IN ('pending', 'in_review', 'needs_info')
           WHEN 'unassigned' THEN r.assigned_to IS NULL AND r.status IN ('pending', 'in_review', 'needs_info')
-          ELSE r.status = p_filter END
+          -- "to:username": what one reviewer has to do.
+          ELSE CASE WHEN p_filter LIKE 'to:%' THEN a.username = substr(p_filter, 4) AND r.status IN ('pending', 'in_review', 'needs_info') ELSE r.status = p_filter END END
         AND (v_search IS NULL OR lower(p.username) LIKE v_like OR lower(p.name) LIKE v_like)
     ), shown AS (
       SELECT f.*, row_number() OVER (ORDER BY
