@@ -47,7 +47,7 @@ Last reviewed 12 Dec 2026.
 | `backend/socket-gateway/` | Optional Socket.IO relay for typing and presence. |
 | `backend/api/` | Earlier NestJS + Prisma API. Not used by either client. Prisma migrations are deliberately disabled; SQL migrations own the schema. |
 | `tests/` | `unit/` (CI), `db/` (RLS and query suites against local Supabase), `visual/` (Playwright route capture), `integration/` and `e2e/` (older scripts, run manually). |
-| `scripts/` | `generate-tokens.mjs` (tokens → CSS with a WCAG AA gate), `generate-brand-assets.mjs` (logo assets), `seed-local.mjs`, `moderation.mjs` (report console), `local-supabase.mjs`. |
+| `scripts/` | `generate-tokens.mjs` (tokens → CSS with a WCAG AA gate), `generate-brand-assets.mjs` (logo assets), `seed-local.mjs`, `moderation.mjs` (reads reports), `admin-bootstrap-owner.mjs` (first owner), `local-supabase.mjs`. |
 | `docs/archive/` | Historical material: old Vite frontend, earlier verification reports and screenshots. Not used by the build. |
 
 ## Web app
@@ -109,7 +109,7 @@ Last reviewed 12 Dec 2026.
 ## Safety and moderation
 
 - Visibility in RLS (`can_view_post`, `can_view_user_content`, `is_blocked`).
-- `content_reports` for posts, comments, profiles, messages, domain messages and stories; `scripts/moderation.mjs` to review them.
+- `content_reports` for posts, comments, profiles, messages, domain messages and stories. The team decides them at `/admin` ([ADMIN-CONSOLE.md](ADMIN-CONSOLE.md)); suspensions are enforced by the database on every write.
 - A server-side phrase filter (`reject_blocked_terms` trigger, `moderation_blocked_terms` table) on posts, comments, stories and domain messages.
 - `profiles.community_terms_accepted_at` is set by a one-time agreement before the first post or story.
 - The `delete-account` Edge Function deletes a member's account, rows and files.

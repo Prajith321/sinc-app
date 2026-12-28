@@ -8,7 +8,8 @@ interface DialogProps {
   open: boolean;
   title: string;
   description?: string;
-  onClose: () => void;
+  /** Leave out for a message that has to be answered: then there is no close button and Escape does nothing. */
+  onClose?: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
   tone?: 'default' | 'danger';
@@ -42,7 +43,7 @@ export default function Dialog({ open, title, description, onClose, children, fo
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        closeRef.current();
+        closeRef.current?.();
       } else if (e.key === 'Tab') {
         const items = focusables();
         if (!items.length) return;
@@ -70,7 +71,7 @@ export default function Dialog({ open, title, description, onClose, children, fo
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="sinc-dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="sinc-dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div
         ref={panelRef}
         className={`sinc-dialog${tone === 'danger' ? ' sinc-dialog-danger' : ''}`}
@@ -81,9 +82,11 @@ export default function Dialog({ open, title, description, onClose, children, fo
       >
         <div className="sinc-dialog-header">
           <h2 id={titleId} className="sinc-dialog-title">{title}</h2>
-          <button type="button" className="sinc-icon-btn" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
+          {onClose && (
+            <button type="button" className="sinc-icon-btn" onClick={onClose} aria-label="Close">
+              <X size={18} />
+            </button>
+          )}
         </div>
         {description && <p id={descId} className="sinc-dialog-description">{description}</p>}
         <div className="sinc-dialog-body">{children}</div>

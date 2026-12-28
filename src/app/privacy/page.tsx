@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Privacy Policy', alternates: { canon
 // reviewed. It describes what the current code collects; it is not legal advice.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="23 December 2026">
+    <LegalPage title="Privacy Policy" updated="28 December 2026">
       <p>
         This policy explains what information SINC (&ldquo;we&rdquo;), operated by [Company legal name], collects when you use the SINC website and the
         SINC apps for Android and iOS, and how it is used.
@@ -39,7 +39,13 @@ export default function PrivacyPage() {
       <h2>Who can see your information</h2>
       <p>
         Public profile fields and posts are visible to signed-in members, unless you make your profile private. Direct messages are visible only to
-        the participants of a conversation. Private details are visible only to you.
+        the participants of a conversation, except a message that someone in it reports. Private details are visible only to you.
+      </p>
+      <p>
+        A small SINC team runs the service. To handle reports and requests for help, they can see your username, name, public profile, the date you
+        joined, whether your email address is confirmed, and reports, warnings and suspensions of your account. Team members who answer requests for help
+        can also see your email address. If a direct message is reported, the team sees that message and not the rest of the conversation. They are not
+        shown your date of birth, address or location. What the team does is recorded.
       </p>
 
       <h2>Service providers</h2>
@@ -73,7 +79,8 @@ export default function PrivacyPage() {
         We keep your information while your account is active. You can delete individual posts and messages at any time. You can delete your
         whole account yourself in Settings (Account &amp; Security on the web, Danger zone in the apps). This immediately and permanently removes your
         profile, posts, comments, messages, uploaded files, follows, blocks and notifications. Reports you filed about other content are kept without
-        your name so they can be reviewed. If you cannot sign in, contact us at contact@sincommunity.in and we will delete your account within [30] days.
+        your name so they can be reviewed. If the team removes something you posted for breaking our rules, its files are deleted and a copy of the
+        text is kept for 90 days. If you cannot sign in, contact us at contact@sincommunity.in and we will delete your account within [30] days.
       </p>
 
       <h2>Your rights</h2>

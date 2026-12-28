@@ -3,6 +3,7 @@
 // Permanently deletes the CALLER's account (App Store 5.1.1(v), Google Play account deletion).
 //   1. Verifies the caller's access token; the user id comes only from the token.
 //   2. Requires an explicit confirmation word in the body.
+//      SINC's last owner is refused.
 //   3. Removes the caller's Storage files (avatars, post media, update media).
 //   4. Removes message_status rows (the only user table without a cascading FK).
 //   5. Deletes the auth user. Every other user-owned row cascades from auth.users.
@@ -56,6 +57,11 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   try {
+    // SINC's only owner cannot leave; checked before any file is removed.
+    const { data: blocked, error: blockedError } = await admin.rpc('account_deletion_blocked', { p_user_id: userId });
+    if (blockedError) throw new Error(`owner check: ${blockedError.message}`);
+    if (blocked) return json(409, { error: 'You are the only owner of SINC. Add another owner before deleting your account.' });
+
     // Storage files: list through a service-role-only SQL helper, remove through the Storage API.
     const { data: objects, error: listError } = await admin.rpc('storage_objects_for_user', { p_user_id: userId });
     if (listError) throw new Error(`list storage: ${listError.message}`);

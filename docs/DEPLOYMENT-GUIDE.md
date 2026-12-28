@@ -25,6 +25,8 @@ npx supabase db push --dry-run             # review what would run
 npx supabase db push                       # [owner approval] for production
 ```
 
+**The admin area** has its own list of steps in [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md#going-live).
+
 Before pushing to production:
 
 1. Take a backup or confirm point-in-time recovery is on (Dashboard → Database → Backups).

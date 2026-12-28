@@ -22,6 +22,7 @@ import Notifications from './views/Notifications';
 import Login from './views/Login';
 import SignUp from './views/SignUp';
 import ConfirmTerms from './views/ConfirmTerms';
+import MemberNotices from './components/moderation/MemberNotices';
 
 // Route-level code splitting for non-critical pages (Phase 5: Bundle Optimization)
 const Settings = lazy(() => import('./views/Settings'));
@@ -89,7 +90,7 @@ function isUuid(str: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
 }
 
-export function MainAppContent() {
+function AppContent() {
   const { user, isAuthenticated, isResettingPassword, authRoute, loadingSession, logout, updateProfile: updateAuthProfile } = useAuth();
   const toast = useToast();
   const currentUserId = isAuthenticated ? user?.id : null;
@@ -1297,6 +1298,15 @@ export function MainAppContent() {
   );
 }
 
+
+/** What every member page shows. Messages from the SINC team come before the page itself. */
+export function MainAppContent() {
+  return (
+    <MemberNotices>
+      <AppContent />
+    </MemberNotices>
+  );
+}
 
 export default function App() {
   return <MainAppContent />;
