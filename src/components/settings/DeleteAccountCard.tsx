@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { ACCOUNT_DELETION_CONFIRM_WORD, ACCOUNT_DELETION_SUMMARY } from '@sinc/shared';
 import Dialog from '../moderation/Dialog';
 import { deleteMyAccount } from '../../lib/moderationService';
+import { unsubscribeFromPush } from '../../lib/pushNotificationService';
 
 /** Settings card that permanently deletes the signed-in account (store requirement). */
 export default function DeleteAccountCard() {
@@ -26,6 +27,7 @@ export default function DeleteAccountCard() {
     setError(null);
     const result = await deleteMyAccount(confirm.trim());
     if (result.ok) {
+      await unsubscribeFromPush(null); // the row went with the account
       window.location.replace('/login?accountDeleted=1');
       return;
     }

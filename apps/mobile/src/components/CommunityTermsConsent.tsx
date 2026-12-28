@@ -10,7 +10,7 @@ import { useTheme } from '@/theme';
 /**
  * One-time, explicit acceptance of the Terms and Community Guidelines before a member can post
  * (Google Play UGC policy; Apple 1.2). Stored on the member's profile
- * (profiles.community_terms_accepted_at); the database also refuses stories without it.
+ * (profiles.community_terms_accepted_at); the database also refuses posts and stories without it.
  *
  * Returns `{ needed, checked, element, record }`: render `element` when `needed`, block posting
  * until `checked`, and call `record()` before the first post.
@@ -28,13 +28,13 @@ export function useCommunityTerms() {
       .select('community_terms_accepted_at')
       .eq('id', user.id)
       .maybeSingle()
-      // Column missing (migration not deployed yet): skip the client step; the database enforces it once deployed.
-      .then(({ data, error }) => setNeeded(error ? false : !(data as { community_terms_accepted_at?: string | null } | null)?.community_terms_accepted_at), () => setNeeded(false));
+      // When it cannot be read, ask: someone who agreed before keeps their first date.
+      .then(({ data, error }) => setNeeded(error !== null || !data?.community_terms_accepted_at));
   }, [user]);
 
   const record = async () => {
     if (!needed || !user) return;
-    const { error } = await supabase.from('profiles').update({ community_terms_accepted_at: new Date().toISOString() }).eq('id', user.id);
+    const { error } = await supabase.from('profiles').update({ community_terms_accepted_at: new Date().toISOString() }).eq('id', user.id).is('community_terms_accepted_at', null);
     if (error) throw error;
     setNeeded(false);
   };

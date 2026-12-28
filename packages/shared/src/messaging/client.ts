@@ -96,6 +96,12 @@ const PRESENCE_MS = 60_000;
 const TYPING_SEND_MS = 2_500;
 const TYPING_SHOW_MS = 5_000;
 
+interface TypingEvent {
+  conversation_id: string;
+  user_id: string;
+  typing: boolean;
+}
+
 export class ChatClient<S = unknown> {
   readonly userId: string;
   private readonly supabase: SupabaseClient;
@@ -113,11 +119,14 @@ export class ChatClient<S = unknown> {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private presenceTimer: ReturnType<typeof setInterval> | null = null;
 
+  /** Unsent text for each chat, kept while moving between chats. It goes when another member signs in. */
+  readonly drafts = new Map<string, string>();
   private outbox: readonly OutboxItem<S>[] = [];
   private queues = new Map<string, Promise<void>>();
   private urls = new Map<string, { url: string; expires: number }>();
   private urlBatch: { paths: Set<string>; result: Promise<void> } | null = null;
   private listeners = new Set<() => void>();
+  private typingListeners = new Set<(p: TypingEvent) => void>();
 
   constructor(options: ChatClientOptions<S>) {
     this.options = options;
@@ -174,6 +183,7 @@ export class ChatClient<S = unknown> {
       .on('broadcast', { event: 'message_updated' }, ({ payload }) => this.onMessageUpdated(payload.message))
       .on('broadcast', { event: 'reaction' }, ({ payload }) => this.onReaction(payload))
       .on('broadcast', { event: 'receipt' }, ({ payload }) => this.onReceipt(payload))
+      .on('broadcast', { event: 'typing' }, ({ payload }) => this.typingListeners.forEach((fn) => fn(payload as TypingEvent)))
       .on('broadcast', { event: 'conversation' }, ({ payload }) => this.onConversationChanged(payload.conversation_id));
     // Private channels are authorised with the member's token, so it must be set before joining.
     await this.supabase.realtime.setAuth();
@@ -310,12 +320,9 @@ export class ChatClient<S = unknown> {
   }
 
   // ── Typing ────────────────────────────────────────────────────────────────
-  /** Joins a conversation's private typing topic. `onChange` gets the ids of people typing now. */
+  /** Follows who is typing in a conversation. `onChange` gets the ids of people typing now. */
   joinTyping(conversationId: string, onChange: (userIds: string[]) => void) {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
-    let channel: RealtimeChannel | null = null;
-    let joined = false;
-    let left = false;
     let lastSent = 0;
     const clear = (id: string) => {
       const t = timers.get(id);
@@ -324,27 +331,16 @@ export class ChatClient<S = unknown> {
       timers.delete(id);
       onChange([...timers.keys()]);
     };
-    const opened = this.closing.then(async () => {
-      await this.supabase.realtime.setAuth();
-      if (left) return;
-      channel = this.supabase.channel(`typing:${conversationId}`, { config: { private: true, broadcast: { self: false } } });
-      channel
-        .on('broadcast', { event: 'typing' }, ({ payload }) => {
-          const id: unknown = payload.user_id;
-          if (typeof id !== 'string' || id === this.userId) return;
-          if (!payload.typing) return clear(id);
-          clearTimeout(timers.get(id));
-          timers.set(id, setTimeout(() => clear(id), TYPING_SHOW_MS));
-          onChange([...timers.keys()]);
-        })
-        .subscribe((status) => {
-          joined = status === 'SUBSCRIBED';
-        });
-    });
-    this.background(opened, 'typing channel');
-    const send = (typing: boolean) => {
-      if (joined && channel) this.background(channel.send({ type: 'broadcast', event: 'typing', payload: { user_id: this.userId, typing } }), 'typing signal');
+    const listener = (p: TypingEvent) => {
+      if (p.conversation_id !== conversationId || p.user_id === this.userId) return;
+      if (!p.typing) return clear(p.user_id);
+      clearTimeout(timers.get(p.user_id));
+      timers.set(p.user_id, setTimeout(() => clear(p.user_id), TYPING_SHOW_MS));
+      onChange([...timers.keys()]);
     };
+    this.typingListeners.add(listener);
+    const send = (typing: boolean) =>
+      this.background(this.call('send_typing', { p_conversation_id: conversationId, p_typing: typing }), 'typing signal');
     return {
       /** Call on every keystroke; sends at most once every few seconds. */
       typing: () => {
@@ -360,10 +356,9 @@ export class ChatClient<S = unknown> {
       /** A message from this person means they are no longer typing. */
       clear,
       leave: () => {
-        left = true;
+        this.typingListeners.delete(listener);
         timers.forEach((t) => clearTimeout(t));
         timers.clear();
-        if (channel) this.closing = this.supabase.removeChannel(channel);
       },
     };
   }

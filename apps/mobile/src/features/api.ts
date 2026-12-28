@@ -71,18 +71,16 @@ export async function fetchFeed(params: { userId: string; category: string; befo
 async function notifyAuthor(authorId: string | undefined, actorId: string, postId: string, kind: 'like' | 'comment', content?: string) {
   if (!authorId || authorId === actorId) return;
   const excerpt = content ? `${content.slice(0, 30)}${content.length > 30 ? '...' : ''}` : '';
-  await supabase
-    .from('notifications')
-    .insert({
-      recipient_id: authorId,
-      actor_id: actorId,
-      type: kind === 'like' ? 'post_like' : 'post_comment',
-      title: kind === 'like' ? 'Post Liked' : 'New Comment',
-      message: kind === 'like' ? 'liked your post' : `commented: "${excerpt}"`,
-      entity_type: 'post',
-      entity_id: postId,
-    })
-    .then(() => undefined, () => undefined);
+  const { error } = await supabase.from('notifications').insert({
+    recipient_id: authorId,
+    actor_id: actorId,
+    type: kind === 'like' ? 'post_like' : 'post_comment',
+    title: kind === 'like' ? 'Post Liked' : 'New Comment',
+    message: kind === 'like' ? 'liked your post' : `commented: "${excerpt}"`,
+    entity_type: 'post',
+    entity_id: postId,
+  });
+  if (error) console.warn('Notification to the author not sent:', error.message);
 }
 
 export async function setLike(postId: string, userId: string, like: boolean, authorId?: string): Promise<void> {

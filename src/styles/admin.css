@@ -2,7 +2,9 @@
 
 /* ---------- Frame ---------- */
 /* The tablet layout frames the member app; this area runs edge to edge. */
-body:has(.adm) { padding: 0; }
+/* The member app locks the page and scrolls inside its own frame (index.css); the admin area scrolls the page itself. */
+html:has(.adm, .adm-center) { height: auto; overflow: visible; }
+body:has(.adm, .adm-center) { height: auto; min-height: 100dvh; overflow: visible; padding: 0; }
 .adm a.sinc-btn { text-decoration: none; }
 .adm { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; background: var(--sinc-bg-app); color: var(--sinc-text-primary); font: var(--sinc-text-body); }
 .adm-side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 24px; padding: 20px 12px 12px; background: var(--sinc-bg-surface); border-right: 1px solid var(--sinc-border-subtle); }

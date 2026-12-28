@@ -82,9 +82,8 @@ function StoryComposer({ open, onClose, onPosted }: { open: boolean; onClose: ()
       .select('community_terms_accepted_at')
       .eq('id', currentUser.id)
       .maybeSingle()
-      // If the column is not deployed yet (migration 20261211000008 pending), skip the client step;
-      // once it is deployed the database enforces acceptance for every story.
-      .then(({ data, error }) => setTermsNeeded(error ? false : !(data as { community_terms_accepted_at?: string | null } | null)?.community_terms_accepted_at));
+      // When it cannot be read, ask: someone who agreed before keeps their first date.
+      .then(({ data, error }) => setTermsNeeded(error !== null || !data?.community_terms_accepted_at));
   }, [open, currentUser?.id]);
 
   useEffect(() => {
@@ -131,7 +130,7 @@ function StoryComposer({ open, onClose, onPosted }: { open: boolean; onClose: ()
     let uploaded: string | null = null;
     try {
       if (termsNeeded) {
-        const accepted = await supabase.from('profiles').update({ community_terms_accepted_at: new Date().toISOString() }).eq('id', currentUser.id);
+        const accepted = await supabase.from('profiles').update({ community_terms_accepted_at: new Date().toISOString() }).eq('id', currentUser.id).is('community_terms_accepted_at', null);
         if (accepted.error) throw accepted.error;
         setTermsNeeded(false);
       }

@@ -27,6 +27,10 @@ const o = await signedInClient(stack, `bystander-${stamp}@sinc.test`, other.pass
 const { data: vSession } = await v.auth.getSession();
 const token = vSession.session.access_token;
 
+for (const [client, id] of [[v, victim.id], [o, other.id]]) {
+  assert.ifError((await client.from('profiles').update({ community_terms_accepted_at: new Date().toISOString() }).eq('id', id)).error);
+}
+
 // Content owned by the account to delete.
 const png = new Blob([Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10])], { type: 'image/png' });
 for (const [bucket, path] of [['post-media', `posts/${victim.id}/p1/a.png`], ['avatars', `avatars/${victim.id}/me.png`]]) {

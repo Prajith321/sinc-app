@@ -38,7 +38,7 @@ import {
   subscribeToPush,
   unsubscribeFromPush,
   subscribeToPushState,
-  dispatchServerPushNotification
+  sendPush
 } from '../lib/pushNotificationService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -309,18 +309,10 @@ export default function Settings({
     if (!currentUser?.id) return;
     setTestPushStatus('sending');
     try {
-      const res = await dispatchServerPushNotification({
-        recipientId: currentUser.id,
-        type: 'system',
-        title: 'SINC Web Push Notification',
-        message: 'Your browser is successfully connected to SINC Web Push!',
-        url: '/notifications'
-      });
-      if (res && res.delivered > 0) {
-        setTestPushStatus('Delivered to this device!');
-      } else {
-        setTestPushStatus('Dispatched (check your notification tray)');
-      }
+      const delivered = await sendPush({ recipientId: currentUser.id, type: 'system' });
+      if (delivered) setTestPushStatus('Sent. It should appear in a moment.');
+      else if (delivered === 0) setTestPushStatus('No browser was reached. Turn notifications off and on again, then retry.');
+      else setTestPushStatus('Could not send the test. Please try again.');
       setTimeout(() => setTestPushStatus(null), 5000);
     } catch (e: any) {
       setTestPushStatus('Failed: ' + (e.message || 'Unknown error'));

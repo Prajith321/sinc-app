@@ -1,7 +1,7 @@
-import { ChatClient, pushMessage, CHAT_BUCKET, type ChatCache, type ChatConversation, type ChatMessage, type OutgoingFile } from '@sinc/shared';
+import { ChatClient, messagePush, CHAT_BUCKET, type ChatCache, type OutgoingFile } from '@sinc/shared';
 import { supabase, supabaseProjectUrl, supabasePublishableKey } from '../../lib/supabase';
 import { queryClient } from '../../lib/queryClient';
-import { dispatchGroupPushNotification, dispatchServerPushNotification } from '../../lib/pushNotificationService';
+import { sendPush } from '../../lib/pushNotificationService';
 
 const cache: ChatCache = {
   read: (key) => queryClient.getQueryData(key),
@@ -30,17 +30,13 @@ async function upload(path: string, file: OutgoingFile<File>, onProgress: (fract
   });
 }
 
-function notifyRecipients(me: string, message: ChatMessage, conversation: ChatConversation | undefined) {
-  if (conversation) void pushMessage(me, message, conversation, dispatchServerPushNotification, dispatchGroupPushNotification);
-}
-
 let current: ChatClient<File> | null = null;
 
 /** The one messaging client for the signed-in member. Switching account replaces it. */
 export function getChatClient(userId: string): ChatClient<File> {
   if (current?.userId !== userId) {
     current?.stop();
-    current = new ChatClient<File>({ supabase, userId, cache, upload, onSent: (m, c) => notifyRecipients(userId, m, c) });
+    current = new ChatClient<File>({ supabase, userId, cache, upload, onSent: (m, c) => { if (c) void sendPush(messagePush(userId, m, c)); } });
   }
   return current;
 }

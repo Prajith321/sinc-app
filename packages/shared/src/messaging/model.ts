@@ -192,45 +192,10 @@ export function conversationPreview(c: ChatConversation, me: string): string {
   return c.type === 'group' ? `${firstName(m.sender?.name)}: ${text}` : text;
 }
 
-/** One push notification for each other member of the conversation. */
-export function messageNotifications(me: string, message: ChatMessage, conversation: ChatConversation) {
-  const sender = conversation.members.find((m) => m.id === me);
-  const senderName = sender?.name || sender?.username || 'Someone';
-  const text = messageText(message).slice(0, 140);
-  const group = conversation.type === 'group';
-  return conversation.members.filter((m) => m.id !== me).map((m) => ({
-    recipientId: m.id,
-    type: 'message',
-    title: group ? conversationTitle(conversation, me) : senderName,
-    message: group ? `${senderName}: ${text}` : text,
-    url: `/messages/${conversation.id}`,
-    entityType: 'conversation',
-    entityId: conversation.id,
-    eventId: message.id,
-  }));
-}
-
-type MessageNotification = ReturnType<typeof messageNotifications>[number];
-export type GroupNotification = Omit<MessageNotification, 'recipientId'> & { recipientIds: string[] };
-
-/**
- * Notifies everyone else in the conversation. A group is one request, however many members it has.
- * `sendGroup` answers false when the server refuses a request for a whole group; then each member
- * is notified with a request of their own.
- */
-export async function pushMessage(
-  me: string,
-  message: ChatMessage,
-  conversation: ChatConversation,
-  sendOne: (n: MessageNotification) => unknown,
-  sendGroup: (n: GroupNotification) => Promise<boolean>,
-): Promise<void> {
-  const each = messageNotifications(me, message, conversation);
-  if (each.length > 1) {
-    const { recipientId: _first, ...same } = each[0];
-    if (await sendGroup({ ...same, recipientIds: each.map((n) => n.recipientId) })) return;
-  }
-  each.forEach(sendOne);
+/** What the push server is told about a sent message. It checks the message, picks who may be told and writes the text. */
+export function messagePush(me: string, message: ChatMessage, conversation: ChatConversation) {
+  const recipientIds = conversation.members.map((m) => m.id).filter((id) => id !== me);
+  return { type: 'message', recipientIds, entityType: 'conversation', entityId: conversation.id, eventId: message.id };
 }
 
 export type TextPart = { type: 'text' | 'link' | 'match'; value: string };

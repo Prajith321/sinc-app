@@ -9,7 +9,7 @@ insert into people (name, id) values
  ('moderator2','00000000-0000-0000-0000-00000000ad09');
 insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
  select id, '00000000-0000-0000-0000-000000000000','authenticated','authenticated', name||'@admin.test', '{}', now(), now() from people;
-update public.profiles p set username = 't_'||x.name, name = 'Test '||x.name from people x where p.id = x.id;
+update public.profiles p set username = 't_'||x.name, name = 'Test '||x.name, community_terms_accepted_at = now() from people x where p.id = x.id;
 insert into auth.sessions (id, user_id, created_at, updated_at, aal) select session, id, now(), now(), 'aal2' from people;
 insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at, secret)
  select gen_random_uuid(), id, 'totp', 'verified', now(), now(), 'x' from people;

@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import { dispatchServerPushNotification } from '../../lib/pushNotificationService';
+import { sendPush } from '../../lib/pushNotificationService';
 
 export interface NotificationItem {
   id: string;
@@ -325,72 +325,30 @@ export const createNotification = async ({
   }
 
   if (isSupabaseConfigured) {
-    try {
-      // Duplicate prevention check: only skip if an active unread notification already exists
-      if (entityId) {
-        const { data: existingNotif } = await supabase
-          .from('notifications')
-          .select('*')
-          .eq('recipient_id', recipientId)
-          .eq('actor_id', actorId)
-          .eq('type', type)
-          .eq('entity_id', String(entityId))
-          .eq('is_read', false)
-          .maybeSingle();
-
-        if (existingNotif) {
-          const fullExisting = {
-            ...existingNotif,
-            actor,
-            followRequestStatus: type === 'follow_request' ? 'pending' : null
-          };
-          return { success: true, notification: fullExisting, duplicate: true };
-        }
-      }
-
-      const { error } = await supabase
-        .from('notifications')
-        .insert([
-          {
-            recipient_id: recipientId,
-            actor_id: actorId,
-            type,
-            title: title || (type === 'follow_request' ? 'Follow Request' : 'Notification'),
-            message: finalMessage,
-            entity_type: entityType,
-            entity_id: String(entityId),
-            is_read: false
-          }
-        ]);
-
-      if (!error) {
-        // Dispatch Web Push notification to recipient
-        const notifTitle = title || (type === 'follow_request' ? 'Follow Request' : type === 'follow_accepted' ? 'Follow Accepted' : 'Notification');
-        const notifUrl = entityType === 'conversation' ? `/messages/${entityId}` : '/notifications';
-        dispatchServerPushNotification({
-          recipientId,
-          type,
-          title: notifTitle,
-          message: finalMessage,
-          url: notifUrl,
-          entityType,
-          entityId: String(entityId)
-        }).catch(() => {});
-
-        return { success: true };
-      }
-    } catch (e) {
-      console.warn('[NotificationService] Supabase createNotification exception:', e);
+    // The database checks the event, writes the text and keeps one unread notification for each event.
+    const { error } = await supabase.from('notifications').insert({
+      recipient_id: recipientId,
+      actor_id: actorId,
+      type,
+      title: title || 'Notification',
+      message: finalMessage,
+      entity_type: entityType,
+      entity_id: String(entityId)
+    });
+    if (error) {
+      console.warn('[NotificationService] Notification not created:', error.message);
+      return { success: false };
     }
+    void sendPush({ recipientId, type, entityType, entityId: String(entityId) });
+    return { success: true };
   }
 
-  // Local state cache
   const newNotif: NotificationItem = {
     id: `n-${Date.now()}`,
     recipient_id: recipientId,
     actor_id: actorId,
     type,
-    title: title || 'Follow Request',
+    title: title || 'Notification',
     message: finalMessage,
     entity_type: entityType,
     entity_id: String(entityId),
@@ -399,22 +357,8 @@ export const createNotification = async ({
     actor,
     followRequestStatus: type === 'follow_request' ? 'pending' : null
   };
-
   localNotifications.unshift(newNotif);
   notifyNotificationStateChange();
-
-  const notifTitle = title || (type === 'follow_request' ? 'Follow Request' : type === 'follow_accepted' ? 'Follow Accepted' : 'Notification');
-  const notifUrl = entityType === 'conversation' ? `/messages/${entityId}` : '/notifications';
-  dispatchServerPushNotification({
-    recipientId,
-    type,
-    title: notifTitle,
-    message: finalMessage,
-    url: notifUrl,
-    entityType,
-    entityId: String(entityId)
-  }).catch(() => {});
-
   return { success: true, notification: newNotif };
 };
 
