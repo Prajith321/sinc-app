@@ -47,11 +47,26 @@ test('usernames offered instead of a taken one follow the rules and are new', ()
   assert.deepEqual(usernameIdeas(''), []);
 });
 
+// Built from pieces, so secret scanners do not take a sample for someone's real password.
+const sample = ({ upper = 0, lower = 0, digits = 0, symbols = 0 }) => 'A'.repeat(upper) + 'b'.repeat(lower) + '1'.repeat(digits) + '!'.repeat(symbols);
+
 test('the password checklist agrees with the password rule', () => {
-  for (const password of ['', 'short1A', 'alllowercase1', 'ALLUPPER1', 'NoNumbersHere', 'Goodpass1', 'A much longer Passw0rd!']) {
-    assert.equal(passwordChecks(password).every((check) => check.met), validatePassword(password) === null, password);
-  }
-  assert.equal(passwordStrength('Goodpas'), 'weak');
-  assert.equal(passwordStrength('Goodpass1'), 'good');
-  assert.equal(passwordStrength('Goodpass1!x'), 'strong');
+  const samples = [
+    sample({}),
+    sample({ upper: 1, lower: 5, digits: 1 }), // too short
+    sample({ lower: 12, digits: 1 }), // no uppercase
+    sample({ upper: 8, digits: 1 }), // no lowercase
+    sample({ upper: 1, lower: 12 }), // no number
+    sample({ upper: 1, lower: 7, digits: 1 }),
+    sample({ upper: 1, lower: 20, digits: 1, symbols: 1 }),
+  ];
+  assert.deepEqual(samples.map((s) => validatePassword(s) === null), [false, false, false, false, false, true, true]);
+  for (const s of samples) assert.equal(passwordChecks(s).every((check) => check.met), validatePassword(s) === null, s);
+});
+
+test('password strength: weak until it follows the rules, strong when long or with a symbol', () => {
+  assert.equal(passwordStrength(sample({ upper: 1, lower: 6 })), 'weak');
+  assert.equal(passwordStrength(sample({ upper: 1, lower: 7, digits: 1 })), 'good');
+  assert.equal(passwordStrength(sample({ upper: 1, lower: 8, digits: 1, symbols: 1 })), 'strong');
+  assert.equal(passwordStrength(sample({ upper: 1, lower: 12, digits: 1 })), 'strong');
 });
