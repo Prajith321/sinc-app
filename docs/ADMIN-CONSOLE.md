@@ -3,7 +3,7 @@
 Where the SINC team handles reports, members and its own access. Built on branch `feat/admin-console`, 28 December 2026.
 Design and reasons: [design](superpowers/specs/2026-12-28-admin-area-design.md).
 
-**Status: implemented and tested on a local copy of SINC. The database updates, the `delete-account` function, the settings and the website are live since 28 December 2026; the first owner and the app are not.** There is no staging project, so nothing was tested against staging.
+**Status: implemented and tested on a local copy of SINC. The database updates, the `delete-account` function, the settings, the website and the first owner are live since 28 December 2026; the second owner and the app are not.** There is no staging project, so nothing was tested against staging.
 
 ## Who may do what
 
@@ -139,7 +139,7 @@ Each step changes the live service and needs the owner's yes.
 4. **Vercel.** `SUPABASE_SECRET_KEY` in Production, server only. Set by the owner on 28 December 2026; that its value works is not checked yet. Without it, team decisions are saved, but permanent login blocks, account deletion, file deletion, private attachments, authenticator resets and support emails do not finish.
 5. **Edge Function.** Done on 28 December 2026 (version 3). `npx supabase functions deploy delete-account`, after step 2. It then refuses to delete the last owner.
 6. **Website.** Merged into `main` on 28 December 2026. A merge publishes at once.
-7. **First owner,** then a second one. See above.
+7. **First owner:** done on 28 December 2026. Then a second one. See above.
 8. **Check.** `/admin` as a member (not found), as the owner (code), one warning to a test account, and the log.
 9. **App.** Release the next version so members see the notices.
 
