@@ -49,7 +49,7 @@ Severity: **Critical** = data exposure across accounts · **High** = privacy byp
 
 | # | Severity | Finding | Recommendation |
 |---|---|---|---|
-| O1 | Fixed | The `updates-media` and `post-media` buckets were public. | Both are private with one-hour signed addresses. `post-media` changes with migration `20261229000000`, not yet applied to the hosted project. `avatars` stays public on purpose. |
+| O1 | Fixed | The `updates-media` and `post-media` buckets were public. | Both are private with one-hour signed addresses. `post-media` became private with migration `20261229000000`, live since 28 December 2026. `avatars` stays public on purpose. |
 | O2 | Low | The live site sends HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy and a Content-Security-Policy (`vercel.json`; checked 27 Dec 2026). The CSP still allows `'unsafe-inline'` and `'unsafe-eval'` scripts. | Move to nonces, then drop both. |
 | O3 | Removed | The socket gateway accepted every origin when `SOCKET_CORS_ORIGIN` was missing. | The gateway was not used any more and was deleted. |
 | O4 | Low | Presence on Supabase Realtime is broadcast to every signed-in user (who is online). | Accept as a product decision, or limit presence to accepted connections. |

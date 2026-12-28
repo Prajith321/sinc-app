@@ -62,7 +62,7 @@ Kept in the database, so they start and end by themselves and bind the website, 
 | `20261228000001_protect_verification_fields.sql` | Members can no longer give themselves the verified badge |
 | `20261228000002_admin_team.sql` | Team, permissions, activity log, operations, notices, suspensions (tables); first owner |
 | `20261228000003_admin_moderation.sql` | Suspension checks on every write, reports, removals, blocked words, 90-day copy of removed text (daily purge) |
-| `20261229000005_admin_statistics_and_verification.sql` | Overview figures over time (days start at midnight where the reader is), `admin_set_verified()`; not yet applied to the hosted project |
+| `20261229000005_admin_statistics_and_verification.sql` | Overview figures over time (days start at midnight where the reader is), `admin_set_verified()` |
 | `20261228000004_admin_members.sql` | Member search and page, support emails, overview figures; `pg_trgm` and search indexes |
 
 They add tables, functions, triggers, policies and indexes, and change no member's data.
