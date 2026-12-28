@@ -132,7 +132,8 @@ function getOrCreateChannel(domainId: string, channelId: string): RealtimeChanne
 
 /**
  * Sends a new message in a domain channel.
- * Persists to Supabase `domain_messages` table and broadcasts across the Realtime channel.
+ * Saves to the `domain_messages` table. Others receive the saved row, never what a browser claims to have sent:
+ * the row has passed the content filter, the suspension check and the sender check.
  */
 export async function sendDomainMessage({
   domainId,
@@ -164,31 +165,6 @@ export async function sendDomainMessage({
     isPersisted: false
   };
 
-  // 1. Broadcast immediately to any active subscribers on this channel
-  if (isSupabaseConfigured) {
-    try {
-      const channel = getOrCreateChannel(domainId, channelId);
-      await channel.send({
-        type: 'broadcast',
-        event: 'new_message',
-        payload: {
-          id: tempId,
-          domainId,
-          channelId,
-          userId,
-          content: trimmed,
-          senderName: senderProfile?.name || 'Member',
-          senderUsername: senderProfile?.username || null,
-          senderAvatar: senderProfile?.avatar_url || senderProfile?.avatarUrl || null,
-          createdAt: timestamp
-        }
-      });
-    } catch (bErr) {
-      console.warn('[domainMessageService] Realtime broadcast notice:', bErr);
-    }
-  }
-
-  // 2. Persist to database
   if (isSupabaseConfigured) {
     try {
       const { data, error } = await supabase
@@ -238,9 +214,26 @@ export async function sendDomainMessage({
   return { success: true, message: optimisticMessage, error: null };
 }
 
+type Sender = { name: string | null; username: string | null; avatar_url: string | null } | null;
+const senders = new Map<string, Promise<Sender>>();
+/** The saved row has no name in it, so it is looked up once per sender. */
+function getSender(userId: string): Promise<Sender> {
+  let sender = senders.get(userId);
+  if (!sender) {
+    sender = Promise.resolve(supabase.from('profiles').select('name, username, avatar_url').eq('id', userId).maybeSingle()).then(({ data, error }) => {
+      if (error) {
+        console.warn('[domainMessageService] Sender lookup failed:', error.message);
+        senders.delete(userId);
+      }
+      return data;
+    });
+    senders.set(userId, sender);
+  }
+  return sender;
+}
+
 /**
  * Subscribes to realtime updates for a domain channel.
- * Uses both PostgreSQL change events and channel broadcast for ultra-reliable cross-account delivery.
  */
 export function subscribeToDomainChannel({
   domainId,
@@ -289,20 +282,20 @@ export function subscribeToDomainChannel({
       },
       (payload: any) => {
         if (payload?.new && payload.new.channel_id === channelId) {
-          handleIncoming({
-            id: payload.new.id,
-            user_id: payload.new.user_id,
-            content: payload.new.content,
-            created_at: payload.new.created_at
-          });
+          void getSender(payload.new.user_id).then((sender) =>
+            handleIncoming({
+              id: payload.new.id,
+              user_id: payload.new.user_id,
+              content: payload.new.content,
+              created_at: payload.new.created_at,
+              sender_name: sender?.name,
+              sender_username: sender?.username,
+              sender_avatar: sender?.avatar_url
+            })
+          );
         }
       }
     )
-    .on('broadcast', { event: 'new_message' }, (payload: any) => {
-      if (payload?.payload && payload.payload.channelId === channelId) {
-        handleIncoming(payload.payload);
-      }
-    })
     .subscribe((status, err) => {
       if (err) {
         console.warn(`[domainMessageService] Subscription error on ${channelName}:`, err);

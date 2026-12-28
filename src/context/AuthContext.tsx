@@ -10,6 +10,7 @@ import { useNavigationStore } from '../stores/useNavigationStore';
 import { disconnectSocket } from '../lib/socketService';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
 import type { UserProfile } from '../types';
+import { TEAM_CONTACT_EMAIL } from '@sinc/shared';
 
 export interface SignUpDetails {
   name: string;
@@ -489,6 +490,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (error) {
+        if (error.code === 'user_banned') return { success: false, error: `This account is suspended permanently. Questions? Write to ${TEAM_CONTACT_EMAIL}.` };
         return { success: false, error: error.message };
       }
 

@@ -3,14 +3,19 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { History, LogOut, Moon, Sun, UsersRound, type LucideIcon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Flag, History, LogOut, MessageSquareOff, Moon, Sun, UsersRound, type LucideIcon } from 'lucide-react';
 import BrandLogo from '@/components/brand/BrandLogo';
 import { useTheme } from '@/context/ThemeContext';
+import { adminCall, adminKey } from './api';
 import { useAdmin } from './context';
+import type { ReportList } from './types';
 import { Person } from './ui';
 import { ROLE_NAME } from './words';
 
 const SECTIONS: { href: string; label: string; short?: string; icon: LucideIcon; needs: string }[] = [
+  { href: '/admin/reports', label: 'Reports', icon: Flag, needs: 'view_passed_reports' },
+  { href: '/admin/words', label: 'Blocked words', short: 'Words', icon: MessageSquareOff, needs: 'manage_words' },
   { href: '/admin/team', label: 'Team', icon: UsersRound, needs: 'view_team' },
   { href: '/admin/activity', label: 'Activity log', short: 'Activity', icon: History, needs: 'view_log' },
 ];
@@ -20,6 +25,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { effectiveTheme, setTheme } = useTheme();
   const pathname = usePathname();
   const [leaving, setLeaving] = useState(false);
+  const counts = useQuery({
+    queryKey: adminKey('report-counts'),
+    queryFn: async () => (await adminCall<ReportList>('reports', { p_tab: me.role === 'owner' ? 'owner' : 'waiting' })).counts,
+    enabled: can('view_reports'),
+    refetchInterval: 60_000,
+  }).data;
+  const waiting = counts ? counts.waiting + (me.role === 'owner' ? counts.owner : 0) : 0;
   const sections = SECTIONS.filter((s) => can(s.needs));
   const isCurrent = (href: string) => (href === '/admin' ? pathname === href : pathname.startsWith(href));
   const nextTheme = effectiveTheme === 'dark' ? 'light' : 'dark';
@@ -37,6 +49,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Icon size={20} aria-hidden />
               <span className="adm-nav-long">{label}</span>
               <span className="adm-nav-short" aria-hidden>{short ?? label}</span>
+              {href === '/admin/reports' && waiting > 0 && <span className={`adm-count${counts?.late ? ' is-late' : ''}`}>{waiting > 99 ? '99+' : waiting}<span className="sinc-visually-hidden"> waiting</span></span>}
             </Link>
           ))}
         </nav>

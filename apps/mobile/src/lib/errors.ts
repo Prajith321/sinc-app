@@ -11,7 +11,7 @@ const BY_CODE: Record<string, string> = {
   otp_expired: 'That code is wrong or has expired. Check it, or ask for a new one.',
   same_password: 'Choose a password you have not used for this account.',
   weak_password: 'Choose a stronger password.',
-  user_banned: 'This account is suspended.',
+  user_banned: 'This account is suspended permanently. Questions? Write to contact@sincommunity.in.',
   session_expired: 'Your session expired. Log in again.',
 };
 

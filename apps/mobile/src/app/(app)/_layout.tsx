@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { MemberNotices } from '@/components/MemberNotices';
 import { HeaderCancel } from '@/components/HeaderCancel';
 import { useMessagingSession } from '@/hooks/useChat';
 import { textStyle, useTheme } from '@/theme';
@@ -10,6 +11,7 @@ export default function AppLayout() {
   const t = useTheme();
   useMessagingSession();
   return (
+    <>
     <Stack
       screenOptions={{
         headerStyle: { backgroundColor: t.c.bgApp },
@@ -39,5 +41,7 @@ export default function AppLayout() {
       <Stack.Screen name="blocked" options={{ title: 'Blocked accounts' }} />
       <Stack.Screen name="saved" options={{ title: 'Saved posts' }} />
     </Stack>
+    <MemberNotices />
+    </>
   );
 }

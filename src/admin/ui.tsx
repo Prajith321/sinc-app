@@ -7,6 +7,7 @@ import { useToast } from '@/context/ToastContext';
 import { AdminError } from './api';
 import type { AdminCallInput, AdminCallName } from './calls';
 import { useAdmin } from './context';
+import { age, hoursSince } from './words';
 
 export function PageHead({ title, intro, children }: { title: string; intro?: string; children?: React.ReactNode }) {
   return (
@@ -35,6 +36,18 @@ export function Person({ username, name, avatarUrl }: { username: string | null;
 export type Tone = 'neutral' | 'good' | 'warn' | 'bad' | 'brand';
 export function Tag({ tone = 'neutral', children }: { tone?: Tone; children: React.ReactNode }) {
   return <span className={`adm-tag is-${tone}`}>{children}</span>;
+}
+
+/** How much of the 24 hours for an answer has passed. */
+export function AgeMeter({ since }: { since: string }) {
+  const hours = hoursSince(since);
+  const late = hours >= 24;
+  return (
+    <span className={`adm-age${late ? ' is-late' : ''}`}>
+      <span className="adm-age-line" aria-hidden><span style={{ width: `${Math.min(100, Math.max(2, (hours / 24) * 100))}%` }} /></span>
+      <span>{late ? `Late, ${age(since)}` : age(since)}</span>
+    </span>
+  );
 }
 
 export function Empty({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: React.ReactNode }) {

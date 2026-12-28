@@ -36,6 +36,11 @@ async function send(path: string, input: unknown, requestId?: string): Promise<R
   throw new AdminError(code, body?.message ?? 'This did not work. Try again in a moment.');
 }
 
+/** A reported file as a local address; release it with URL.revokeObjectURL. */
+export async function adminFile(input: AdminCallInput<'open-file'>): Promise<string> {
+  return URL.createObjectURL(await (await send('file', input)).blob());
+}
+
 export async function adminCall<T = { ok: true; unfinished?: boolean }, N extends AdminCallName = AdminCallName>(name: N, input: AdminCallInput<N>, requestId?: string): Promise<T> {
   return (await send(name, input, requestId)).json() as Promise<T>;
 }

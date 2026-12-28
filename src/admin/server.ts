@@ -100,6 +100,45 @@ async function runOperation(caller: AdminCaller, id: string): Promise<AdminRefus
   return problem || error ? FAILED : null;
 }
 
+/** Types a browser can show without running anything in them. Everything else is only offered as a download. */
+const SHOWN = /^(image\/(png|jpeg|gif|webp|avif|heic|heif)|video\/(mp4|webm|quicktime)|audio\/[a-z0-9.+-]+)$/;
+
+/**
+ * One file of a reported item. The browser names the item and a number; the database says whether that is
+ * allowed, logs it when it is private, and tells only this server where the file is.
+ */
+export async function handleReportedFile(req: Request): Promise<Response> {
+  const caller = await getCaller(req, true);
+  if (caller instanceof Response) return caller;
+  const input = ADMIN_CALLS['open-file'].input.safeParse(await req.json().catch(() => null));
+  if (!input.success) return refuse({ ok: false, code: 'invalid', message: 'This request is not valid' });
+  const allowed = await callDatabase(caller, 'admin_open_file', input.data);
+  if (isRefusal(allowed)) return refuse(allowed);
+
+  const service: SupabaseClient | null = getServerSupabaseAdminClient();
+  if (!service) {
+    console.error('[admin] SUPABASE_SECRET_KEY is not set');
+    return refuse(FAILED);
+  }
+  const { data: place, error } = await service.rpc('admin_file_place', input.data);
+  if (error || !place) return refuse(error ? FAILED : NOT_FOUND);
+  const { data: signed, error: signError } = await service.storage.from(place.bucket).createSignedUrl(place.path, 60);
+  const file = signed && (await fetch(signed.signedUrl, { cache: 'no-store' }).catch(() => null));
+  if (signError || !file?.ok || !file.body) {
+    console.error(`[admin] a reported file could not be read: ${signError?.message ?? (file ? file.status : 'no answer')}`);
+    return refuse({ ok: false, code: 'failed', message: 'This file could not be opened. It may have been deleted.' });
+  }
+  return new Response(file.body, {
+    headers: {
+      'Content-Type': SHOWN.test(place.mime) ? place.mime : 'application/octet-stream',
+      'Content-Disposition': 'attachment',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex',
+    },
+  });
+}
+
 export async function handleAdminCall(req: Request, name: string): Promise<Response> {
   if (!Object.hasOwn(ADMIN_CALLS, name)) return refuse(NOT_FOUND);
   const call = ADMIN_CALLS[name as AdminCallName] as AdminCallDefinition;
