@@ -34,6 +34,7 @@ migrate and push scripts are deliberately disabled.
 | `20261228000002_admin_team.sql` | Applied to the hosted project on 28 December 2026. SINC team, permissions, activity log, notices. See `ADMIN-CONSOLE.md`. |
 | `20261228000003_admin_moderation.sql` | Applied to the hosted project on 28 December 2026. Suspensions checked on every write, report decisions, removals, blocked words. |
 | `20261228000004_admin_members.sql` | Applied to the hosted project on 28 December 2026. Member search and pages for the team, support emails, overview figures; `pg_trgm` indexes on `profiles`. |
+| `20261229000001_indexes_for_lists.sql` | **Not yet applied to the hosted project.** Indexes only: lists sorted by date (notifications, posts, comments, likes, saves, shares, follow requests, stories) and links between tables. |
 
 ## Hosted project
 
