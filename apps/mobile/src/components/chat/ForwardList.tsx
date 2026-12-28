@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { chatErrorText, conversationTitle, type ChatMessage } from '@sinc/shared';
+import { chatErrorText, conversationTitle, otherMember, type ChatMessage } from '@sinc/shared';
 import { SearchField } from '@/components/SearchField';
 import { AppText, Button } from '@/components/ui';
 import { useChat, useConversations } from '@/hooks/useChat';
@@ -41,7 +41,7 @@ export function ForwardList({ message, onClose }: { message: ChatMessage; onClos
         extraData={ids}
         renderItem={({ item: c }) => {
           const on = ids.includes(c.id);
-          return <PickRow avatar={<ConversationAvatar conversation={c} me={me} size={42} />} title={conversationTitle(c, me)} subtitle={c.type === 'group' ? `${c.members.length} people` : undefined} selected={on} icon="ellipse-outline" onPress={() => setIds(on ? ids.filter((x) => x !== c.id) : [...ids, c.id])} />;
+          return <PickRow avatar={<ConversationAvatar conversation={c} me={me} size={42} />} title={conversationTitle(c, me)} userId={otherMember(c, me)?.id} subtitle={c.type === 'group' ? `${c.members.length} people` : undefined} selected={on} icon="ellipse-outline" onPress={() => setIds(on ? ids.filter((x) => x !== c.id) : [...ids, c.id])} />;
         }}
         ListEmptyComponent={<AppText tone="muted" style={{ padding: t.space[4] }}>No chats match.</AppText>}
       />

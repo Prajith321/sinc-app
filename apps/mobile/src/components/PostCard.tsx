@@ -12,6 +12,7 @@ import { firstImage, usePostImage, type FeedPost } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { useModeration } from '@/providers/ModerationProvider';
 import { env } from '@/lib/env';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 function Action({
   icon,
@@ -89,7 +90,7 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
           <Avatar uri={post.author?.avatar_url} name={post.author?.name} size={42} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <AppText variant="bodyStrong" numberOfLines={1}>
-              {post.author?.name ?? 'SINC member'}
+              {post.author?.name ?? 'SINC member'}<VerifiedBadge userId={post.author?.id} />
             </AppText>
             <AppText variant="footnote" tone="muted" numberOfLines={1}>
               {post.author?.role ? `${post.author.role} · ` : ''}

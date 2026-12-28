@@ -14,6 +14,7 @@ import { useModeration } from '@/providers/ModerationProvider';
 import { usePostMutations } from '@/hooks/usePostMutations';
 import { friendlyError } from '@/lib/errors';
 import { contentFrame, useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 export default function PostDetail() {
   const t = useTheme();
@@ -73,7 +74,7 @@ export default function PostDetail() {
             <Avatar uri={item.author?.avatar_url} name={item.author?.name} size={34} />
             <View style={{ flex: 1, backgroundColor: t.c.bgCard, borderRadius: t.radius.lg, borderTopLeftRadius: 6, padding: t.space[3], gap: 2, borderWidth: 1, borderColor: t.x.hairline }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: t.space[2] }}>
-                <AppText variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>{item.author?.name ?? 'Member'}</AppText>
+                <AppText variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>{item.author?.name ?? 'Member'}<VerifiedBadge userId={item.author?.id} /></AppText>
                 <AppText variant="caption" tone="muted">{relativeTime(item.created_at)}</AppText>
               </View>
               <AppText>{item.content}</AppText>

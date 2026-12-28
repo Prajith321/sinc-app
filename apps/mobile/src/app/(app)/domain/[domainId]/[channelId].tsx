@@ -14,6 +14,7 @@ import { useModeration } from '@/providers/ModerationProvider';
 import { useRealtimeInvalidate } from '@/hooks/useRealtimeInvalidate';
 import { friendlyError } from '@/lib/errors';
 import { useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 export default function DomainChannel() {
   const t = useTheme();
@@ -62,7 +63,7 @@ export default function DomainChannel() {
               <Avatar uri={item.author?.avatar_url} name={item.author?.name} size={36} />
               <View style={{ flex: 1, gap: 4, backgroundColor: t.c.bgCard, borderRadius: t.radius.lg, borderTopLeftRadius: 6, padding: t.space[3], borderWidth: 1, borderColor: t.x.hairline }}>
                 <View style={{ flexDirection: 'row', gap: t.space[2], alignItems: 'baseline' }}>
-                  <AppText variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{item.author?.name ?? 'Member'}</AppText>
+                  <AppText variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{item.author?.name ?? 'Member'}<VerifiedBadge userId={item.author?.id} /></AppText>
                   <AppText variant="caption" tone="muted">{relativeTime(item.created_at)}</AppText>
                 </View>
                 <AppText>{item.content}</AppText>

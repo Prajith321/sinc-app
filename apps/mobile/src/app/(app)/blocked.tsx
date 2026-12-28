@@ -9,6 +9,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { friendlyError } from '@/lib/errors';
 import { relativeTime } from '@sinc/shared';
 import { contentFrame, useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 /** Members you have blocked, with Unblock. */
 export default function BlockedAccounts() {
@@ -60,7 +61,7 @@ export default function BlockedAccounts() {
           <Avatar uri={item.avatar_url} name={item.name} size={44} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <AppText variant="bodyStrong" numberOfLines={1}>
-              {item.name}
+              {item.name}<VerifiedBadge userId={item.id} />
             </AppText>
             <AppText variant="footnote" tone="muted" numberOfLines={1}>
               @{item.username}

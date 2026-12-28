@@ -7,6 +7,7 @@ import { SearchField } from '@/components/SearchField';
 import { AppText, Avatar, PressableScale, type IconName } from '@/components/ui';
 import { useChat, useDebounced } from '@/hooks/useChat';
 import { fonts, useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 /** A person's picture with an online dot, or the group picture. */
 export function ConversationAvatar({ conversation: c, me, size }: { conversation: ChatConversation; me: string; size: number }) {
@@ -42,7 +43,7 @@ export function Highlight({ text, query, color }: { text: string; query: string;
 }
 
 /** A row with a picture, a name, a line below and an optional mark at the end. */
-export function PickRow({ avatar, title, subtitle, selected, icon, onPress, label }: { avatar: React.ReactNode; title: string; subtitle?: string; selected?: boolean; icon?: IconName; onPress: () => void; label?: string }) {
+export function PickRow({ avatar, title, userId, subtitle, selected, icon, onPress, label }: { avatar: React.ReactNode; title: string; userId?: string; subtitle?: string; selected?: boolean; icon?: IconName; onPress: () => void; label?: string }) {
   const t = useTheme();
   const mark: IconName | undefined = selected ? 'checkmark-circle' : icon;
   return (
@@ -57,7 +58,7 @@ export function PickRow({ avatar, title, subtitle, selected, icon, onPress, labe
     >
       {avatar}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <AppText variant="bodyStrong" numberOfLines={1}>{title}</AppText>
+        <AppText variant="bodyStrong" numberOfLines={1}>{title}<VerifiedBadge userId={userId} /></AppText>
         {subtitle ? <AppText variant="footnote" tone="muted" numberOfLines={1}>{subtitle}</AppText> : null}
       </View>
       {mark ? <Ionicons name={mark} size={22} color={selected ? t.x.accent : t.c.textMuted} /> : null}

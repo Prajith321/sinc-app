@@ -13,6 +13,7 @@ import { AppText, Avatar, Button, EmptyState, ErrorState, ListGroup, ListRow, Ro
 import { useAttempt, useChat, useConversation, useConversationSettings } from '@/hooks/useChat';
 import { useModeration } from '@/providers/ModerationProvider';
 import { contentFrame, useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 const KINDS: { value: SharedKind; label: string; empty: string }[] = [
   { value: 'media', label: 'Media', empty: 'Photos and videos you share appear here.' },
@@ -114,7 +115,7 @@ function Details({ conversation: c }: { conversation: ChatConversation }) {
     <ScrollView contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[5], paddingBottom: t.space[8] }} keyboardShouldPersistTaps="handled">
       <View style={{ alignItems: 'center', gap: t.space[1] }}>
         <ConversationAvatar conversation={c} me={me} size={92} />
-        <AppText variant="title2" accessibilityRole="header" style={{ textAlign: 'center', marginTop: t.space[2] }}>{title}</AppText>
+        <AppText variant="title2" accessibilityRole="header" style={{ textAlign: 'center', marginTop: t.space[2] }}>{title}<VerifiedBadge userId={other?.id} size={20} /></AppText>
         {other?.username ? <AppText variant="footnote" tone="muted">@{other.username}</AppText> : null}
         {other?.headline ? <AppText variant="footnote" tone="secondary" style={{ textAlign: 'center' }}>{other.headline}</AppText> : null}
         {other && !c.is_blocked ? <AppText variant="footnote" tone={other.online ? 'success' : 'muted'}>{lastSeenLabel(other)}</AppText> : null}
@@ -137,7 +138,7 @@ function Details({ conversation: c }: { conversation: ChatConversation }) {
             {admin ? <ActionRow label="Add people" icon="person-add-outline" onPress={() => router.push({ pathname: '/new-message', params: { addTo: c.id } })} /> : null}
             {c.members.map((m) => {
               const manage = admin && m.id !== me;
-              return <PickRow key={m.id} avatar={<Avatar uri={m.avatar_url} name={m.name} size={42} />} title={m.id === me ? 'You' : m.name ?? 'Member'} subtitle={m.role === 'admin' ? 'Admin' : undefined} icon={manage ? 'ellipsis-horizontal' : undefined} label={`${m.id === me ? 'You' : m.name}${m.role === 'admin' ? ', admin' : ''}${manage ? '. Options' : ''}`} onPress={() => (manage ? sheet.open({ type: 'member', member: m }) : router.push({ pathname: '/user/[id]', params: { id: m.id } }))} />;
+              return <PickRow key={m.id} avatar={<Avatar uri={m.avatar_url} name={m.name} size={42} />} title={m.id === me ? 'You' : m.name ?? 'Member'} userId={m.id} subtitle={m.role === 'admin' ? 'Admin' : undefined} icon={manage ? 'ellipsis-horizontal' : undefined} label={`${m.id === me ? 'You' : m.name}${m.role === 'admin' ? ', admin' : ''}${manage ? '. Options' : ''}`} onPress={() => (manage ? sheet.open({ type: 'member', member: m }) : router.push({ pathname: '/user/[id]', params: { id: m.id } }))} />;
             })}
           </View>
         </View>
