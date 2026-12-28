@@ -134,7 +134,7 @@ body:has(.adm) { padding: 0; }
 .adm-member { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; align-items: start; }
 .adm-member-main { display: grid; gap: 32px; min-width: 0; }
 .adm-member-main .adm-note { margin: 0; }
-.adm-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px 24px; margin: 0; }
+.adm-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 16px; margin: 0; }
 .adm-facts dt, .adm-week dt { font: var(--sinc-text-footnote); color: var(--sinc-text-muted); }
 .adm-facts dd { margin: 2px 0 0; font: var(--sinc-text-body-strong); overflow-wrap: anywhere; }
 .adm-member-report { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: inherit; text-decoration: none; }

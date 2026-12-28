@@ -14,7 +14,7 @@ import { Person } from './ui';
 import { ROLE_NAME } from './words';
 
 const SECTIONS: { href: string; label: string; short?: string; icon: LucideIcon; needs: string }[] = [
-  { href: '/admin', label: 'Overview', icon: Gauge, needs: 'view_dashboard' },
+  { href: '/admin', label: 'Overview', short: 'Home', icon: Gauge, needs: 'view_dashboard' },
   { href: '/admin/reports', label: 'Reports', icon: Flag, needs: 'view_passed_reports' },
   { href: '/admin/members', label: 'Members', icon: Search, needs: 'search_members' },
   { href: '/admin/words', label: 'Blocked words', short: 'Words', icon: MessageSquareOff, needs: 'manage_words' },

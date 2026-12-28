@@ -23,9 +23,9 @@ export async function member(username, name) {
   return person;
 }
 
-/** Team rows and logs of test people, set aside without the "last owner" rule. */
+/** Team rows, notices and hourly limits of test people, set aside without the "last owner" rule. */
 export const leaveTeam = (person) =>
-  sql(`set session_replication_role = replica; delete from public.team_members where user_id = '${person.id}'; delete from auth.mfa_factors where user_id = '${person.id}'; delete from public.member_notices where user_id = '${person.id}';`);
+  sql(`set session_replication_role = replica; delete from public.team_members where user_id = '${person.id}'; delete from auth.mfa_factors where user_id = '${person.id}'; delete from public.member_notices where user_id = '${person.id}'; delete from admin_private.rate_limits where user_id = '${person.id}';`);
 
 /** Puts a person on the team and logs them in with a real authenticator code. */
 export async function teamLogin(person, role) {

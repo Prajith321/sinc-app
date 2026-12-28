@@ -115,3 +115,12 @@ Checked again: row-level security is on for every table, functions that run with
 | O8 | `is_blocked`, `is_member_of`, `can_view_post` and `can_view_user_content` accept any pair of ids, also without login. Someone who knows two member ids can ask if one blocked the other | Low | Migration that checks `auth.uid()` or removes the grant from `anon` | Open: needs a production migration |
 | O9 | 3 moderate npm warnings in the mobile build tools (`minimatch` through `@expo/fingerprint`). Not part of the app | Low | Wait for the Expo release | Open |
 | O10 | Preview APKs are signed with the public Android debug key, so anyone could build an app that installs over one | Medium | A private upload key before any public release | Open: owner |
+
+## Update: admin area (28 Dec 2026, local only)
+
+| ID | Finding | Severity | Fix | Status |
+|---|---|---|---|---|
+| S28 | Members could write the verification fields of their own profile, and so give themselves the verified badge | Medium | `20261228000001_protect_verification_fields.sql` | Fixed locally, not live |
+| S29 | Channel messages announced by another browser were shown without being saved, so a name could be forged and the phrase filter avoided | Medium | Only saved messages are shown | Fixed locally, not live |
+
+Checked for the admin area: every operation as eight kinds of visitor, through the website and at the database; forged, unsigned and key tokens; guessed files and paths; row-level security and grants on every new table; fixed `search_path` on every function with owner rights; no secret key in the built browser files. Results in [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md).
