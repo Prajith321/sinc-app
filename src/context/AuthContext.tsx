@@ -9,6 +9,7 @@ import { needsProfileSetup } from '../lib/profileFields';
 import { useNavigationStore } from '../stores/useNavigationStore';
 import { disconnectSocket } from '../lib/socketService';
 import { clearAllUserLocalCache } from '../lib/cacheCleanup';
+import { forget, remember } from '../lib/cachedRead';
 import type { UserProfile } from '../types';
 import { TEAM_CONTACT_EMAIL } from '@sinc/shared';
 
@@ -167,18 +168,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .select('*')
             .eq('user_id', authUser.id)
             .maybeSingle();
-          if (privData) privateDetails = privData;
+          if (privData) {
+            privateDetails = privData;
+            remember('private-details', authUser.id, privData);
+          }
         } catch (_) {}
 
         // Missing column (migration not deployed yet) or a failed read: do not lock the member out.
         let termsRequired = privateDetails?.terms_required === true;
         if (termsRequired && sessionStorage.getItem(TERMS_TICKED_KEY) === '1') {
           const { error: termsError } = await supabase.rpc('confirm_signup_terms');
-          if (!termsError) termsRequired = false;
+          if (!termsError) {
+            termsRequired = false;
+            forget('private-details');
+          }
         }
         sessionStorage.removeItem(TERMS_TICKED_KEY);
 
         if (dbProfile) {
+          remember('profile', authUser.id, dbProfile);
           const userAvatar = dbProfile.avatar_url || rawGoogleAvatar || null;
 
           const profileData: UserProfile = {
@@ -613,6 +621,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (error) {
             throw new Error(error.message);
           }
+          forget('profile');
         }
       } catch (e: any) {
         console.error('Update profile error:', e);
@@ -633,6 +642,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Confirm terms error:', error.message);
       return { success: false, error: 'Could not save your confirmation. Check your connection and try again.' };
     }
+    forget('private-details');
     setUser((prev) => (prev ? { ...prev, terms_required: false } : null));
     return { success: true };
   };

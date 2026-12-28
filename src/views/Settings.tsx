@@ -29,7 +29,8 @@ import {
   Clock
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import { getUserPrivateDetails, upsertUserPrivateDetails } from '../lib/profileService';
+import { getProfileRow, getUserPrivateDetails, upsertUserPrivateDetails } from '../lib/profileService';
+import { forget } from '../lib/cachedRead';
 import { isPrivateVisibility, normalizePrivacySettings } from '../lib/privacySettings';
 import { getBlockedUserList, unblockUser } from '../lib/blockService';
 import {
@@ -98,7 +99,6 @@ export default function Settings({
   // Blocked users state
   const [blockedList, setBlockedList] = useState<BlockedUser[]>([]);
   const [loadingBlocked, setLoadingBlocked] = useState(false);
-  const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
   // Copy User ID feedback state
   const [copiedId, setCopiedId] = useState(false);
@@ -130,11 +130,7 @@ export default function Settings({
           setPushPrefs({ ...DEFAULT_PUSH_PREFS, ...data.notification_preferences });
         }
         if (data?.privacy_settings && isMounted) {
-          const { data: account } = await supabase
-            .from('profiles')
-            .select('is_private')
-            .eq('id', currentUser.id)
-            .maybeSingle();
+          const account = await getProfileRow(currentUser.id);
           if (isMounted) setPrivacySettings(normalizePrivacySettings(data.privacy_settings, account?.is_private));
         }
       } catch (e) {
@@ -176,22 +172,17 @@ export default function Settings({
     }
   }, [activeSection, currentUser?.id]);
 
+  // The member leaves the list at once, and comes back with a message if that could not be saved.
   const handleUnblock = async (targetUserId: string) => {
     if (!currentUser?.id || !targetUserId) return;
-    setUnblockingId(targetUserId);
-    try {
-      const res = await unblockUser(currentUser.id, targetUserId);
-      if (res.success) {
-        setBlockedList((prev) => prev.filter((u) => u.id !== targetUserId));
-        toast.success('User unblocked successfully.');
-      } else {
-        toast.error(res.error || 'Failed to unblock user');
-      }
-    } catch (e: any) {
-      console.error('[Settings] handleUnblock error:', e);
-      toast.error(e?.message || 'Failed to unblock user');
-    } finally {
-      setUnblockingId(null);
+    const previous = blockedList;
+    setBlockedList((prev) => prev.filter((u) => u.id !== targetUserId));
+    const res = await unblockUser(currentUser.id, targetUserId);
+    if (res.success) {
+      toast.success('User unblocked successfully.');
+    } else {
+      setBlockedList((now) => previous.filter((u) => u.id === targetUserId || now.some((n) => n.id === u.id)));
+      toast.error(res.error || 'Failed to unblock user');
     }
   };
 
@@ -211,6 +202,7 @@ export default function Settings({
       if (changesAccount && isSupabaseConfigured) {
         const { error } = await supabase.from('profiles').update({ is_private: isPrivateAccount }).eq('id', currentUser.id);
         if (error) throw new Error(error.message);
+        forget('profile');
         updateAuthProfile?.({ is_private: isPrivateAccount, isPrivate: isPrivateAccount });
       }
 
@@ -1323,7 +1315,7 @@ export default function Settings({
                       <div key={user.id} className="blocked-user-row">
                         <div className="blocked-user-info">
                           {user.avatarUrl ? (
-                            <img src={user.avatarUrl} alt={user.name || 'User'} className="blocked-user-avatar" />
+                            <img src={user.avatarUrl} loading="lazy" decoding="async" alt={user.name || 'User'} className="blocked-user-avatar" />
                           ) : (
                             <div className="blocked-avatar-placeholder">
                               <User size={18} />
@@ -1338,10 +1330,9 @@ export default function Settings({
                         <button
                           type="button"
                           onClick={() => handleUnblock(user.id)}
-                          disabled={unblockingId === user.id}
                           className="btn-unblock"
                         >
-                          {unblockingId === user.id ? 'Unblocking...' : 'Unblock'}
+                          Unblock
                         </button>
                       </div>
                     ))}

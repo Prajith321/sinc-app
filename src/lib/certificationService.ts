@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { cachedRead, forget } from './cachedRead';
 import type { CertificationItem } from '@/types';
 
 
@@ -70,6 +71,7 @@ export function subscribeToCertificationState(callback: () => void): () => void 
 }
 
 const notifyCertificationListeners = () => {
+  forget('certifications');
   certificationListeners.forEach((fn) => fn());
 };
 
@@ -83,21 +85,17 @@ export async function getCertificationsByUserId(userId: string | null | undefine
 
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase
-        .from('profile_certifications')
-        .select('*')
-        .eq('user_id', userId)
-        .order('issue_date', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
+      return await cachedRead('certifications', userId, async () => {
+        const { data, error } = await supabase
+          .from('profile_certifications')
+          .select('*')
+          .eq('user_id', userId)
+          .order('issue_date', { ascending: false });
+        if (error) throw error;
         const sorted = sortCertifications(data.map(fromDb));
         saveLocalCertifications(userId, sorted);
         return sorted;
-      }
-
-      if (error) {
-        console.warn('Supabase certifications fetch notice (using cache/local):', error.message || error);
-      }
+      });
     } catch (err) {
       console.warn('Failed to query certifications from Supabase, using local fallback:', err);
     }

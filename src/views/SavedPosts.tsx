@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { getSavedPosts } from '../lib/savedPostsService';
+import { usePostSummaries } from '../lib/usePostSummaries';
 import PostMedia from '../components/PostMedia';
 import PostCardInteractions from '../components/PostCardInteractions';
 import { categoryLabel } from '@sinc/shared';
@@ -59,11 +60,15 @@ export default function SavedPosts({
     fetchPosts();
   }, [currentUser?.id]);
 
-  // When a post is unsaved, remove it immediately without page refresh
-  const handleSaveToggle = (isSaved: boolean, postId: string) => {
-    if (!isSaved) {
-      setPosts((prev) => prev.filter((p) => p.id !== postId));
-    }
+  const summaries = usePostSummaries(posts, currentUser?.id);
+
+  // An unsaved post leaves the list at once, and comes back to its place if that could not be saved.
+  const handleSaveToggle = (isSaved: boolean, post: any) => {
+    setPosts((prev) =>
+      isSaved
+        ? [...prev.filter((p) => p.id !== post.id), post].sort((a, b) => String(b.saved_at).localeCompare(String(a.saved_at)))
+        : prev.filter((p) => p.id !== post.id)
+    );
   };
 
   const handlePostClick = (post: any) => {
@@ -367,7 +372,7 @@ export default function SavedPosts({
                     }}
                   >
                     {post.avatar_url || post.avatarUrl ? (
-                      <img src={(post.avatar_url || post.avatarUrl) ?? undefined} alt={post.author} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img src={(post.avatar_url || post.avatarUrl) ?? undefined} loading="lazy" decoding="async" alt={post.author} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
                       <span>{initials}</span>
                     )}
@@ -415,7 +420,9 @@ export default function SavedPosts({
                 {/* Social Interactions Bar (Like, Comment, Share, Save) */}
                 <PostCardInteractions
                   post={post}
-                  onSaveToggle={(saved) => handleSaveToggle(saved, post.id)}
+                  initialSummary={summaries[post.id]}
+                  disableIndividualFetch
+                  onSaveToggle={(saved) => handleSaveToggle(saved, post)}
                 />
               </div>
             );

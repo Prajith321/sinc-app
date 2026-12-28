@@ -1,3 +1,4 @@
+import { batchLoader } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getCategoryMatchValues } from '../data/mockData';
 
@@ -557,6 +558,16 @@ export const getPostById = async (postId: string): Promise<FormattedPost | null>
 
   return null;
 };
+
+/** For posts shared in a chat: all those on screen are read in one request. */
+export const getSharedPost = batchLoader<FormattedPost>(async (ids) => {
+  const { data, error } = await supabase
+    .from('posts')
+    .select('*, profiles:user_id(id, name, username, role, avatar_url)')
+    .in('id', ids);
+  if (error) throw error;
+  return new Map((data || []).map((p: any) => [p.id, formatPostRow(p)]));
+});
 
 // ==========================================
 // 7. DELETE POST FROM PUBLIC.POSTS (OWNER ONLY)

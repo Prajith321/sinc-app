@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { answerFollow, fetchFollowState, requestFollow, stopFollowing } from '@/features/follow';
+import { answerFollow, fetchFollowState, requestFollow, stopFollowing, type FollowState } from '@/features/follow';
 import { useAuth } from '@/providers/AuthProvider';
 import { friendlyError } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -22,6 +22,22 @@ export function FollowActions({ userId, name, children }: { userId: string; name
       if (action === 'stop') return stopFollowing(profile!.id, userId);
       return answerFollow(profile!, userId, action === 'accept');
     },
+    // The button changes at once, and goes back with the message below it if that could not be saved.
+    onMutate: async (action) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<FollowState>(key);
+      if (before)
+        qc.setQueryData<FollowState>(
+          key,
+          action === 'follow'
+            ? { ...before, mine: 'pending' }
+            : action === 'stop'
+              ? { ...before, mine: 'none' }
+              : { ...before, theirs: action === 'accept' ? 'accepted' : 'none' },
+        );
+      return before;
+    },
+    onError: (_error, _action, before) => qc.setQueryData(key, before),
     // Counts and lists change, and following a private profile opens it up.
     onSettled: () => Promise.all([key, ['follow-counts'], ['people'], ['profile', userId], ['posts', 'user', userId]].map((queryKey) => qc.invalidateQueries({ queryKey }))),
   });
@@ -53,8 +69,7 @@ export function FollowActions({ userId, name, children }: { userId: string; name
           accessibilityLabel={mine === 'accepted' ? `Following ${name}. Unfollow` : mine === 'pending' ? `Requested to follow ${name}. Cancel request` : `Follow ${name}`}
           icon={mine === 'accepted' ? 'checkmark' : mine === 'pending' ? 'time-outline' : 'person-add-outline'}
           variant={mine === 'none' ? 'primary' : 'secondary'}
-          loading={change.isPending}
-          disabled={!state.data}
+          disabled={!state.data || change.isPending}
           onPress={press}
           style={{ flex: 1 }}
         />

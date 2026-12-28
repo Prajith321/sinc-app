@@ -127,223 +127,121 @@ export const subscribeToNotificationState = (fn: () => void): (() => void) => {
   };
 };
 
+// More than anyone scrolls through; the newest ones are what the badge and the page are about.
+const NEWEST = 100;
+
+const UNKNOWN_ACTOR = { name: 'User', username: 'user', role: 'Member', avatarUrl: null, avatar_url: null };
+
 export const getNotifications = async (recipientId: string | null): Promise<NotificationItem[]> => {
   if (!recipientId) return [];
 
-  if (isSupabaseConfigured) {
-    try {
-      // 1. Fetch direct notifications from public.notifications
-      const { data: directNotifs, error: notifErr } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('recipient_id', recipientId)
-        .order('created_at', { ascending: false });
-
-      if (notifErr) {
-        console.error('[NotificationService] Error querying notifications table:', notifErr);
-      }
-
-      const existingNotifs = directNotifs || [];
-
-      // 2. Query follow_requests directed to recipient from public.follow_requests
-      let dbFollowRequests: any[] = [];
-      try {
-        const { data: frData, error: frErr } = await supabase
-          .from('follow_requests')
-          .select('*')
-          .eq('following_user_id', recipientId)
-          .order('created_at', { ascending: false });
-
-        if (!frErr && frData) {
-          dbFollowRequests = frData;
-        }
-      } catch (frErr) {
-        console.warn('[NotificationService] Error querying follow_requests:', frErr);
-      }
-
-      // 3. Batch lookup actor profiles from public.profiles
-      const allActorIds = Array.from(
-        new Set([
-          ...existingNotifs.map((n: any) => n.actor_id).filter(Boolean),
-          ...dbFollowRequests.map((fr: any) => fr.follower_user_id).filter(Boolean)
-        ])
-      );
-
-      const profilesMap: Record<string, any> = {};
-      if (allActorIds.length > 0) {
-        const { data: profilesData } = await supabase
-          .from('profiles')
-          .select('id, name, username, role, avatar_url')
-          .in('id', allActorIds);
-
-        if (profilesData) {
-          profilesData.forEach((p: any) => {
-            profilesMap[p.id] = {
-              id: p.id,
-              name: p.name || 'User',
-              username: p.username || 'user',
-              role: p.role || 'Member',
-              avatarUrl: p.avatar_url || null,
-              avatar_url: p.avatar_url || null
-            };
-          });
-        }
-      }
-
-      // Map existing entity_ids to prevent duplicates
-      const existingEntityIds = new Set(
-        existingNotifs.filter((n: any) => n.type === 'follow_request').map((n: any) => n.entity_id)
-      );
-
-      // 4. Synthesize follow-request notifications for any follow_requests not yet in notifications
-      const followRequestsMap: Record<string, string> = {};
-      dbFollowRequests.forEach((fr: any) => {
-        followRequestsMap[fr.id] = fr.status;
-        followRequestsMap[`${fr.follower_user_id}_${fr.following_user_id}`] = fr.status;
-      });
-
-      const synthesizedNotifs: NotificationItem[] = [];
-      for (const fr of dbFollowRequests) {
-        if (fr.status === 'rejected') continue;
-        if (!existingEntityIds.has(fr.id)) {
-          const actorProfile =
-            profilesMap[fr.follower_user_id] ||
-             {
-              id: fr.follower_user_id,
-              name: 'User',
-              username: 'user',
-              role: 'Member',
-              avatarUrl: null
-            };
-          const actorUsername = actorProfile.username ? `@${actorProfile.username}` : (actorProfile.name || 'user');
-
-          const newNotifItem: NotificationItem = {
-            id: `fr-notif-${fr.id}`,
-            recipient_id: recipientId,
-            actor_id: fr.follower_user_id,
-            type: 'follow_request',
-            title: 'Follow Request',
-            message: `${actorUsername} sent you a follow request.`,
-            entity_type: 'follow_request',
-            entity_id: fr.id,
-            is_read: fr.status !== 'pending',
-            created_at: fr.created_at || new Date().toISOString(),
-            actor: actorProfile,
-            followRequestStatus: fr.status as 'accepted' | 'rejected' | 'pending'
-          };
-
-          synthesizedNotifs.push(newNotifItem);
-
-          supabase
-            .from('notifications')
-            .insert([
-              {
-                recipient_id: recipientId,
-                actor_id: fr.follower_user_id,
-                type: 'follow_request',
-                title: 'Follow Request',
-                message: `${actorUsername} sent you a follow request.`,
-                entity_type: 'follow_request',
-                entity_id: fr.id,
-                is_read: fr.status !== 'pending'
-              }
-            ])
-            .then(() => {});
-        }
-      }
-
-      // 5. Enrich existing database notifications with actor profiles & latest follow request statuses
-      const enrichedDirectList: NotificationItem[] = existingNotifs.map((n: any) => {
-        const actor =
-          profilesMap[n.actor_id] ||
-           {
-            id: n.actor_id,
-            name: 'User',
-            username: 'user',
-            role: 'Member',
-            avatarUrl: null,
-            avatar_url: null
-          };
-
-        let followRequestStatus: 'accepted' | 'rejected' | 'pending' | null = null;
-        if (n.type === 'follow_request') {
-          followRequestStatus = (followRequestsMap[n.entity_id] ||
-            followRequestsMap[`${n.actor_id}_${n.recipient_id}`] ||
-            'pending') as 'accepted' | 'rejected' | 'pending';
-        }
-
-        return {
-          ...n,
-          actor,
-          followRequestStatus
-        };
-      });
-
-      const mergedMap = new Map<string, NotificationItem>();
-      enrichedDirectList.forEach((n) => {
-        const key = n.entity_id || n.id;
-        if (!mergedMap.has(key)) {
-          mergedMap.set(key, n);
-        }
-      });
-      synthesizedNotifs.forEach((n) => {
-        const key = n.entity_id || n.id;
-        if (!mergedMap.has(key)) {
-          mergedMap.set(key, n);
-        }
-      });
-
-      // Merge with local notifications only in pure offline mode
-      if (!isSupabaseConfigured) {
-        const localList = localNotifications.filter((n) => n.recipient_id === recipientId);
-        localList.forEach((n) => {
-          if (!mergedMap.has(n.entity_id || n.id)) {
-            mergedMap.set(n.entity_id || n.id, n);
-          }
-        });
-      }
-
-      const finalList = Array.from(mergedMap.values()).sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-
-      return finalList;
-    } catch (e) {
-      console.warn('[NotificationService] Supabase getNotifications exception:', e);
-      if (isSupabaseConfigured) return [];
-    }
+  if (!isSupabaseConfigured) {
+    return localNotifications
+      .filter((n) => n.recipient_id === recipientId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }
 
-  if (isSupabaseConfigured) return [];
+  // 1. Notifications, and the follow requests that say what each request notification is worth now
+  const [notifs, requests] = await Promise.all([
+    supabase
+      .from('notifications')
+      .select('*')
+      .eq('recipient_id', recipientId)
+      .order('created_at', { ascending: false })
+      .limit(NEWEST),
+    supabase
+      .from('follow_requests')
+      .select('id, follower_user_id, status, created_at')
+      .eq('following_user_id', recipientId)
+      .order('updated_at', { ascending: false })
+      .limit(NEWEST * 2)
+  ]);
+  if (notifs.error) throw notifs.error;
+  if (requests.error) throw requests.error;
+  const notifications: any[] = notifs.data || [];
+  const followRequests: any[] = requests.data || [];
 
-  return localNotifications
-    .filter((n) => n.recipient_id === recipientId)
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-};
+  // 2. Everyone who did something, in one read
+  const actorIds = [
+    ...new Set([...notifications.map((n) => n.actor_id), ...followRequests.map((fr) => fr.follower_user_id)].filter(Boolean))
+  ];
+  const actors = new Map<string, any>();
+  for (let i = 0; i < actorIds.length; i += NEWEST) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, name, username, role, avatar_url')
+      .in('id', actorIds.slice(i, i + NEWEST));
+    if (error) throw error;
+    data.forEach((p: any) => {
+      actors.set(p.id, {
+        id: p.id,
+        name: p.name || 'User',
+        username: p.username || 'user',
+        role: p.role || 'Member',
+        avatarUrl: p.avatar_url || null,
+        avatar_url: p.avatar_url || null
+      });
+    });
+  }
+  const actorOf = (id: string) => actors.get(id) || { id, ...UNKNOWN_ACTOR };
 
-export const getUnreadNotificationCount = async (recipientId: string | null): Promise<number> => {
-  const list = await getNotifications(recipientId);
-  return list.filter((n) => !n.is_read).length;
+  // 3. One entry for each post or request, newest first
+  const merged = new Map<string, NotificationItem>();
+  const add = (n: NotificationItem) => {
+    const key = n.entity_id || n.id;
+    if (!merged.has(key)) merged.set(key, n);
+  };
+
+  const statusOf = new Map<string, NotificationItem['followRequestStatus']>();
+  followRequests.forEach((fr) => {
+    statusOf.set(fr.id, fr.status);
+    statusOf.set(fr.follower_user_id, fr.status);
+  });
+  notifications.forEach((n) =>
+    add({
+      ...n,
+      actor: actorOf(n.actor_id),
+      followRequestStatus: n.type === 'follow_request' ? statusOf.get(n.entity_id) || statusOf.get(n.actor_id) || 'pending' : null
+    })
+  );
+
+  // 4. A request without its notification is still shown. Only its sender may write the notification, so none is added here.
+  followRequests.forEach((fr) => {
+    if (fr.status === 'rejected') return;
+    const actor = actorOf(fr.follower_user_id);
+    add({
+      id: `fr-notif-${fr.id}`,
+      recipient_id: recipientId,
+      actor_id: fr.follower_user_id,
+      type: 'follow_request',
+      title: 'Follow Request',
+      message: `@${actor.username} sent you a follow request.`,
+      entity_type: 'follow_request',
+      entity_id: fr.id,
+      is_read: fr.status !== 'pending',
+      created_at: fr.created_at || new Date().toISOString(),
+      actor,
+      followRequestStatus: fr.status
+    });
+  });
+
+  return [...merged.values()].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 };
 
 export const markNotificationAsRead = async (notificationId: string, recipientId: string): Promise<void> => {
   if (!notificationId) return;
 
-  if (isSupabaseConfigured && !notificationId.startsWith('n-') && !notificationId.startsWith('fr-notif-')) {
-    try {
-      await supabase
-        .from('notifications')
-        .update({ is_read: true })
-        .match({ id: notificationId, recipient_id: recipientId });
-    } catch (e) {
-      console.warn('[NotificationService] Supabase markNotificationAsRead error:', e);
-    }
+  if (isSupabaseConfigured) {
+    const { error } = await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .match({ id: notificationId, recipient_id: recipientId });
+    if (error) throw error;
+    return;
   }
 
   const target = localNotifications.find((n) => n.id === notificationId);
-  if (target) {
-    target.is_read = true;
-  }
+  if (target) target.is_read = true;
   notifyNotificationStateChange();
 };
 
@@ -351,20 +249,17 @@ export const markAllNotificationsAsRead = async (recipientId: string | null): Pr
   if (!recipientId) return;
 
   if (isSupabaseConfigured) {
-    try {
-      await supabase
-        .from('notifications')
-        .update({ is_read: true })
-        .eq('recipient_id', recipientId);
-    } catch (e) {
-      console.warn('[NotificationService] Supabase markAllNotificationsAsRead error:', e);
-    }
+    const { error } = await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('recipient_id', recipientId)
+      .eq('is_read', false);
+    if (error) throw error;
+    return;
   }
 
   localNotifications.forEach((n) => {
-    if (n.recipient_id === recipientId) {
-      n.is_read = true;
-    }
+    if (n.recipient_id === recipientId) n.is_read = true;
   });
   notifyNotificationStateChange();
 };
@@ -385,7 +280,7 @@ export const createNotification = async ({
 
   // Resolve actor profile details
   let actor = actorObj;
-  if (!actor && isSupabaseConfigured) {
+  if (!actor && !message && isSupabaseConfigured) {
     try {
       const { data: dbActor } = await supabase
         .from('profiles')
@@ -523,64 +418,41 @@ export const createNotification = async ({
   return { success: true, notification: newNotif };
 };
 
-export const subscribeToRealtimeNotifications = (
-  recipientId: string | null,
-  callback: (payload?: any) => void
-): (() => void) => {
-  if (!recipientId) return () => {};
+/**
+ * Tells the app when something changed for this member. Changes that arrive together count as one,
+ * and after a lost connection it reports once, because changes made meanwhile were not received.
+ */
+export const subscribeToRealtimeNotifications = (recipientId: string, onChange: () => void): (() => void) => {
+  if (!isSupabaseConfigured) return subscribeToNotificationState(onChange);
 
-  let pollTimer: NodeJS.Timeout | null = null;
-  const channelName = `notifs_hub_${recipientId}_${Math.random().toString(36).substring(2, 7)}`;
-
-  if (isSupabaseConfigured) {
-    try {
-      const channel = supabase
-        .channel(channelName)
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'notifications',
-            filter: `recipient_id=eq.${recipientId}`
-          },
-          (payload: any) => {
-            if (callback) callback(payload);
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'follow_requests',
-            filter: `following_user_id=eq.${recipientId}`
-          },
-          (payload: any) => {
-            if (callback) callback(payload);
-          }
-        )
-        .subscribe();
-
-      pollTimer = setInterval(() => {
-        if (callback) callback();
-      }, 4000);
-
-      return () => {
-        if (pollTimer) clearInterval(pollTimer);
-        supabase.removeChannel(channel);
-      };
-    } catch (e) {
-      console.warn('[NotificationService] Realtime notifications subscription error:', e);
-    }
-  }
-
-  const unsubscribeLocal = subscribeToNotificationState(() => {
-    if (callback) callback();
-  });
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const changed = () => {
+    timer ??= setTimeout(() => {
+      timer = null;
+      onChange();
+    }, 300);
+  };
+  let connectedBefore = false;
+  const channel = supabase
+    .channel(`notifs_hub_${recipientId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${recipientId}` },
+      changed
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'follow_requests', filter: `following_user_id=eq.${recipientId}` },
+      changed
+    )
+    .subscribe((status) => {
+      if (status !== 'SUBSCRIBED') return;
+      if (connectedBefore) changed();
+      connectedBefore = true;
+    });
 
   return () => {
-    if (pollTimer) clearInterval(pollTimer);
-    unsubscribeLocal();
+    if (timer) clearTimeout(timer);
+    supabase.removeChannel(channel);
   };
 };

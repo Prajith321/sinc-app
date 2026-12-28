@@ -87,13 +87,15 @@ export default function ItemUpdatesPage({
 
   const handleDelete = async (update: ProfileItemUpdate) => {
     if (!currentUser?.id) return;
+    const previous = updates;
+    setDeletingUpdate(null);
+    setUpdates((prev) => prev.filter((u) => u.id !== update.id));
     try {
       await deleteUpdate(update.id, currentUser.id, itemType, itemId);
-      setDeletingUpdate(null);
-      loadUpdates();
       toast.success('Update deleted successfully.');
     } catch (err: any) {
       console.error('[ItemUpdatesPage] Failed to delete update:', err);
+      setUpdates(previous);
       toast.error(err?.message || 'Failed to delete update.');
     }
   };
@@ -345,9 +347,11 @@ export default function ItemUpdatesPage({
 
                     {/* Optional Image */}
                     {update.image_url && (
-                      <div style={{ marginTop: '4px', borderRadius: '10px', overflow: 'hidden', maxHeight: '280px' }}>
+                      <div style={{ marginTop: '4px', borderRadius: '10px', overflow: 'hidden', aspectRatio: '16 / 9', maxHeight: '280px' }}>
                         <img
                           src={update.image_url}
+                          loading="lazy"
+                          decoding="async"
                           alt={update.title || 'Update screenshot'}
                           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                           onError={(e) => {

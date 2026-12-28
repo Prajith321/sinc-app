@@ -7,7 +7,7 @@ import {
   attachmentKind, clockTime, conversationTitle, firstName, groupReactions, isEmojiOnly, messageText, parseSharedPost, splitLinks, splitMatches,
   type ChatAttachment, type ChatConversation, type ChatMessage, type DeliveryStatus, type OutboxItem,
 } from '@sinc/shared';
-import { getPostById } from '../../lib/postService';
+import { getSharedPost } from '../../lib/postService';
 import { useChatContext } from '../ChatContext';
 import { anchorBelow, type MenuAnchor } from './ActionMenu';
 import ChatAvatar from './ChatAvatar';
@@ -22,7 +22,7 @@ export function Ticks({ status }: { status: DeliveryStatus }) {
 
 function SharedPost({ postId }: { postId: string }) {
   const { openPost } = useChatContext();
-  const post = useQuery({ queryKey: ['messaging-shared-post', postId], queryFn: () => getPostById(postId), staleTime: 5 * 60_000 });
+  const post = useQuery({ queryKey: ['messaging-shared-post', postId], queryFn: () => getSharedPost(postId), staleTime: 5 * 60_000 });
   if (post.isPending) return <span className="chat-post"><span className="chat-skeleton" /></span>;
   if (!post.data) return <span className="chat-post is-missing"><Newspaper size={16} aria-hidden="true" />This post is no longer available.</span>;
   const image = post.data.media.find((x) => x.media_type === 'image')?.media_url;

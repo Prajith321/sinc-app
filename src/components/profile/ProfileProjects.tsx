@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import ProfileItemUpdatesSnippet from './ProfileItemUpdatesSnippet';
-import { deleteUpdatesByItem } from '../../lib/profileItemUpdateService';
 
 function formatDate(dateStr?: string | null): string {
   if (!dateStr) return '';
@@ -226,6 +225,8 @@ export default function ProfileProjects({
                   <div style={{ width: '100%', height: '140px', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-color)', backgroundColor: 'var(--sinc-border)' }}>
                     <img
                       src={imageUrl}
+                      loading="lazy"
+                      decoding="async"
                       alt={project.title}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
@@ -420,7 +421,6 @@ export default function ProfileProjects({
                 id="confirm-delete-project-btn"
                 onClick={() => {
                   const id = deletingProject.id;
-                  deleteUpdatesByItem('project', id);
                   setDeletingProject(null);
                   if (onDeleteProject) {
                     onDeleteProject(id);

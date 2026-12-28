@@ -16,12 +16,21 @@ export default function BlockedAccounts() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
-  const list = useQuery({ queryKey: ['blocked-accounts', user?.id], queryFn: fetchBlockedAccounts, enabled: !!user });
+  const key = ['blocked-accounts', user?.id];
+  const list = useQuery({ queryKey: key, queryFn: fetchBlockedAccounts, enabled: !!user });
   const unblock = useMutation({
     mutationFn: (id: string) => unblockMember(user!.id, id),
+    // The member leaves the list at once, and comes back with a message if that could not be saved.
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = list.data;
+      qc.setQueryData<typeof before>(key, (old) => old?.filter((x) => x.id !== id));
+      return before;
+    },
+    onError: (_error, _id, before) => qc.setQueryData(key, before),
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
     onSuccess: () => {
       toast('Member unblocked');
-      qc.invalidateQueries({ queryKey: ['blocked-accounts'] });
       qc.invalidateQueries({ queryKey: ['posts'] });
       qc.invalidateQueries({ queryKey: ['feed'] });
     },
@@ -64,7 +73,6 @@ export default function BlockedAccounts() {
             title="Unblock"
             size="sm"
             variant="secondary"
-            loading={unblock.isPending && unblock.variables === item.id}
             onPress={() => confirm(item.id, item.name)}
             accessibilityLabel={`Unblock ${item.name}`}
           />

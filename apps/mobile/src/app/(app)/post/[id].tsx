@@ -8,7 +8,7 @@ import { AppText, Avatar, Button, EmptyState, ErrorState, LoadingState, PostSkel
 import { PostCard } from '@/components/PostCard';
 import { Composer } from '@/components/Composer';
 import { goBack } from '@/components/HeaderCancel';
-import { addComment, fetchComments, fetchPost } from '@/features/api';
+import { addComment, fetchComments, fetchPost, type Comment } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { useModeration } from '@/providers/ModerationProvider';
 import { usePostMutations } from '@/hooks/usePostMutations';
@@ -18,7 +18,7 @@ import { contentFrame, useTheme } from '@/theme';
 export default function PostDetail() {
   const t = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const moderation = useModeration();
   const qc = useQueryClient();
   const headerHeight = useHeaderHeight();
@@ -27,6 +27,15 @@ export default function PostDetail() {
   const comments = useQuery({ queryKey: ['comments', id], queryFn: () => fetchComments(id) });
   const add = useMutation({
     mutationFn: (c: string) => addComment(id, user!.id, c, post.data?.user_id),
+    // Shown at once. If it could not be sent, it leaves the list and the text goes back to the box.
+    onMutate: async (content) => {
+      await qc.cancelQueries({ queryKey: ['comments', id] });
+      const draft: Comment = { id: `sending-${Date.now()}`, content, created_at: new Date().toISOString(), author: profile };
+      qc.setQueryData<Comment[]>(['comments', id], (old) => [...(old ?? []), draft]);
+      return draft.id;
+    },
+    onError: (_error, _content, draftId) =>
+      qc.setQueryData<Comment[]>(['comments', id], (old) => old?.filter((c) => c.id !== draftId)),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['comments', id] });
       qc.invalidateQueries({ queryKey: ['posts'] });
@@ -51,7 +60,7 @@ export default function PostDetail() {
         }
         renderItem={({ item }) => {
           const isMine = !!user && item.author?.id === user.id;
-          const hasMenu = !!item.author?.id;
+          const hasMenu = !!item.author?.id && !item.id.startsWith('sending-');
           const menu = () => moderation.openMenu({ type: 'comment', id: item.id, authorId: item.author?.id, authorName: item.author?.name });
           return (
           <Pressable

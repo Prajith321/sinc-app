@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useToast } from '../context/ToastContext';
 import ProfileCertifications from '../components/profile/ProfileCertifications';
 import CertificationModal from '../components/profile/CertificationModal';
 import ProfileItemPostModal from '../components/profile/ProfileItemPostModal';
@@ -10,9 +9,20 @@ import {
   createCertification,
   updateCertification,
   deleteCertification,
-  subscribeToCertificationState,
-  CertificationItem
+  subscribeToCertificationState
 } from '../lib/certificationService';
+import { useProfileSection, type ProfileSection } from '../lib/useProfileSection';
+
+const SECTION: ProfileSection<any> = {
+  name: 'Certification',
+  itemType: 'certification',
+  loadFailed: 'Unable to load certifications.',
+  load: getCertificationsByUserId,
+  subscribe: subscribeToCertificationState,
+  create: createCertification,
+  update: updateCertification,
+  remove: deleteCertification
+};
 
 export interface CertificationsPageProps {
   onBack?: () => void;
@@ -21,80 +31,9 @@ export interface CertificationsPageProps {
 
 export default function CertificationsPage({ onBack, onViewAllUpdates }: CertificationsPageProps) {
   const { user: currentUser } = useAuth();
-  const toast = useToast();
-  const [certifications, setCertifications] = useState<CertificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [editingCertification, setEditingCertification] = useState<CertificationItem | null>(null);
-  const [showCertificationModal, setShowCertificationModal] = useState(false);
+  const { items: certifications, loading, error, reload, form, openForm, closeForm, save, remove } = useProfileSection(SECTION, currentUser?.id);
   const [postModalItem, setPostModalItem] = useState<{ itemType: string; item: any } | null>(null);
   const [updateModalItem, setUpdateModalItem] = useState<{ itemType: string; item: any } | null>(null);
-
-  const fetchCertifications = async () => {
-    if (!currentUser?.id) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getCertificationsByUserId(currentUser.id);
-      setCertifications(data || []);
-    } catch (err) {
-      console.error('[CertificationsPage] Failed to fetch certifications:', err);
-      setError('Unable to load certifications.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchCertifications();
-
-    const unsubscribe = subscribeToCertificationState(() => {
-      if (currentUser?.id) {
-        getCertificationsByUserId(currentUser.id).then((data) => {
-          setCertifications(data || []);
-        });
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [currentUser?.id]);
-
-  const handleSaveCertification = async (certificationData: any) => {
-    if (!currentUser?.id) return;
-    try {
-      if (editingCertification?.id) {
-        const updated = await updateCertification(currentUser.id, editingCertification.id, certificationData);
-        setCertifications((prev) => prev.map((c) => (c.id === editingCertification.id ? { ...c, ...updated } : c)));
-        toast.success('Certification updated successfully.');
-      } else {
-        const created = await createCertification(currentUser.id, certificationData);
-        setCertifications((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
-        toast.success('Certification added successfully.');
-      }
-      setShowCertificationModal(false);
-      setEditingCertification(null);
-    } catch (err: any) {
-      console.error('[CertificationsPage] Save certification error:', err);
-      toast.error(err?.message || 'Failed to save certification.');
-    }
-  };
-
-  const handleDeleteCertification = async (certificationId: string) => {
-    if (!currentUser?.id || !certificationId) return;
-    try {
-      await deleteCertification(currentUser.id, certificationId);
-      setCertifications((prev) => prev.filter((c) => c.id !== certificationId));
-      toast.success('Certification deleted successfully.');
-    } catch (err: any) {
-      console.error('[CertificationsPage] Delete certification error:', err);
-      toast.error(err?.message || 'Failed to delete certification.');
-    }
-  };
 
   return (
     <div
@@ -168,15 +107,9 @@ export default function CertificationsPage({ onBack, onViewAllUpdates }: Certifi
           <ProfileCertifications
             certifications={certifications}
             isOwnProfile={true}
-            onAddClick={() => {
-              setEditingCertification(null);
-              setShowCertificationModal(true);
-            }}
-            onEditClick={(cert: any) => {
-              setEditingCertification(cert);
-              setShowCertificationModal(true);
-            }}
-            onDeleteClick={handleDeleteCertification}
+            onAddClick={() => openForm()}
+            onEditClick={openForm}
+            onDeleteClick={remove}
             onOpenPostModal={(type: string, item: any) => setPostModalItem({ itemType: type, item })}
             onOpenUpdateModal={(type: string, item: any) => setUpdateModalItem({ itemType: type, item })}
             onViewAllUpdates={onViewAllUpdates}
@@ -184,15 +117,12 @@ export default function CertificationsPage({ onBack, onViewAllUpdates }: Certifi
         )}
       </div>
 
-      {showCertificationModal && (
+      {form && (
         <CertificationModal
-          isOpen={showCertificationModal}
-          initialData={editingCertification}
-          onSave={handleSaveCertification}
-          onClose={() => {
-            setShowCertificationModal(false);
-            setEditingCertification(null);
-          }}
+          isOpen
+          initialData={form.item}
+          onSave={(data: any) => void save(data)}
+          onClose={closeForm}
         />
       )}
 
@@ -215,9 +145,7 @@ export default function CertificationsPage({ onBack, onViewAllUpdates }: Certifi
           itemType={updateModalItem.itemType}
           item={updateModalItem.item}
           userId={currentUser?.id}
-          onSuccess={() => {
-            fetchCertifications();
-          }}
+          onSuccess={reload}
         />
       )}
     </div>

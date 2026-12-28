@@ -1,8 +1,9 @@
 import { searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
-import { checkBlockStatus, isBlockedSync } from './blockService';
-import { resolveFollowStatus } from './followStatus';
+import { checkBlockStatus, checkBlockStatuses, isBlockedSync } from './blockService';
+import { resolveFollowStatus, FollowStatus } from './followStatus';
+import { forgetProfiles } from './cachedRead';
 
 // In-memory reactive state for mock mode & fallback state
 let localFollowRequests: any[] = [
@@ -13,6 +14,7 @@ let localFollowRequests: any[] = [
 
 const listeners = new Set<() => void>();
 const notifyListeners = () => {
+  forgetProfiles();
   listeners.forEach((fn) => fn());
 };
 
@@ -24,12 +26,16 @@ export const subscribeToLocalState = (fn: () => void): (() => boolean) => {
 // ==========================================
 // SEARCH PROFILES SERVICE
 // ==========================================
-export const searchProfiles = async (query: string = '', currentUserId: string = ''): Promise<any[]> => {
+export const searchProfiles = async (query: string = '', currentUserId: string = '', limit = 50): Promise<any[]> => {
   const qClean = searchTerm(query.replace(/^@/, '').toLowerCase());
 
   if (isSupabaseConfigured) {
     try {
-      let req = supabase.from('profiles').select('id, name, username, role, bio, avatar_url, skills, domains');
+      let req = supabase
+        .from('profiles')
+        .select('id, name, username, role, bio, avatar_url, skills, domains')
+        .order(qClean ? 'name' : 'created_at')
+        .limit(limit);
       if (qClean) {
         req = req.or(`name.ilike.%${qClean}%,username.ilike.%${qClean}%,role.ilike.%${qClean}%`);
       }
@@ -71,104 +77,67 @@ export const searchProfiles = async (query: string = '', currentUserId: string =
 // ==========================================
 // FOLLOW REQUEST SERVICE
 // ==========================================
-export const getFollowStatus = async (
-  currentUserId: string | null | undefined,
-  targetUserId: string | null | undefined
-): Promise<any> => {
-  if (!currentUserId || !targetUserId || currentUserId === targetUserId) {
-    return { status: 'self', request: null };
-  }
+export interface FollowInfo {
+  status: FollowStatus | 'self' | 'blocked_by_me';
+  request: any | null;
+  isBlocked?: boolean;
+  blockedByMe?: boolean;
+  blockedByTarget?: boolean;
+}
 
-  // Check if a block exists between the two users
-  const blockInfo = await checkBlockStatus(currentUserId, targetUserId);
-  if (blockInfo.isBlocked) {
-    if (blockInfo.blockedByMe) {
-      return { status: 'blocked_by_me', isBlocked: true, blockedByMe: true, request: null };
-    }
-    return { status: 'none', isBlocked: true, blockedByTarget: true, request: null };
-  }
-
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('follow_requests')
-        .select('*')
-        .or(`and(follower_user_id.eq.${currentUserId},following_user_id.eq.${targetUserId}),and(follower_user_id.eq.${targetUserId},following_user_id.eq.${currentUserId})`);
-
-      if (!error && data) return resolveFollowStatus(data, currentUserId);
-    } catch (e) {
-      console.warn('Supabase getFollowStatus error:', e);
-    }
-  }
-
-  // Local fallback state
-  const req = localFollowRequests.find(
-    (r) =>
-      (r.follower_user_id === currentUserId && r.following_user_id === targetUserId) ||
-      (r.follower_user_id === targetUserId && r.following_user_id === currentUserId)
-  );
-
-  if (!req) return { status: 'none', request: null };
-  if (req.status === 'accepted') return { status: 'accepted', request: req };
-  if (req.status === 'pending') {
-    if (req.follower_user_id === currentUserId) return { status: 'pending_sent', request: req };
-    return { status: 'pending_received', request: req };
-  }
-  return { status: 'none', request: req };
-};
-
-// Batched follow status query across multiple user IDs
+/** What the Follow button should say for each of these people: two requests for the whole list. */
 export const getBatchFollowStatuses = async (
   currentUserId: string | null | undefined,
   targetUserIds: string[] = []
-): Promise<Record<string, string>> => {
-  if (!currentUserId || !targetUserIds || targetUserIds.length === 0) return {};
+): Promise<Record<string, FollowInfo>> => {
+  const statuses: Record<string, FollowInfo> = {};
+  if (!currentUserId) return statuses;
 
-  const statuses: Record<string, string> = {};
   targetUserIds.forEach((id) => {
-    statuses[id] = id === currentUserId ? 'self' : 'none';
+    statuses[id] = { status: id === currentUserId ? 'self' : 'none', request: null };
   });
+  const ids = Object.keys(statuses).filter((id) => id && id !== currentUserId);
+  if (ids.length === 0) return statuses;
 
-  const validTargetIds = targetUserIds.filter((id) => id && id !== currentUserId);
-  if (validTargetIds.length === 0) return statuses;
+  const list = ids.join(',');
+  const [blocks, follows] = await Promise.all([
+    checkBlockStatuses(currentUserId, ids),
+    isSupabaseConfigured
+      ? supabase
+          .from('follow_requests')
+          .select('*')
+          .or(
+            `and(follower_user_id.eq.${currentUserId},following_user_id.in.(${list})),and(following_user_id.eq.${currentUserId},follower_user_id.in.(${list}))`
+          )
+      : { data: localFollowRequests, error: null }
+  ]);
+  if (follows.error) console.warn('[socialService] getBatchFollowStatuses error:', follows.error.message);
 
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('follow_requests')
-        .select('id, follower_user_id, following_user_id, status')
-        .or(
-          `and(follower_user_id.eq.${currentUserId},following_user_id.in.(${validTargetIds.join(',')})),and(following_user_id.eq.${currentUserId},follower_user_id.in.(${validTargetIds.join(',')}))`
-        );
-
-      if (!error && data) {
-        validTargetIds.forEach((id) => {
-          const rows = data.filter((r: any) => r.follower_user_id === id || r.following_user_id === id);
-          statuses[id] = resolveFollowStatus(rows, currentUserId).status;
-        });
-        return statuses;
-      }
-    } catch (e) {
-      console.warn('[socialService] getBatchFollowStatuses error:', e);
+  ids.forEach((id) => {
+    const { isBlocked, blockedByMe } = blocks[id];
+    if (isBlocked) {
+      statuses[id] = blockedByMe
+        ? { status: 'blocked_by_me', isBlocked, blockedByMe, request: null }
+        : { status: 'none', isBlocked, blockedByTarget: true, request: null };
+      return;
     }
-  }
-
-  // Local fallback
-  validTargetIds.forEach((targetId) => {
-    const req = localFollowRequests.find(
-      (r) =>
-        (r.follower_user_id === currentUserId && r.following_user_id === targetId) ||
-        (r.follower_user_id === targetId && r.following_user_id === currentUserId)
+    const rows = (follows.data || []).filter(
+      (r: any) =>
+        (r.follower_user_id === currentUserId && r.following_user_id === id) ||
+        (r.follower_user_id === id && r.following_user_id === currentUserId)
     );
-    if (req) {
-      if (req.status === 'accepted') statuses[targetId] = 'accepted';
-      else if (req.status === 'pending') {
-        statuses[targetId] = req.follower_user_id === currentUserId ? 'pending_sent' : 'pending_received';
-      }
-    }
+    statuses[id] = resolveFollowStatus(rows, currentUserId);
   });
-
   return statuses;
+};
+
+/** The same for one person. */
+export const getFollowStatus = async (
+  currentUserId: string | null | undefined,
+  targetUserId: string | null | undefined
+): Promise<FollowInfo> => {
+  if (!currentUserId || !targetUserId) return { status: 'self', request: null };
+  return (await getBatchFollowStatuses(currentUserId, [targetUserId]))[targetUserId];
 };
 
 export const sendFollowRequest = async (currentUserId: string, targetUserId: string): Promise<any> => {

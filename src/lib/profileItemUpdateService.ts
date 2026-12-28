@@ -1,3 +1,4 @@
+import { batchLoader } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 
 const UPDATES_CACHE_PREFIX = 'sync_item_updates_';
@@ -82,6 +83,19 @@ function saveLocalUpdates(itemType: string, itemId: string, updates: ProfileItem
   }
 }
 
+/** Every item on a profile shows its latest update, so those on screen are read together. */
+const loadItemUpdates = batchLoader<ProfileItemUpdate[]>(async (itemIds) => {
+  const { data, error } = await supabase
+    .from('profile_item_updates')
+    .select('*')
+    .in('item_id', itemIds)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  const byItem = new Map<string, ProfileItemUpdate[]>();
+  (data || []).forEach((u: ProfileItemUpdate) => byItem.set(u.item_id, [...(byItem.get(u.item_id) || []), u]));
+  return byItem;
+});
+
 /**
  * Fetch all updates for a specific profile item
  */
@@ -92,24 +106,16 @@ export async function getUpdates(itemType: string, itemId: string): Promise<Prof
 
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase
-        .from('profile_item_updates')
-        .select('*')
-        .eq('item_type', itemType)
-        .eq('item_id', itemId)
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        // Merge with local changes if any
-        const map = new Map<string, ProfileItemUpdate>();
-        localData.forEach((u) => map.set(u.id, u));
-        data.forEach((u: ProfileItemUpdate) => map.set(u.id, u));
-        const merged = Array.from(map.values()).sort(
-          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        );
-        saveLocalUpdates(itemType, itemId, merged);
-        return merged;
-      }
+      const data = ((await loadItemUpdates(itemId)) || []).filter((u) => u.item_type === itemType);
+      // Merge with local changes if any
+      const map = new Map<string, ProfileItemUpdate>();
+      localData.forEach((u) => map.set(u.id, u));
+      data.forEach((u) => map.set(u.id, u));
+      const merged = Array.from(map.values()).sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+      saveLocalUpdates(itemType, itemId, merged);
+      return merged;
     } catch (err: any) {
       console.warn('[ProfileItemUpdateService] Supabase getUpdates notice:', err?.message);
     }

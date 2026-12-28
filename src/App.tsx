@@ -74,7 +74,7 @@ function PageLoadingFallback() {
 import { updateBasicProfile } from './lib/profileService';
 
 import { useConversations } from './messaging/hooks/useConversations';
-import { useNotifications } from './notifications/hooks/useNotifications';
+import { useLiveNotifications, useNotifications } from './notifications/hooks/useNotifications';
 import { checkIsDomainMember } from './lib/domainUtils';
 import { isPrivateVisibility } from './lib/privacySettings';
 import { useMessagingSession } from './messaging/hooks/useChat';
@@ -96,6 +96,7 @@ function AppContent() {
   const currentUserId = isAuthenticated ? user?.id : null;
   useMessagingSession(currentUserId);
   const { unreadCount: unreadMessagesCount } = useConversations(currentUserId);
+  useLiveNotifications(currentUserId);
   const { unreadCount: unreadNotificationsCount } = useNotifications(currentUserId);
 
   // Parse initial route from address bar on page load or refresh

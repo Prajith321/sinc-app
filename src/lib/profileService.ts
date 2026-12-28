@@ -1,9 +1,11 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { isPrivateVisibility } from './privacySettings';
 import { saveProfileRow, toProfileColumns, unsavedNotice, loadProfileFields } from './profileFields';
+import { cachedRead, forget } from './cachedRead';
 
 const profileListeners = new Set<() => void>();
 export const notifyProfileListeners = (): void => {
+  forget('profile', 'private-details', 'domains');
   profileListeners.forEach((fn) => {
     try {
       fn();
@@ -17,6 +19,14 @@ export const subscribeToProfileState = (fn: () => void): (() => boolean) => {
   profileListeners.add(fn);
   return () => profileListeners.delete(fn);
 };
+
+/** A member's public profile row, or null. Forgotten whenever a profile is saved. */
+export const getProfileRow = (userId: string): Promise<any | null> =>
+  cachedRead('profile', userId, async () => {
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+    if (error) throw error;
+    return data;
+  });
 
 // Local storage key helper
 const getStorageKey = (userId: string) => `sync_profile_ext_${userId}`;
@@ -35,132 +45,35 @@ export const getProfileStats = async (userId: string | null | undefined): Promis
     return { followersCount: 0, followingCount: 0, postsCount: 0 };
   }
 
-  let followersCount = 0;
-  let followingCount = 0;
-  let postsCount = 0;
+  if (!isSupabaseConfigured) return { followersCount: 0, followingCount: 0, postsCount: 0 };
 
-  if (isSupabaseConfigured) {
-    try {
-      // Followers count (people who follow this profile)
-      const { count: fCount, error: fErr } = await supabase
-        .from('follow_requests')
-        .select('id', { count: 'exact', head: true })
-        .eq('following_user_id', userId)
-        .eq('status', 'accepted');
+  const [follows, posts] = await Promise.all([
+    supabase.rpc('get_follow_counts', { p_user_id: userId }),
+    supabase.from('posts').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+  ]);
+  if (follows.error || posts.error) console.error('[ProfileService] getProfileStats error:', follows.error || posts.error);
 
-      if (!fErr && typeof fCount === 'number') {
-        followersCount = fCount;
-      }
-
-      // Following count (people this profile follows)
-      const { count: fgCount, error: fgErr } = await supabase
-        .from('follow_requests')
-        .select('id', { count: 'exact', head: true })
-        .eq('follower_user_id', userId)
-        .eq('status', 'accepted');
-
-      if (!fgErr && typeof fgCount === 'number') {
-        followingCount = fgCount;
-      }
-
-      // Posts count
-      const { count: pCount, error: pErr } = await supabase
-        .from('posts')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId);
-
-      if (!pErr && typeof pCount === 'number') {
-        postsCount = pCount;
-      }
-    } catch (err) {
-      console.error('[ProfileService] getProfileStats error:', err);
-    }
-  }
-
-  return { followersCount, followingCount, postsCount };
+  return {
+    followersCount: Number(follows.data?.[0]?.followers ?? 0),
+    followingCount: Number(follows.data?.[0]?.following ?? 0),
+    postsCount: posts.count ?? 0
+  };
 };
 
 // ============================================================
-// 2. GET FOLLOWERS LIST (REAL DATABASE PROFILES)
+// 2. FOLLOWERS AND FOLLOWING, WITH THEIR PROFILES, IN ONE REQUEST
+// follow_requests can be read only by the two people in it, so the lists of
+// other members come from get_follow_list, which applies privacy and blocks.
 // ============================================================
-export const getProfileFollowers = async (userId: string | null | undefined): Promise<any[]> => {
+const getFollowList = async (userId: string | null | undefined, kind: 'followers' | 'following'): Promise<any[]> => {
   if (!userId || !isSupabaseConfigured) return [];
-
-  try {
-    const { data: requests, error } = await supabase
-      .from('follow_requests')
-      .select('follower_user_id')
-      .eq('following_user_id', userId)
-      .eq('status', 'accepted');
-
-    if (error || !requests || requests.length === 0) return [];
-
-    const followerIds = requests.map((r: any) => r.follower_user_id).filter(Boolean);
-    if (followerIds.length === 0) return [];
-
-    const { data: profiles, error: pErr } = await supabase
-      .from('profiles')
-      .select('id, name, username, role, avatar_url, bio')
-      .in('id', followerIds);
-
-    if (!pErr && profiles) {
-      return profiles.map((p: any) => ({
-        id: p.id,
-        name: p.name || 'User',
-        username: p.username || 'user',
-        role: p.role || 'Member',
-        avatarUrl: p.avatar_url || null,
-        avatar_url: p.avatar_url || null,
-        bio: p.bio || ''
-      }));
-    }
-  } catch (err) {
-    console.error('[ProfileService] getProfileFollowers error:', err);
-  }
-
-  return [];
+  const { data, error } = await supabase.rpc('get_follow_list', { p_user_id: userId, p_kind: kind });
+  if (error) throw error;
+  return (data || []).map((p: any) => ({ ...p, avatarUrl: p.avatar_url }));
 };
 
-// ============================================================
-// 3. GET FOLLOWING LIST (REAL DATABASE PROFILES)
-// ============================================================
-export const getProfileFollowing = async (userId: string | null | undefined): Promise<any[]> => {
-  if (!userId || !isSupabaseConfigured) return [];
-
-  try {
-    const { data: requests, error } = await supabase
-      .from('follow_requests')
-      .select('following_user_id')
-      .eq('follower_user_id', userId)
-      .eq('status', 'accepted');
-
-    if (error || !requests || requests.length === 0) return [];
-
-    const followingIds = requests.map((r: any) => r.following_user_id).filter(Boolean);
-    if (followingIds.length === 0) return [];
-
-    const { data: profiles, error: pErr } = await supabase
-      .from('profiles')
-      .select('id, name, username, role, avatar_url, bio')
-      .in('id', followingIds);
-
-    if (!pErr && profiles) {
-      return profiles.map((p: any) => ({
-        id: p.id,
-        name: p.name || 'User',
-        username: p.username || 'user',
-        role: p.role || 'Member',
-        avatarUrl: p.avatar_url || null,
-        avatar_url: p.avatar_url || null,
-        bio: p.bio || ''
-      }));
-    }
-  } catch (err) {
-    console.error('[ProfileService] getProfileFollowing error:', err);
-  }
-
-  return [];
-};
+export const getProfileFollowers = (userId: string | null | undefined) => getFollowList(userId, 'followers');
+export const getProfileFollowing = (userId: string | null | undefined) => getFollowList(userId, 'following');
 
 export interface ProfileSectionsData {
   projects: any[];
@@ -422,14 +335,12 @@ export const getUserDomainMemberships = async (userId: string | null | undefined
   
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase
-        .from('user_domains')
-        .select('domain_id')
-        .eq('user_id', userId);
-
-      if (!error && data && data.length > 0) {
-        return data.map((d: any) => d.domain_id);
-      }
+      const data = await cachedRead('domains', userId, async () => {
+        const res = await supabase.from('user_domains').select('domain_id').eq('user_id', userId);
+        if (res.error) throw res.error;
+        return res.data;
+      });
+      if (data && data.length > 0) return data.map((d: any) => d.domain_id);
     } catch (err) {
       console.warn('[ProfileService] user_domains fetch error:', err);
     }
@@ -514,11 +425,17 @@ export const getUserPrivateDetails = async (userId: string | null | undefined): 
       return { data: null, error: 'Unauthorized: Private details are only accessible to the account owner.', serverLoaded: false };
     }
 
-    const { data, error } = await supabase
-      .from('user_private_details')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
+    let data: any = null;
+    let error: any = null;
+    try {
+      data = await cachedRead('private-details', userId, async () => {
+        const res = await supabase.from('user_private_details').select('*').eq('user_id', userId).maybeSingle();
+        if (res.error) throw res.error;
+        return res.data;
+      });
+    } catch (e) {
+      error = e;
+    }
 
     if (error) {
       // Graceful fallback if table is not yet created in remote database
@@ -720,6 +637,7 @@ export const upsertUserPrivateDetails = async (userId: string, privateData: any)
       };
     }
 
+    forget('private-details');
     // Update local read cache only on successful database write
     try {
       localStorage.setItem(localCacheKey, JSON.stringify(data || payload));

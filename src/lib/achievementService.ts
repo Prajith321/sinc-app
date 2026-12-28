@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { cachedRead, forget } from './cachedRead';
 import type { AchievementItem } from '@/types';
 
 
@@ -63,6 +64,7 @@ function saveLocalAchievements(userId: string | null | undefined, achList: any[]
 
 const achievementListeners = new Set<() => void>();
 const notifyAchievementListeners = () => {
+  forget('achievements');
   achievementListeners.forEach((fn) => fn());
 };
 
@@ -83,21 +85,17 @@ export async function getAchievementsByUserId(userId: string | null | undefined)
 
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase
-        .from('profile_achievements')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
+      return await cachedRead('achievements', userId, async () => {
+        const { data, error } = await supabase
+          .from('profile_achievements')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false });
+        if (error) throw error;
         const sorted = sortAchievements(data.map(fromDb));
         saveLocalAchievements(userId, sorted);
         return sorted;
-      }
-
-      if (error) {
-        console.warn('Supabase achievements fetch notice (using cache/local):', error.message || error);
-      }
+      });
     } catch (err) {
       console.warn('Failed to query achievements from Supabase, using local fallback:', err);
     }

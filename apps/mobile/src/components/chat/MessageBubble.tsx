@@ -11,7 +11,7 @@ import {
   type ChatAttachment, type ChatConversation, type ChatMessage, type DeliveryStatus, type OutboxItem,
 } from '@sinc/shared';
 import { AppText, Avatar } from '@/components/ui';
-import { fetchPost } from '@/features/api';
+import { fetchSharedPost } from '@/features/api';
 import { useChat } from '@/hooks/useChat';
 import { fonts, useTheme } from '@/theme';
 import { FileRow, MediaThumb, useOpenFile } from './Media';
@@ -21,7 +21,7 @@ const SWIPE = 56;
 
 function SharedPost({ postId, mine }: { postId: string; mine: boolean }) {
   const { me } = useChat();
-  const post = useQuery({ queryKey: ['posts', 'one', postId], queryFn: () => fetchPost(postId, me) });
+  const post = useQuery({ queryKey: ['posts', 'one', postId], queryFn: () => fetchSharedPost(postId, me) });
   const tone = mine ? 'onBrand' : 'primary';
   if (post.isPending) return <AppText variant="footnote" tone={tone}>Loading post…</AppText>;
   if (!post.data) return <AppText variant="footnote" tone={tone}>This post is no longer available.</AppText>;

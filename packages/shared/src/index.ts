@@ -14,3 +14,4 @@ export type { Database, Json } from './types/database';
 export * from './messaging/model';
 export * from './messaging/cache';
 export * from './messaging/client';
+export * from './batch';

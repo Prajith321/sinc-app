@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import ProfileItemUpdatesSnippet from './ProfileItemUpdatesSnippet';
-import { deleteUpdatesByItem } from '../../lib/profileItemUpdateService';
 
 /**
  * Format a date string (YYYY-MM-DD or ISO) into readable Month Year
@@ -46,20 +45,11 @@ export default function ProfileEducation({
   onViewAllUpdates
 }: ProfileEducationProps) {
   const [deleteConfirmEdu, setDeleteConfirmEdu] = useState<any | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!deleteConfirmEdu || !onDeleteClick) return;
-    setDeleting(true);
-    try {
-      deleteUpdatesByItem('education', deleteConfirmEdu.id);
-      await onDeleteClick(deleteConfirmEdu.id);
-      setDeleteConfirmEdu(null);
-    } catch (err) {
-      console.error('Delete education error:', err);
-    } finally {
-      setDeleting(false);
-    }
+    onDeleteClick(deleteConfirmEdu.id);
+    setDeleteConfirmEdu(null);
   };
 
   return (
@@ -465,7 +455,7 @@ export default function ProfileEducation({
             padding: '16px'
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setDeleteConfirmEdu(null);
+            if (e.target === e.currentTarget) setDeleteConfirmEdu(null);
           }}
         >
           <div
@@ -494,7 +484,6 @@ export default function ProfileEducation({
               <button
                 type="button"
                 onClick={() => setDeleteConfirmEdu(null)}
-                disabled={deleting}
                 style={{
                   padding: '8px 16px',
                   borderRadius: '9px',
@@ -511,7 +500,6 @@ export default function ProfileEducation({
               <button
                 type="button"
                 onClick={confirmDelete}
-                disabled={deleting}
                 style={{
                   padding: '8px 18px',
                   borderRadius: '9px',
@@ -520,11 +508,10 @@ export default function ProfileEducation({
                   fontSize: '13px',
                   fontWeight: '700',
                   color: '#ffffff',
-                  cursor: deleting ? 'not-allowed' : 'pointer',
-                  opacity: deleting ? 0.7 : 1
+                  cursor: 'pointer'
                 }}
               >
-                {deleting ? 'Deleting...' : 'Delete Education'}
+                Delete Education
               </button>
             </div>
           </div>

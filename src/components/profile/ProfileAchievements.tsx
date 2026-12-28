@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import ProfileItemUpdatesSnippet from './ProfileItemUpdatesSnippet';
-import { deleteUpdatesByItem } from '../../lib/profileItemUpdateService';
 
 /**
  * Format a date string (YYYY-MM-DD or ISO) into readable Month Year
@@ -46,20 +45,11 @@ export default function ProfileAchievements({
   onViewAllUpdates
 }: ProfileAchievementsProps) {
   const [deleteConfirmAch, setDeleteConfirmAch] = useState<any | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!deleteConfirmAch || !onDeleteClick) return;
-    setDeleting(true);
-    try {
-      deleteUpdatesByItem('achievement', deleteConfirmAch.id);
-      await onDeleteClick(deleteConfirmAch.id);
-      setDeleteConfirmAch(null);
-    } catch (err) {
-      console.error('Delete achievement error:', err);
-    } finally {
-      setDeleting(false);
-    }
+    onDeleteClick(deleteConfirmAch.id);
+    setDeleteConfirmAch(null);
   };
 
   return (
@@ -312,10 +302,12 @@ export default function ProfileAchievements({
                   <div style={{ marginTop: '2px', maxWidth: '320px', width: '100%' }}>
                     <img
                       src={ach.image_url}
+                      loading="lazy"
+                      decoding="async"
                       alt={ach.title}
                       style={{
                         width: '100%',
-                        maxHeight: '180px',
+                        height: '180px',
                         objectFit: 'cover',
                         borderRadius: '12px',
                         border: '1.5px solid var(--border-color)',
@@ -477,7 +469,7 @@ export default function ProfileAchievements({
             padding: '16px'
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setDeleteConfirmAch(null);
+            if (e.target === e.currentTarget) setDeleteConfirmAch(null);
           }}
         >
           <div
@@ -506,7 +498,6 @@ export default function ProfileAchievements({
               <button
                 type="button"
                 onClick={() => setDeleteConfirmAch(null)}
-                disabled={deleting}
                 style={{
                   padding: '8px 16px',
                   borderRadius: '9px',
@@ -523,7 +514,6 @@ export default function ProfileAchievements({
               <button
                 type="button"
                 onClick={confirmDelete}
-                disabled={deleting}
                 style={{
                   padding: '8px 18px',
                   borderRadius: '9px',
@@ -532,11 +522,10 @@ export default function ProfileAchievements({
                   fontSize: '13px',
                   fontWeight: '700',
                   color: '#ffffff',
-                  cursor: deleting ? 'not-allowed' : 'pointer',
-                  opacity: deleting ? 0.7 : 1
+                  cursor: 'pointer'
                 }}
               >
-                {deleting ? 'Deleting...' : 'Delete Achievement'}
+                Delete Achievement
               </button>
             </div>
           </div>
