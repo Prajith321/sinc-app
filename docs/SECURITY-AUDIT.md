@@ -55,7 +55,7 @@ Severity: **Critical** = data exposure across accounts · **High** = privacy byp
 | O4 | Low | Presence on Supabase Realtime is broadcast to every signed-in user (who is online). | Accept as a product decision, or limit presence to accepted connections. |
 | O5 | Low | Dead policies: five policies call `is_member_of` with swapped arguments and always evaluate to false. Several tables have duplicate equivalent policies (`*_all_own` and `*_owner_mod`). | Drop them in a cleanup migration after confirming production matches. They grant nothing today but make audits harder. |
 | O6 | Low | No rate limiting on sign-up, posting or messaging beyond Supabase Auth defaults. | Configure Auth rate limits in the dashboard. Consider a Postgres function plus trigger for per-user post and message rate limits. |
-| O7 | Low | `domain_messages` INSERT allows any signed-in user to post to any domain channel. | Intended for open communities. Revisit if channels become membership-based. |
+| O7 | Fixed | The database accepted a hub message from any signed-in member; only the website asked for membership. | `20261229000006_hub_membership.sql`: only members of the hub write. Every signed-in member can still read a channel. |
 
 ## Verify production (read-only; run in the SQL editor)
 

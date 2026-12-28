@@ -4,7 +4,7 @@
  * sees identical data on web, Android and iOS.
  */
 import { useQuery } from '@tanstack/react-query';
-import { batchLoader, extractPostMediaPath, getCategoryMatchValues, POST_MEDIA_URL_SECONDS, postMediaSigner, searchTerm } from '@sinc/shared';
+import { batchLoader, DOMAINS_MAX, extractPostMediaPath, getCategoryMatchValues, POST_MEDIA_URL_SECONDS, postMediaSigner, searchTerm } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
 
 export interface Author {
@@ -62,6 +62,8 @@ export function usePostImage(imageUrl: string | null): string | null {
     enabled: !!path,
     staleTime: (POST_MEDIA_URL_SECONDS - 300) * 1000,
     gcTime: (POST_MEDIA_URL_SECONDS - 300) * 1000,
+    // A picture that stays on screen gets a new address before the old one runs out.
+    refetchInterval: (POST_MEDIA_URL_SECONDS - 300) * 1000,
   });
   if (path) return data ?? null;
   return image && /^https?:\/\//.test(image) ? image : null;
@@ -340,6 +342,17 @@ export interface ProfileDetailsUpdate {
   portfolio_url: string | null;
   github_url: string | null;
   linkedin_url: string | null;
+}
+
+/** Joins a domain, which the database asks for before it accepts a channel message. */
+export async function joinDomain(userId: string, domainId: string) {
+  const { data, error } = await supabase.from('profiles').select('domains').eq('id', userId).single();
+  if (error) throw error;
+  const domains: string[] = data.domains ?? [];
+  if (domains.includes(domainId)) return;
+  if (domains.length >= DOMAINS_MAX) throw new Error(`You can join up to ${DOMAINS_MAX} domains. Remove one in Edit profile first.`);
+  const { error: failed } = await supabase.from('profiles').update({ domains: [...domains, domainId] }).eq('id', userId);
+  if (failed) throw failed;
 }
 
 export async function updateProfileDetails(userId: string, v: ProfileDetailsUpdate) {

@@ -21,7 +21,7 @@ const cleanUp = () => sql(`set session_replication_role = replica;
   delete from public.moderation_blocked_terms where term like 'qazorp%'; update auth.users set banned_until = null where id in (${mine});`);
 cleanUp();
 sql(`update public.profiles set community_terms_accepted_at = now() where id in (${mine});
-  update public.profiles set domains = '{tech}' where id = '${watcher.id}';`);
+  update public.profiles set domains = '{tech}' where id in ('${watcher.id}', '${reporter.id}');`);
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
 const problems = [];

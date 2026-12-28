@@ -14,7 +14,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'SINC',
   slug: 'sinc',
-  version: '1.1.0',
+  version: '1.2.0',
   orientation: 'portrait',
   scheme: 'sinc',
   userInterfaceStyle: 'automatic',
@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: ANDROID_PACKAGE,
     // Goes up by one with every build that is handed out.
-    versionCode: 2,
+    versionCode: 3,
     // The only things stored on the phone are the encrypted session and caches; neither belongs in a cloud backup.
     allowBackup: false,
     adaptiveIcon: {
