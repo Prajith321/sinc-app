@@ -54,7 +54,10 @@ export async function openAs(browser, client, options = {}) {
 
 /** Parts of the page that stick out to the right, even where the page hides it. */
 export const tooWide = (page) =>
-  page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.right > innerWidth + 1 && getComputedStyle(el).visibility !== 'hidden'; }).map((el) => `${el.tagName}.${el.className}`).slice(0, 3));
+  page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => {
+    // What is inside a row that scrolls sideways may be wider; the row itself may not.
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return false;
+    const r = el.getBoundingClientRect(); return r.width > 1 && r.right > innerWidth + 1 && getComputedStyle(el).visibility !== 'hidden'; }).map((el) => `${el.tagName}.${el.className}`).slice(0, 3));
 
 /** Calls the admin API the way an attacker would: directly, with whatever token is given. */
 export async function api(call, token, body = {}) {

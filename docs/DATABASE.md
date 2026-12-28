@@ -41,6 +41,7 @@ migrate and push scripts are deliberately disabled.
 | `20261229000004_post_links_code_and_verification.sql` | Applied to the hosted project on 28 December 2026. `posts.link_url`, `code_snippet`, `code_language`; the team sees files of reported stories; one waiting request per member for the verified badge. |
 | `20261229000005_admin_statistics_and_verification.sql` | Applied to the hosted project on 28 December 2026. Overview figures over time; `admin_set_verified()`. |
 | `20261229000006_hub_membership.sql` | Applied to the hosted project on 28 December 2026. Only members of a hub (`profiles.domains`) write in its channels. |
+| `20261230000001_verification_system.sql` | Verified badge: statuses, add-only history, automatic sending, role `verification_team`. The published website before this change cannot send badge requests once it is applied. See [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md#verified-badge). |
 
 ## Hosted project
 
@@ -71,7 +72,7 @@ with `supabase db push` on 11 December 2026. Checked afterwards (read-only):
 
 | Area | Tables |
 |---|---|
-| Identity | `profiles` (public profile, `is_private`), `user_private_details` (owner-only: email, DOB, gender, location), `user_domains`, `verification_requests` |
+| Identity | `profiles` (public profile, `is_private`), `user_private_details` (owner-only: email, DOB, gender, location), `user_domains`, `verification_requests`, `verification_events`, `verification_preferences` |
 | Profile sections | `profile_experience`, `profile_education`, `profile_projects`, `profile_certifications`, `profile_achievements`, `profile_item_updates` |
 | Content | `posts` (`domain`, `post_type`, `image_url` legacy JSON array, `video_url`), `post_media`, `post_comments`, `post_likes`, `post_saves`, `post_shares` |
 | Stories | `updates` (expiring), `update_views` |
