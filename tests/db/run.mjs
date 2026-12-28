@@ -10,7 +10,8 @@ const container = process.env.SINC_DB_CONTAINER || 'supabase_db_sinc';
 let failed = 0;
 for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
   const r = spawnSync('docker', ['exec', '-i', container, 'psql', '-U', 'postgres', '-q', '-At', '-v', 'ON_ERROR_STOP=1'], {
-    input: readFileSync(join(dir, file)),
+    // A line `--include file` pulls in shared set-up; psql reads stdin, so it cannot do this itself.
+    input: readFileSync(join(dir, file), 'utf8').replace(/^--include (\S+)$/gm, (_, name) => readFileSync(join(dir, name), 'utf8')),
     encoding: 'utf8',
   });
   const ok = r.status === 0;
