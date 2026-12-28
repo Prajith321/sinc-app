@@ -210,6 +210,29 @@ export function messageNotifications(me: string, message: ChatMessage, conversat
   }));
 }
 
+type MessageNotification = ReturnType<typeof messageNotifications>[number];
+export type GroupNotification = Omit<MessageNotification, 'recipientId'> & { recipientIds: string[] };
+
+/**
+ * Notifies everyone else in the conversation. A group is one request, however many members it has.
+ * `sendGroup` answers false when the server refuses a request for a whole group; then each member
+ * is notified with a request of their own.
+ */
+export async function pushMessage(
+  me: string,
+  message: ChatMessage,
+  conversation: ChatConversation,
+  sendOne: (n: MessageNotification) => unknown,
+  sendGroup: (n: GroupNotification) => Promise<boolean>,
+): Promise<void> {
+  const each = messageNotifications(me, message, conversation);
+  if (each.length > 1) {
+    const { recipientId: _first, ...same } = each[0];
+    if (await sendGroup({ ...same, recipientIds: each.map((n) => n.recipientId) })) return;
+  }
+  each.forEach(sendOne);
+}
+
 export type TextPart = { type: 'text' | 'link' | 'match'; value: string };
 
 /** Splits text into plain parts and http(s) links. Trailing punctuation stays outside the link. */

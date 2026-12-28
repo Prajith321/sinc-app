@@ -2,6 +2,8 @@
 // Manages Service Worker registration, PushManager subscriptions,
 // permission states, and secure server delivery triggers.
 
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import type { GroupNotification } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 
 const SW_PATH = '/sw.js';
@@ -411,4 +413,13 @@ export async function dispatchServerPushNotification({
   }
 
   return { success: false, reason: 'dispatch_endpoint_unavailable' };
+}
+
+/** One request for all members of a group chat. False when the server answers that it cannot do that. */
+export async function dispatchGroupPushNotification(payload: GroupNotification): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  const { error } = await supabase.functions.invoke('send-web-push', { body: payload });
+  if (!error) return true;
+  console.warn('[PushService] Group push failed:', error.message);
+  return !(error instanceof FunctionsHttpError);
 }

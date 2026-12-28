@@ -14,6 +14,7 @@ const corsHeaders = {
 
 // In-memory rate limiting cache: key: `${senderId}_${recipientId}_${type}` -> lastTimestamp
 const rateLimitCache = new Map<string, number>();
+const MAX_GROUP = 50; // Members in a group chat, as in the database
 const RATE_LIMIT_WINDOW_MS = 2500; // Minimum 2.5s between identical notification triggers
 
 serve(async (req: Request) => {
@@ -79,7 +80,17 @@ serve(async (req: Request) => {
       entityId
     } = body;
 
-    if (!recipientId || typeof recipientId !== 'string') {
+    // A message to a group names everyone at once; every other notification has one recipient.
+    const isGroup = Array.isArray(body.recipientIds);
+    if (isGroup && (type !== 'message' || body.recipientIds.length > MAX_GROUP || body.recipientIds.some((id: unknown) => typeof id !== 'string'))) {
+      return new Response(
+        JSON.stringify({ error: `recipientIds is for messages, with at most ${MAX_GROUP} members` }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    let recipients: string[] = isGroup ? [...new Set<string>(body.recipientIds)] : [recipientId];
+
+    if (recipients.length === 0 || recipients.some((id) => !id || typeof id !== 'string')) {
       return new Response(
         JSON.stringify({ error: 'recipientId is required' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -87,7 +98,7 @@ serve(async (req: Request) => {
     }
 
     // Security check: users cannot send push notifications to themselves
-    if (recipientId === user.id) {
+    if (recipients.includes(user.id)) {
       return new Response(
         JSON.stringify({ error: 'Cannot send push notification to yourself' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -95,16 +106,16 @@ serve(async (req: Request) => {
     }
 
     // 4. Rate-limiting & duplicate prevention check
-    const rateLimitKey = `${user.id}_${recipientId}_${type}_${entityId || ''}`;
     const now = Date.now();
-    const lastTriggered = rateLimitCache.get(rateLimitKey);
-    if (lastTriggered && now - lastTriggered < RATE_LIMIT_WINDOW_MS) {
+    const rateLimitKey = (id: string) => `${user.id}_${id}_${type}_${entityId || ''}`;
+    recipients = recipients.filter((id) => now - (rateLimitCache.get(rateLimitKey(id)) || 0) >= RATE_LIMIT_WINDOW_MS);
+    if (recipients.length === 0) {
       return new Response(
         JSON.stringify({ message: 'Throttled: duplicate notification suppressed', delivered: 0 }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
-    rateLimitCache.set(rateLimitKey, now);
+    recipients.forEach((id) => rateLimitCache.set(rateLimitKey(id), now));
 
     // Clean up old rate limit entries periodically
     if (rateLimitCache.size > 1000) {
@@ -124,30 +135,24 @@ serve(async (req: Request) => {
         );
       }
 
-      // Verify caller is a member of the conversation
-      const { data: memberA } = await supabaseAdmin
+      // Verify caller and recipients are members of the conversation, in one query
+      const { data: members } = await supabaseAdmin
         .from('conversation_members')
-        .select('id')
+        .select('user_id')
         .eq('conversation_id', entityId)
-        .eq('user_id', user.id)
-        .maybeSingle();
+        .in('user_id', [user.id, ...recipients]);
+      const memberIds = new Set((members || []).map((m) => m.user_id));
 
-      if (!memberA) {
+      if (!memberIds.has(user.id)) {
         return new Response(
           JSON.stringify({ error: 'Forbidden: You are not a member of this conversation' }),
           { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
-      // Verify recipient is also a member of the conversation
-      const { data: memberB } = await supabaseAdmin
-        .from('conversation_members')
-        .select('id')
-        .eq('conversation_id', entityId)
-        .eq('user_id', recipientId)
-        .maybeSingle();
-
-      if (!memberB) {
+      // Someone who has just left a group is skipped; the others are still notified
+      recipients = recipients.filter((id) => memberIds.has(id));
+      if (recipients.length === 0) {
         return new Response(
           JSON.stringify({ error: 'Forbidden: Recipient is not a member of this conversation' }),
           { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -159,11 +164,9 @@ serve(async (req: Request) => {
     try {
       const { data: privateDetails } = await supabaseAdmin
         .from('user_private_details')
-        .select('notification_preferences')
-        .eq('user_id', recipientId)
-        .maybeSingle();
+        .select('user_id, notification_preferences')
+        .in('user_id', recipients);
 
-      const notifPrefs = privateDetails?.notification_preferences;
       // Keep in step with PREFERENCE_BY_TYPE in src/lib/serverPushDispatcher.cjs
       const preferenceByType: Record<string, string> = {
         message: 'direct_messages',
@@ -174,7 +177,13 @@ serve(async (req: Request) => {
         post_share: 'interactions'
       };
       const preferenceKey = preferenceByType[type];
-      if (notifPrefs && (notifPrefs.web_push_enabled === false || (preferenceKey && notifPrefs[preferenceKey] === false))) {
+      const turnedOff = new Set(
+        (privateDetails || [])
+          .filter(({ notification_preferences: prefs }) => prefs && (prefs.web_push_enabled === false || (preferenceKey && prefs[preferenceKey] === false)))
+          .map((row) => row.user_id)
+      );
+      recipients = recipients.filter((id) => !turnedOff.has(id));
+      if (recipients.length === 0) {
         return new Response(
           // success: true, or the client would retry through /api/send-web-push
           JSON.stringify({ success: true, message: 'Push notifications disabled by recipient preferences', delivered: 0 }),
@@ -189,13 +198,14 @@ serve(async (req: Request) => {
     if (type === 'message') {
       const { data: muted, error: muteError } = await supabaseAdmin
         .from('conversation_settings')
-        .select('conversation_id')
+        .select('user_id')
         .eq('conversation_id', entityId)
-        .eq('user_id', recipientId)
-        .gt('muted_until', new Date().toISOString())
-        .maybeSingle();
+        .in('user_id', recipients)
+        .gt('muted_until', new Date().toISOString());
       if (muteError) console.warn('[send-web-push] Mute lookup failed:', muteError.message);
-      if (muted) {
+      const mutedIds = new Set((muted || []).map((row) => row.user_id));
+      recipients = recipients.filter((id) => !mutedIds.has(id));
+      if (recipients.length === 0) {
         return new Response(
           JSON.stringify({ success: true, message: 'Conversation muted by recipient', delivered: 0 }),
           { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -203,11 +213,11 @@ serve(async (req: Request) => {
       }
     }
 
-    // 7. Fetch active push subscriptions for the recipient
+    // 7. Fetch active push subscriptions for everyone who is left
     const { data: subscriptions, error: subsError } = await supabaseAdmin
       .from('push_subscriptions')
       .select('id, endpoint, p256dh, auth, user_agent')
-      .eq('user_id', recipientId)
+      .in('user_id', recipients)
       .eq('is_active', true);
 
     if (subsError) {
