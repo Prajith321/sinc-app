@@ -172,7 +172,6 @@ export const uploadPostMediaFile = async (
       .getPublicUrl(filePath);
 
     const publicUrl = publicUrlData?.publicUrl || null;
-    console.log('Resolved media URL:', publicUrl);
     return publicUrl;
   } catch (e) {
     console.warn('[PostService] Storage upload exception:', e);
@@ -312,11 +311,6 @@ export const createPost = async ({
       layout_type: 'single'
     });
   }
-
-  console.log('Post media:', {
-    postId: newPost.id,
-    media: uploadedMedia
-  });
 
   // Step C: Insert normalized post_media rows into public.post_media
   let createdMediaRows: any[] = [];
@@ -626,7 +620,6 @@ export const deletePost = async (
 
       if (filePathsToRemove.length > 0) {
         await clientToUse.storage.from('post-media').remove(filePathsToRemove);
-        console.log('[PostService] Post storage media cleaned up:', filePathsToRemove);
       }
     }
   } catch (storageErr) {

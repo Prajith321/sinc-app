@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { Ionicons } from '@expo/vector-icons';
 import { ACCOUNT_DELETION_CONFIRM_WORD, ACCOUNT_DELETION_SUMMARY } from '@sinc/shared';
@@ -15,7 +15,7 @@ import { contentFrame, useTheme } from '@/theme';
 export default function DeleteAccount() {
   const t = useTheme();
   const headerHeight = useHeaderHeight();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,12 +28,14 @@ export default function DeleteAccount() {
     if (!res.ok) {
       setBusy(false);
       setError(res.error);
+      return;
     }
-    // On success the session is gone and the root navigator shows the sign-in screen.
+    // The account is gone. Ending its session makes the root navigator show the welcome screen.
+    await signOut();
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[4] }} keyboardShouldPersistTaps="handled">
         <View style={{ alignItems: 'center', gap: t.space[3], paddingVertical: t.space[4] }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.dangerSurface }}>

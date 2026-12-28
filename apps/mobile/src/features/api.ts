@@ -3,7 +3,7 @@
  * shapes as the website's services (src/lib/postService.ts, src/messaging/*), so a user
  * sees identical data on web, Android and iOS.
  */
-import { getCategoryMatchValues } from '@sinc/shared';
+import { getCategoryMatchValues, searchTerm } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
 
 export interface Author {
@@ -37,7 +37,7 @@ export function firstImage(imageUrl: string | null): string | null {
   const v = imageUrl.trim();
   if (v.startsWith('[')) {
     try {
-      const arr = JSON.parse(v) as Array<{ url?: string; type?: string } | string>;
+      const arr = JSON.parse(v) as ({ url?: string; type?: string } | string)[];
       const first = arr.find((m) => (typeof m === 'string' ? true : !m.type || m.type.startsWith('image')));
       return typeof first === 'string' ? first : first?.url ?? null;
     } catch {
@@ -58,7 +58,7 @@ export async function fetchFeed(params: { userId: string; category: string; befo
   if (params.before) q = q.lt('created_at', params.before);
   const { data, error } = await q;
   if (error) throw error;
-  const rows = (data ?? []) as unknown as Array<Omit<FeedPost, 'like_count' | 'comment_count' | 'liked_by_me' | 'saved_by_me'> & { post_likes: { count: number }[]; post_comments: { count: number }[] }>;
+  const rows = (data ?? []) as unknown as (Omit<FeedPost, 'like_count' | 'comment_count' | 'liked_by_me' | 'saved_by_me'> & { post_likes: { count: number }[]; post_comments: { count: number }[] })[];
   const ids = rows.map((r) => r.id);
   const [likes, saves] = ids.length
     ? await Promise.all([
@@ -126,6 +126,22 @@ export async function createPost(userId: string, content: string, domain?: strin
   if (error) throw error;
 }
 
+/** Only the member's own posts: the database refuses any other. Its uploaded images go with it, as on the website. */
+export async function deletePost(postId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('posts').delete().eq('id', postId).eq('user_id', userId);
+  if (error) throw error;
+  const folder = `posts/${userId}/${postId}`;
+  // The post is already gone, so a file left behind is not the member's problem.
+  const { data: files, error: listError } = await supabase.storage.from('post-media').list(folder);
+  const { error: filesError } = files?.length ? await supabase.storage.from('post-media').remove(files.map((f) => `${folder}/${f.name}`)) : { error: listError };
+  if (filesError) console.warn('Images of a deleted post were left in storage:', filesError.message);
+}
+
+export async function deleteComment(commentId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('post_comments').delete().eq('id', commentId).eq('user_id', userId);
+  if (error) throw error;
+}
+
 export interface Comment {
   id: string;
   content: string;
@@ -167,7 +183,7 @@ export async function addComment(postId: string, userId: string, content: string
 }
 
 export async function searchProfiles(term: string, excludeId: string): Promise<Author[]> {
-  const q = term.trim().replace(/[%_,()]/g, ' ');
+  const q = searchTerm(term);
   if (q.length < 2) return [];
   const { data, error } = await supabase
     .from('profiles')
@@ -215,7 +231,7 @@ export async function fetchProfile(userId: string): Promise<FullProfile | null> 
 }
 
 /** Adds like/save counts and the viewer's own like/save state to raw post rows. */
-async function decorate(rows: Array<FeedPost & { post_likes: { count: number }[]; post_comments: { count: number }[] }>, viewerId: string): Promise<FeedPost[]> {
+async function decorate(rows: (FeedPost & { post_likes: { count: number }[]; post_comments: { count: number }[] })[], viewerId: string): Promise<FeedPost[]> {
   const ids = rows.map((r) => r.id);
   const [likes, saves] = ids.length
     ? await Promise.all([
@@ -329,10 +345,5 @@ export async function updateProfileDetails(userId: string, v: ProfileDetailsUpda
     .from('profiles')
     .update({ ...v, location, updated_at: new Date().toISOString() })
     .eq('id', userId);
-  if (error) throw error;
-}
-
-export async function updateProfileBasics(userId: string, values: { name: string; role: string | null; bio: string | null }) {
-  const { error } = await supabase.from('profiles').update({ ...values, updated_at: new Date().toISOString() }).eq('id', userId);
   if (error) throw error;
 }

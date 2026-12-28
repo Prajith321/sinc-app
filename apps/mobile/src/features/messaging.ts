@@ -60,7 +60,11 @@ export async function fetchNotifications(userId: string): Promise<NotificationIt
   const actorIds = [...new Set(rows.map((n) => n.actor_id).filter(Boolean))];
   const { data: actors } = actorIds.length ? await supabase.from('profiles').select('id, name, username, role, avatar_url').in('id', actorIds) : { data: [] };
   const byId = new Map(((actors ?? []) as Author[]).map((a) => [a.id, a]));
-  return rows.map((n) => ({ ...n, actor: byId.get(n.actor_id) ?? null }));
+  return rows.map((n) => {
+    const actor = byId.get(n.actor_id) ?? null;
+    // The list already shows the member's name, so "@name sent you…" would say it twice.
+    return { ...n, actor, message: actor ? n.message.replace(/^@\S+\s+/, '') : n.message };
+  });
 }
 
 export async function markAllNotificationsRead(userId: string): Promise<void> {

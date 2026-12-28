@@ -13,6 +13,9 @@ import {
 import { AppText, Button, FormError, TextField } from '@/components/ui';
 import { textStyle, useTheme } from '@/theme';
 import { useAuth } from './AuthProvider';
+import { useToast } from './ToastProvider';
+import { deleteComment, deletePost } from '@/features/api';
+import { friendlyError } from '@/lib/errors';
 import { blockMember, submitReport } from '@/features/moderation';
 
 export interface ModerationTarget {
@@ -20,6 +23,8 @@ export interface ModerationTarget {
   id: string;
   authorId?: string | null;
   authorName?: string | null;
+  /** After the member deleted their own post, e.g. to leave its screen. */
+  onDeleted?: () => void;
 }
 
 interface ModerationApi {
@@ -27,7 +32,7 @@ interface ModerationApi {
   report: (target: ModerationTarget) => void;
   /** Asks for confirmation, then blocks the member. */
   block: (memberId: string, name?: string | null) => void;
-  /** Long-press / overflow menu: Report, Block, Cancel. */
+  /** Long-press / overflow menu: Report and Block, or Delete on the member's own posts and comments. */
   openMenu: (target: ModerationTarget) => void;
 }
 
@@ -42,6 +47,7 @@ export function useModeration(): ModerationApi {
 export function ModerationProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const toast = useToast();
   const [target, setTarget] = useState<ModerationTarget | null>(null);
 
   const block = useCallback(
@@ -69,16 +75,41 @@ export function ModerationProvider({ children }: { children: React.ReactNode }) 
     [user, qc],
   );
 
+  const deleteOwn = useCallback(
+    ({ type, id, onDeleted }: ModerationTarget) => {
+      if (!user || (type !== 'post' && type !== 'comment')) return;
+      Alert.alert(`Delete this ${type}?`, type === 'post' ? 'Its likes and comments go too. This cannot be undone.' : 'This cannot be undone.', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await (type === 'post' ? deletePost : deleteComment)(id, user.id);
+            } catch (e) {
+              return Alert.alert('Not deleted', friendlyError(e));
+            }
+            onDeleted?.();
+            toast(type === 'post' ? 'Post deleted' : 'Comment deleted');
+            await Promise.all([qc.invalidateQueries({ queryKey: ['posts'] }), qc.invalidateQueries({ queryKey: ['comments'] })]);
+          },
+        },
+      ]);
+    },
+    [user, qc, toast],
+  );
+
   const openMenu = useCallback(
     (t: ModerationTarget) => {
-      if (!user || t.authorId === user.id) return;
+      if (!user) return;
+      if (t.authorId === user.id) return deleteOwn(t);
       const noun = REPORT_TARGET_LABEL[t.type];
       const buttons: Parameters<typeof Alert.alert>[2] = [{ text: `Report ${noun}`, onPress: () => setTarget(t) }];
       if (t.authorId) buttons.push({ text: `Block ${t.authorName || 'member'}`, style: 'destructive', onPress: () => block(t.authorId!, t.authorName) });
       buttons.push({ text: 'Cancel', style: 'cancel' });
       Alert.alert(t.authorName ? `${noun[0].toUpperCase()}${noun.slice(1)} by ${t.authorName}` : 'Options', undefined, buttons);
     },
-    [user, block],
+    [user, block, deleteOwn],
   );
 
   const api = useMemo<ModerationApi>(() => ({ report: setTarget, block, openMenu }), [block, openMenu]);

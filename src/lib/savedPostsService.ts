@@ -76,12 +76,6 @@ export const getSavedPosts = async (userId: string | null | undefined): Promise<
       };
     });
 
-    console.log('Saved posts:', {
-      currentUserId: userId,
-      savedCount: formatted.length,
-      savedPosts: formatted
-    });
-
     return formatted;
   } catch (err) {
     console.error('[SavedPostsService] getSavedPosts exception:', err);

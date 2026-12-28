@@ -27,6 +27,10 @@ const ALLOWED_ORIGIN = process.env.SOCKET_CORS_ORIGIN || '*';
 const JWT_SECRET = process.env.SUPABASE_JWT_SECRET || null;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+if (IS_PROD && ALLOWED_ORIGIN === '*') {
+  throw new Error('Set SOCKET_CORS_ORIGIN to the website address; production must not accept every origin.');
+}
+
 let cachedGatewayJWKS = null;
 let cachedGatewayJWKSUrl = null;
 let customGatewayJwksOverride = null;

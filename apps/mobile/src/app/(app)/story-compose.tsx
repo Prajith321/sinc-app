@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, ScrollView, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -91,7 +91,7 @@ export default function StoryCompose() {
   const canPost = !busy && !terms.loading && (!terms.needed || terms.checked) && (!!caption.trim() || !!media);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.c.bgApp }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.c.bgApp }} behavior="padding">
       <Stack.Screen options={{ title: 'New story', headerRight: () => <Button title={busy ? 'Posting…' : 'Share'} size="sm" onPress={publish} disabled={!canPost} /> }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[5], paddingBottom: t.space[10] }}>
         <FormError message={error} />

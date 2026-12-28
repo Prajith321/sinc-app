@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,8 +17,13 @@ import {
   type CompletionSection,
 } from '@sinc/shared';
 import { AppText, Avatar, Button, Chip, ErrorState, FormError, LoadingState, PressableScale, TextField } from '@/components/ui';
+import { PhotoSheet } from '@/components/PhotoSheet';
+import { UsernameInput } from '@/components/auth/UsernameInput';
+import { useSheet } from '@/components/chat/Sheet';
 import { fetchProfile, updateProfileDetails, type FullProfile } from '@/features/api';
+import { saveUsername } from '@/features/avatar';
 import { goBack } from '@/components/HeaderCancel';
+import { useUsername } from '@/hooks/useUsername';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAuth } from '@/providers/AuthProvider';
 import { useToast } from '@/providers/ToastProvider';
@@ -185,6 +190,11 @@ export default function EditProfile() {
   const [open, setOpen] = useState<CompletionSection[]>([]);
   const [finished, setFinished] = useState(false);
   const toast = useToast();
+  const photoSheet = useSheet<true>();
+  const [typedUsername, setTypedUsername] = useState<string | null>(null);
+  const username = typedUsername ?? profile.data?.username ?? '';
+  const usernameCheck = useUsername(username, profile.data?.username);
+  const usernameChanged = profile.data ? username !== profile.data.username : false;
 
   useEffect(() => {
     if (profile.data === undefined || form !== null) return;
@@ -196,7 +206,7 @@ export default function EditProfile() {
     setOpen([(section !== 'photo' && section) || next?.key || 'basics']);
   }, [profile.data, form, section]);
 
-  const dirty = !finished && form !== null && (JSON.stringify(form) !== saved.current || !!skillDraft.trim());
+  const dirty = !finished && form !== null && (JSON.stringify(form) !== saved.current || !!skillDraft.trim() || usernameChanged);
   const allowLeave = useDiscardGuard(dirty, { title: 'Discard your changes?', body: 'Your profile will stay as it was.' });
 
   const at = (key: CompletionSection) => (y: number) => {
@@ -208,8 +218,10 @@ export default function EditProfile() {
   };
 
   const save = useMutation({
-    mutationFn: (v: Form) =>
-      updateProfileDetails(user!.id, {
+    mutationFn: async (v: Form) => {
+      // First, because it can be refused: someone else may have taken it a moment ago.
+      if (usernameChanged) await saveUsername(user!.id, username);
+      await updateProfileDetails(user!.id, {
         name: v.name.trim(),
         role: v.headline.trim(),
         bio: v.bio.trim() || null,
@@ -222,7 +234,8 @@ export default function EditProfile() {
         portfolio_url: v.portfolio_url.trim() || null,
         github_url: v.github_url.trim() || null,
         linkedin_url: v.linkedin_url.trim() || null,
-      }),
+      });
+    },
     onSuccess: async () => {
       await refreshProfile();
       qc.invalidateQueries({ queryKey: ['profile', user!.id] });
@@ -230,6 +243,20 @@ export default function EditProfile() {
       allowLeave();
       goBack();
       toast('Profile saved');
+    },
+  });
+
+  /** On its own, so a member can change it before the required sections are filled in. */
+  const saveOnlyUsername = useMutation({
+    mutationFn: () => saveUsername(user!.id, username),
+    onSuccess: async () => {
+      await Promise.all([refreshProfile(), qc.invalidateQueries({ queryKey: ['profile', user!.id] })]);
+      setTypedUsername(null);
+      toast('Username saved');
+    },
+    onError: (e) => {
+      toast(friendlyError(e), 'error');
+      qc.invalidateQueries({ queryKey: ['username-available'] });
     },
   });
 
@@ -249,7 +276,7 @@ export default function EditProfile() {
     open: open.includes(k),
     onToggle: () => toggle(k),
     onLayout: at(k),
-    error: FIELD_SECTION.some(([field, key]) => key === k && !!errors[field]),
+    error: FIELD_SECTION.some(([field, key]) => key === k && !!errors[field]) || (k === 'basics' && !!errors.username),
   });
 
   const addSkill = () => {
@@ -266,10 +293,13 @@ export default function EditProfile() {
     setForm(values);
     setSkillDraft('');
     const parsed = profileDetailsSchema.safeParse(values);
-    if (!parsed.success) {
-      const errs = fieldErrors(parsed.error);
+    const usernameOk = usernameCheck.state === 'available';
+    if (!parsed.success || !usernameOk) {
+      const errs: Record<string, string> = parsed.success ? {} : fieldErrors(parsed.error);
+      if (!usernameOk) errs.username = usernameCheck.message;
       setErrors(errs);
       const wrong = FIELD_SECTION.filter(([field]) => errs[field]).map(([, key]) => key);
+      if (!usernameOk) wrong.unshift('basics');
       setOpen((o) => [...new Set([...o, ...wrong])]);
       // Wait for the opened sections to be laid out, so the position is right.
       if (wrong[0]) setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, (offsets.current[wrong[0]] ?? 0) - 12), animated: true }), 150);
@@ -280,11 +310,16 @@ export default function EditProfile() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...contentFrame, padding: t.space[4], gap: t.space[4], paddingBottom: t.space[12] }}>
         <View style={{ gap: t.space[3], padding: t.space[4], borderRadius: t.radius.xl, backgroundColor: t.c.bgCard, borderWidth: 1, borderColor: t.x.hairline }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[3] }}>
-            <Avatar uri={profile.data?.avatar_url} name={form.name || profile.data?.name} size={52} />
+            <PressableScale onPress={() => photoSheet.open(true)} accessibilityRole="button" accessibilityLabel="Change profile photo" hitSlop={4}>
+              <Avatar uri={profile.data?.avatar_url} name={form.name || profile.data?.name} size={64} />
+              <View style={{ position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: t.c.bgCard, backgroundColor: t.c.brand, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="camera" size={13} color="#FFFFFF" />
+              </View>
+            </PressableScale>
             <View style={{ flex: 1, minWidth: 0 }}>
               <AppText variant="title3" numberOfLines={1}>
                 {form.name.trim() || 'Your name'}
@@ -309,6 +344,17 @@ export default function EditProfile() {
 
         <Section title="Basics" required summary={[form.name, form.headline].filter(Boolean).join(' · ')} {...sectionProps('basics')}>
           <TextField label="Name" icon="person-outline" value={form.name} onChangeText={(v) => set('name', v)} error={errors.name} autoComplete="name" />
+          <UsernameInput
+            value={username}
+            onChange={(v) => {
+              setTypedUsername(v);
+              setErrors(({ username: _cleared, ...rest }) => rest);
+            }}
+            check={usernameCheck}
+          />
+          {usernameChanged && usernameCheck.state === 'available' ? (
+            <Button title="Save username" variant="secondary" loading={saveOnlyUsername.isPending} onPress={() => saveOnlyUsername.mutate()} />
+          ) : null}
           <TextField
             label="Headline"
             icon="briefcase-outline"
@@ -418,12 +464,14 @@ export default function EditProfile() {
         <View onLayout={(e) => at('photo')(e.nativeEvent.layout.y)} style={{ flexDirection: 'row', gap: t.space[2], alignItems: 'center', paddingHorizontal: t.space[1] }}>
           <Ionicons name={done('photo') ? 'checkmark-circle' : 'image-outline'} size={18} color={done('photo') ? t.c.success : t.c.textMuted} />
           <AppText variant="footnote" tone="muted" style={{ flex: 1 }}>
-            Profile photo (optional) is added on the SINC website for now.
+            {done('photo') ? 'Your profile photo is set.' : 'A profile photo is optional. It helps people recognise you.'}
           </AppText>
+          <Button title={done('photo') ? 'Change' : 'Add photo'} variant="ghost" size="sm" onPress={() => photoSheet.open(true)} />
         </View>
 
         <Button title="Save profile" size="lg" onPress={submit} loading={save.isPending} />
       </ScrollView>
+      <PhotoSheet sheet={photoSheet} hasPhoto={done('photo')} />
     </KeyboardAvoidingView>
   );
 }

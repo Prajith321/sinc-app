@@ -37,7 +37,7 @@ function Action({
   return (
     <PressableScale
       onPress={() => {
-        if (pop && !reduce) s.value = withSequence(withTiming(1.3, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 300 }));
+        if (pop && !reduce) s.set(withSequence(withTiming(1.3, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 300 })));
         onPress();
       }}
       accessibilityRole="button"
@@ -60,7 +60,7 @@ function Action({
   );
 }
 
-export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSave }: { post: FeedPost; onToggleLike: (p: FeedPost) => void; onToggleSave: (p: FeedPost) => void }) {
+export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSave, onDeleted }: { post: FeedPost; onToggleLike: (p: FeedPost) => void; onToggleSave: (p: FeedPost) => void; onDeleted?: () => void }) {
   const t = useTheme();
   const category = categoryForDomainValue(post.domain);
   const image = firstImage(post.image_url);
@@ -97,18 +97,16 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
           </View>
         </PressableScale>
         {category ? <Tag label={category.name} /> : null}
-        {!isMine ? (
-          <PressableScale
-            onPress={() => moderation.openMenu({ type: 'post', id: post.id, authorId: post.user_id, authorName: post.author?.name })}
-            accessibilityRole="button"
-            accessibilityLabel="Post options"
-            bg="rgba(0,0,0,0)"
-            pressedBg={t.c.bgCardHover}
-            style={{ width: t.touch.min, height: t.touch.min, borderRadius: t.touch.min / 2, alignItems: 'center', justifyContent: 'center', marginRight: -t.space[2] }}
-          >
-            <Ionicons name="ellipsis-horizontal" size={18} color={t.c.textMuted} />
-          </PressableScale>
-        ) : null}
+        <PressableScale
+          onPress={() => moderation.openMenu({ type: 'post', id: post.id, authorId: post.user_id, authorName: post.author?.name, onDeleted })}
+          accessibilityRole="button"
+          accessibilityLabel={isMine ? 'Delete post' : 'Post options'}
+          bg="rgba(0,0,0,0)"
+          pressedBg={t.c.bgCardHover}
+          style={{ width: t.touch.min, height: t.touch.min, borderRadius: t.touch.min / 2, alignItems: 'center', justifyContent: 'center', marginRight: -t.space[2] }}
+        >
+          <Ionicons name={isMine ? 'trash-outline' : 'ellipsis-horizontal'} size={18} color={t.c.textMuted} />
+        </PressableScale>
       </View>
 
       <PressableScale onPress={openPost} scaleTo={0.99} accessibilityRole="button" accessibilityHint="Opens the post and its comments">

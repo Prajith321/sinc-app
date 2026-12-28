@@ -227,7 +227,6 @@ export async function subscribeToPush(userId: string): Promise<SubscribeToPushRe
 
       if (!error && data) {
         savedToDb = true;
-        console.log('[PushService] Push subscription persisted in Supabase:', data.id);
       } else if (error) {
         console.warn('[PushService] Supabase push_subscriptions upsert note:', error.message);
       }
@@ -385,7 +384,6 @@ export async function dispatchServerPushNotification({
       });
 
       if (!error && data?.success) {
-        console.log('[PushService] Edge Function dispatched push successfully:', data);
         return data;
       }
     } catch (e) {
@@ -406,7 +404,6 @@ export async function dispatchServerPushNotification({
     });
     if (res.ok) {
       const data = await res.json();
-      console.log('[PushService] Local dev server dispatched push:', data);
       return data;
     }
   } catch (devErr: any) {

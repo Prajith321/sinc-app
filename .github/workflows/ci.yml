@@ -38,7 +38,7 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://example.com
 
   mobile:
-    name: Mobile (types, tests, bundle)
+    name: Mobile (types, lint, tests, bundle)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -53,6 +53,7 @@ jobs:
           cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - name: Bundle JS for Android and iOS (no native build, no credentials)
         run: npx expo export --platform android --platform ios --output-dir dist-check

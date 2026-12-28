@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { signInSchema, signUpSchema, validatePassword, resetPasswordSchema } from '../../packages/shared/src/validation/auth.ts';
 import { postSchema, fieldErrors, POST_MAX_LENGTH } from '../../packages/shared/src/validation/content.ts';
 import { getCategoryMatchValues, categoryForDomainValue, categoryLabel, DOMAINS, FEED_CATEGORIES } from '../../packages/shared/src/catalog/domains.ts';
-import { initials, relativeTime, compactNumber } from '../../packages/shared/src/format.ts';
+import { initials, relativeTime, compactNumber, searchTerm } from '../../packages/shared/src/format.ts';
 import { colors } from '../../packages/shared/src/tokens/tokens.ts';
 import { contrastRatio } from '../../packages/shared/src/tokens/contrast.ts';
 
@@ -93,4 +93,11 @@ test('report schema validates reasons, ids and details', async () => {
   assert.equal(reportSchema.safeParse({ target_type: 'post', target_id: id, reason: 'other', details: 'fake giveaway' }).success, true);
   assert.equal(REPORT_REASONS.length, 10, 'matches the database CHECK list');
   assert.match(reportErrorMessage({ code: '23505' }), /already reported/);
+});
+
+test('a typed underscore is matched as itself, and filter characters are not passed on', () => {
+  assert.equal(searchTerm('  ann_smith '), 'ann\\_smith');
+  assert.equal(searchTerm('a,b.eq.(x)%*"\\'), 'a b.eq. x');
+  assert.equal(searchTerm('ravi menon:'), 'ravi menon');
+  assert.equal(searchTerm('%'), '');
 });

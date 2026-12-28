@@ -1,3 +1,4 @@
+import { searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
 import { checkBlockStatus, isBlockedSync } from './blockService';
@@ -24,7 +25,7 @@ export const subscribeToLocalState = (fn: () => void): (() => boolean) => {
 // SEARCH PROFILES SERVICE
 // ==========================================
 export const searchProfiles = async (query: string = '', currentUserId: string = ''): Promise<any[]> => {
-  const qClean = query.replace(/^@/, '').toLowerCase().trim();
+  const qClean = searchTerm(query.replace(/^@/, '').toLowerCase());
 
   if (isSupabaseConfigured) {
     try {
@@ -34,8 +35,6 @@ export const searchProfiles = async (query: string = '', currentUserId: string =
       }
       const { data, error } = await req;
       
-      console.log('PROFILE SEARCH TERM:', query);
-      console.log('PROFILE SEARCH DATA:', data);
       if (error) {
         console.error('PROFILE SEARCH SUPABASE ERROR:', error);
       }
@@ -183,8 +182,6 @@ export const sendFollowRequest = async (currentUserId: string, targetUserId: str
     return { success: false, error: 'You cannot follow this user.' };
   }
 
-  console.log('[socialService] sendFollowRequest:', { currentUserId, targetUserId });
-
   if (isSupabaseConfigured) {
     try {
       // 1. Check if a follow request already exists in Supabase
@@ -227,7 +224,6 @@ export const sendFollowRequest = async (currentUserId: string, targetUserId: str
       };
 
       if (existing) {
-        console.log('[socialService] Existing follow request found:', existing);
         if (existing.status === 'pending') {
           return { success: true, status: 'pending', request: existing };
         }
@@ -341,8 +337,6 @@ export const respondToFollowRequest = async (
   targetUserId: string | null | undefined,
   newStatus: string
 ): Promise<any> => {
-  console.log('[socialService] respondToFollowRequest:', { requestId, currentUserId, targetUserId, newStatus });
-
   if (!currentUserId || !targetUserId) {
     return { success: false, error: 'Missing current user ID or target user ID' };
   }
