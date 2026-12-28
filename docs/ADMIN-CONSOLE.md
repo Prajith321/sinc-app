@@ -90,7 +90,7 @@ declined or revoked: the member can send a new request after 7 days
 | `20261229000005_admin_statistics_and_verification.sql` | Overview figures over time (days start at midnight where the reader is), `admin_set_verified()` |
 | `20261228000004_admin_members.sql` | Member search and page, support emails, overview figures; `pg_trgm` and search indexes |
 
-Later: `20261230000001_verification_system.sql` (verified badge: statuses, history, automatic sending, verification team).
+Later, also applied on 28 December 2026: `20261230000001_verification_system.sql` (verified badge: statuses, history, automatic sending, verification team).
 
 They add tables, functions, triggers, policies and indexes, and change no member's data.
 

@@ -41,7 +41,7 @@ migrate and push scripts are deliberately disabled.
 | `20261229000004_post_links_code_and_verification.sql` | Applied to the hosted project on 28 December 2026. `posts.link_url`, `code_snippet`, `code_language`; the team sees files of reported stories; one waiting request per member for the verified badge. |
 | `20261229000005_admin_statistics_and_verification.sql` | Applied to the hosted project on 28 December 2026. Overview figures over time; `admin_set_verified()`. |
 | `20261229000006_hub_membership.sql` | Applied to the hosted project on 28 December 2026. Only members of a hub (`profiles.domains`) write in its channels. |
-| `20261230000001_verification_system.sql` | Verified badge: statuses, add-only history, automatic sending, role `verification_team`. The published website before this change cannot send badge requests once it is applied. See [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md#verified-badge). |
+| `20261230000001_verification_system.sql` | Applied to the hosted project on 28 December 2026. Verified badge: statuses, add-only history, automatic sending, role `verification_team`. See [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md#verified-badge). |
 
 ## Hosted project
 
