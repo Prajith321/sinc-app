@@ -1,8 +1,6 @@
 import { batchLoader } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 
-const UPDATES_CACHE_PREFIX = 'sync_item_updates_';
-
 export type ProfileItemType = 'project' | 'experience' | 'education' | 'certification' | 'achievement' | string;
 
 export interface ProfileItemUpdate {
@@ -53,36 +51,6 @@ export const subscribeToUpdates = (fn: (event: any) => void): (() => boolean) =>
   return () => listeners.delete(fn);
 };
 
-function getLocalCacheKey(itemType: string, itemId: string): string {
-  return `${UPDATES_CACHE_PREFIX}${itemType}_${itemId}`;
-}
-
-function getLocalUpdates(itemType: string, itemId: string): ProfileItemUpdate[] {
-  if (!itemType || !itemId || typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(getLocalCacheKey(itemType, itemId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-      }
-    }
-  } catch (err) {
-    console.warn('[ProfileItemUpdateService] Local cache read error:', err);
-  }
-  return [];
-}
-
-function saveLocalUpdates(itemType: string, itemId: string, updates: ProfileItemUpdate[]): void {
-  if (!itemType || !itemId || typeof window === 'undefined') return;
-  try {
-    const sorted = [...updates].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    localStorage.setItem(getLocalCacheKey(itemType, itemId), JSON.stringify(sorted));
-  } catch (err) {
-    console.warn('[ProfileItemUpdateService] Local cache write error:', err);
-  }
-}
-
 /** Every item on a profile shows its latest update, so those on screen are read together. */
 const loadItemUpdates = batchLoader<ProfileItemUpdate[]>(async (itemIds) => {
   const { data, error } = await supabase
@@ -96,32 +64,10 @@ const loadItemUpdates = batchLoader<ProfileItemUpdate[]>(async (itemIds) => {
   return byItem;
 });
 
-/**
- * Fetch all updates for a specific profile item
- */
+/** All updates of one profile item, newest first. */
 export async function getUpdates(itemType: string, itemId: string): Promise<ProfileItemUpdate[]> {
-  if (!itemType || !itemId) return [];
-
-  const localData = getLocalUpdates(itemType, itemId);
-
-  if (isSupabaseConfigured) {
-    try {
-      const data = ((await loadItemUpdates(itemId)) || []).filter((u) => u.item_type === itemType);
-      // Merge with local changes if any
-      const map = new Map<string, ProfileItemUpdate>();
-      localData.forEach((u) => map.set(u.id, u));
-      data.forEach((u) => map.set(u.id, u));
-      const merged = Array.from(map.values()).sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-      saveLocalUpdates(itemType, itemId, merged);
-      return merged;
-    } catch (err: any) {
-      console.warn('[ProfileItemUpdateService] Supabase getUpdates notice:', err?.message);
-    }
-  }
-
-  return localData;
+  if (!itemType || !itemId || !isSupabaseConfigured) return [];
+  return ((await loadItemUpdates(itemId)) || []).filter((u) => u.item_type === itemType);
 }
 
 /**
@@ -159,7 +105,6 @@ export async function createUpdate({
     updated_at: now
   };
 
-  // 1. Insert into Supabase (Source of Truth)
   if (!isSupabaseConfigured) {
     throw new Error('Database service is not configured.');
   }
@@ -174,10 +119,6 @@ export async function createUpdate({
     console.error('[ProfileItemUpdateService] Supabase createUpdate error:', error?.message);
     throw new Error(error?.message || 'Failed to create item update in database.');
   }
-
-  // 2. Update local read cache only on successful database persist
-  const existing = getLocalUpdates(itemType, itemId);
-  saveLocalUpdates(itemType, itemId, [data, ...existing.filter(u => u.id !== data.id)]);
 
   notifyListeners({ type: 'create', update: data });
   return data;
@@ -197,8 +138,6 @@ export async function updateUpdate(
 
   const now = new Date().toISOString();
   const validStatuses = ['Planned', 'In Progress', 'Completed', 'Updated'];
-
-  const { itemType, itemId } = updateData;
 
   if (!isSupabaseConfigured) {
     throw new Error('Database service is not configured.');
@@ -225,10 +164,6 @@ export async function updateUpdate(
     throw new Error(error?.message || 'Failed to update item update in database.');
   }
 
-  if (itemType && itemId) {
-    const freshList = getLocalUpdates(itemType, itemId).map((u) => (u.id === updateId ? data : u));
-    saveLocalUpdates(itemType, itemId, freshList);
-  }
   notifyListeners({ type: 'update', update: data });
   return data;
 }
@@ -261,13 +196,6 @@ export async function deleteUpdate(
     throw new Error(error.message || 'Failed to delete item update from database.');
   }
 
-  // Remove from local cache only after successful database deletion
-  if (itemType && itemId) {
-    const existing = getLocalUpdates(itemType, itemId);
-    const filtered = existing.filter((u) => u.id !== updateId);
-    saveLocalUpdates(itemType, itemId, filtered);
-  }
-
   notifyListeners({ type: 'delete', updateId });
   return true;
 }
@@ -277,12 +205,6 @@ export async function deleteUpdate(
  */
 export async function deleteUpdatesByItem(itemType: string, itemId: string): Promise<void> {
   if (!itemType || !itemId) return;
-
-  try {
-    localStorage.removeItem(getLocalCacheKey(itemType, itemId));
-  } catch (err) {
-    console.warn('[ProfileItemUpdateService] Local deleteUpdatesByItem error:', err);
-  }
 
   if (isSupabaseConfigured) {
     try {

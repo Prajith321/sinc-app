@@ -8,11 +8,9 @@ const NOMINATIM_BASE_URL = 'https://nominatim.openstreetmap.org';
 const LOCATION_STORAGE_PREFIX = 'sync_profile_location_';
 
 export interface DisplayLocationParams {
-  area?: string | null;
   city?: string | null;
   state?: string | null;
   country?: string | null;
-  placeName?: string | null;
 }
 
 export interface NormalizedLocation {
@@ -40,22 +38,10 @@ export interface Coordinates {
   accuracy: number;
 }
 
-/**
- * Format clean human-readable public location string
- * e.g., "Mangaluru, Karnataka" or "Deralakatte, Mangaluru"
- */
-export function formatDisplayLocation({ area, city, state, country, placeName }: DisplayLocationParams): string {
-  const parts: string[] = [];
-  if (area && area !== city) parts.push(area);
-  if (city) parts.push(city);
-  else if (placeName && !parts.includes(placeName)) parts.push(placeName);
-  if (state && !parts.includes(state)) parts.push(state);
-
-  if (parts.length > 0) {
-    return parts.slice(0, 2).join(', ');
-  }
-  if (country) return country;
-  return placeName || 'Location not specified';
+/** The place others may see: city and state, never the street, area or building. E.g. "Mangaluru, Karnataka". */
+export function formatDisplayLocation({ city, state, country }: DisplayLocationParams): string {
+  const parts = [...new Set([city, state].map((p) => p?.trim()).filter(Boolean))];
+  return parts.join(', ') || country?.trim() || 'Location not specified';
 }
 
 /**
@@ -123,7 +109,7 @@ export function normalizeNominatimResult(item: any): NormalizedLocation | null {
   const country = addr.country || 'India';
   const pincode = addr.postcode || '';
 
-  const displayLocation = formatDisplayLocation({ area, city, state, country, placeName });
+  const displayLocation = formatDisplayLocation({ city, state, country });
 
   return {
     placeName: placeName.trim(),

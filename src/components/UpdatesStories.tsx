@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { STORY_CAPTION_MAX_LENGTH, STORY_IMAGE_TYPES, STORY_VIDEO_TYPES, validateStoryMedia } from '@sinc/shared';
+import { STORY_CAPTION_MAX_LENGTH, STORY_IMAGE_TYPES, STORY_VIDEO_TYPES, signStoryMedia, validateStoryMedia } from '@sinc/shared';
 import { Plus, ImagePlus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { UPDATE_CATEGORIES, getUpdateCategoryLabel } from '../data/updatesData';
@@ -11,7 +11,6 @@ import {
   getActiveUpdates,
   getViewedUpdateIds,
   removeUpdateMedia,
-  signUpdateMedia,
   subscribeToUpdates,
   uploadUpdateMedia,
   UpdateRecord
@@ -245,7 +244,7 @@ export default function UpdatesStories({ selectedUpdateCategory = 'all', onSelec
   const { user: currentUser, isAuthenticated } = useAuth();
   const [updates, setUpdates] = useState<UpdateItem[]>([]);
   const [viewedIds, setViewedIds] = useState<Set<string>>(new Set());
-  const [avatars, setAvatars] = useState<Map<string, string>>(new Map());
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
   const [composerOpen, setComposerOpen] = useState(false);
@@ -262,8 +261,8 @@ export default function UpdatesStories({ selectedUpdateCategory = 'all', onSelec
     setViewedIds(await getViewedUpdateIds(next.map((u) => u.id), currentUser?.id));
     setLoading(false);
     // First story of each author doubles as the bubble thumbnail when they have no avatar.
-    const firstImages = next.filter((u) => u.media_type === 'image').map((u) => u.media_url);
-    setAvatars(await signUpdateMedia(firstImages));
+    const firstImages = next.filter((u) => u.media_type === 'image');
+    setAvatars(await signStoryMedia(supabase, firstImages));
   };
 
   useEffect(() => {
@@ -300,7 +299,7 @@ export default function UpdatesStories({ selectedUpdateCategory = 'all', onSelec
 
   const bubble = (group: UpdateGroup) => {
     const unseen = group.updates.some((u) => !viewedIds.has(u.id));
-    const thumb = group.user?.avatar_url || avatars.get(group.updates.find((u) => u.media_type === 'image')?.media_url || '') || null;
+    const thumb = group.user?.avatar_url || avatars[group.updates.find((u) => u.media_type === 'image')?.media_url || ''] || null;
     const name = group.user?.name || group.user?.username || 'Member';
     return (
       <li key={group.updates[0].user_id}>

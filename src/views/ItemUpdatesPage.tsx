@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getUpdates, deleteUpdate, subscribeToUpdates, ProfileItemUpdate } from '../lib/profileItemUpdateService';
 import { extractItemDetails, ITEM_TYPE_ICONS, shareUpdateToFeed } from '../lib/profileItemPostService';
+import { useCommunityTermsGate } from '../components/moderation/useCommunityTermsGate';
 import ProfileItemUpdateModal from '../components/profile/ProfileItemUpdateModal';
 
 export interface ItemUpdatesPageProps {
@@ -50,6 +51,7 @@ export default function ItemUpdatesPage({
   const toast = useToast();
   const [updates, setUpdates] = useState<ProfileItemUpdate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [editingUpdate, setEditingUpdate] = useState<ProfileItemUpdate | null>(null);
   const [deletingUpdate, setDeletingUpdate] = useState<ProfileItemUpdate | null>(null);
@@ -57,6 +59,7 @@ export default function ItemUpdatesPage({
   const [sharedSuccessId, setSharedSuccessId] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState('');
 
+  const terms = useCommunityTermsGate();
   const details = extractItemDetails(itemType, item);
   const icon = ITEM_TYPE_ICONS[itemType] || '📌';
 
@@ -65,11 +68,13 @@ export default function ItemUpdatesPage({
   const loadUpdates = useCallback(async () => {
     if (!itemType || !itemId) return;
     setLoading(true);
+    setLoadFailed(false);
     try {
       const data = await getUpdates(itemType, itemId);
       setUpdates(data);
     } catch (err) {
       console.error('[ItemUpdatesPage] Load error:', err);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -104,6 +109,10 @@ export default function ItemUpdatesPage({
     if (!isOwner || sharingUpdateId || !currentUser?.id) return;
     setSharingUpdateId(update.id);
     try {
+      if (!(await terms.ensureAccepted(currentUser.id))) {
+        setSharingUpdateId(null);
+        return;
+      }
       await shareUpdateToFeed({
         userId: currentUser.id,
         update,
@@ -126,6 +135,7 @@ export default function ItemUpdatesPage({
 
   return (
     <div className="main-content item-updates-page">
+      {terms.dialog}
       <div
         className="content-card"
         style={{
@@ -223,6 +233,11 @@ export default function ItemUpdatesPage({
         {loading ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '13.5px' }}>
             Loading updates...
+          </div>
+        ) : loadFailed ? (
+          <div role="alert" style={{ textAlign: 'center', padding: '40px 16px', color: 'var(--text-muted)', fontSize: '13.5px' }}>
+            The updates could not be loaded.{' '}
+            <button type="button" className="sinc-inline-action" onClick={loadUpdates}>Try again</button>
           </div>
         ) : updates.length === 0 ? (
           <div

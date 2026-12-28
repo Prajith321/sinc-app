@@ -1302,9 +1302,14 @@ function AppContent() {
 
 /** What every member page shows. Messages from the SINC team come before the page itself. */
 export function MainAppContent() {
+  const { user, isAuthenticated } = useAuth();
+  const memberId = isAuthenticated ? user?.id : undefined;
+  // Open stories, conversations and profiles belong to one member: another one who signs in starts afresh.
+  const [member, setMember] = useState({ id: memberId, turn: 0 });
+  if (memberId && memberId !== member.id) setMember({ id: memberId, turn: member.id ? member.turn + 1 : member.turn });
   return (
     <MemberNotices>
-      <AppContent />
+      <AppContent key={member.turn} />
     </MemberNotices>
   );
 }

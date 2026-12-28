@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { STORY_IMAGE_DURATION_MS, relativeTime, storyTimeLeft } from '@sinc/shared';
+import { STORY_IMAGE_DURATION_MS, relativeTime, signStoryMedia, storyTimeLeft } from '@sinc/shared';
+import { supabase } from '../lib/supabase';
 import { ChevronLeft, ChevronRight, Eye, Flag, MoreHorizontal, Pause, Play, Trash2, UserX, Volume2, VolumeX, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { deleteUpdate, getUpdateViewers, recordUpdateView, signUpdateMedia, type UpdateViewer } from '../lib/updatesService';
+import { deleteUpdate, getUpdateViewers, recordUpdateView, type UpdateViewer } from '../lib/updatesService';
 import { getUpdateCategoryLabel } from '../data/updatesData';
 import { blockUser } from '../lib/blockService';
 import ReportDialog from '../components/moderation/ReportDialog';
@@ -41,7 +42,7 @@ export default function UpdateStoryViewer({ initialGroup, groups, onClose }: Upd
   const [held, setHeld] = useState(false);
   const [muted, setMuted] = useState(true);
   const [progress, setProgress] = useState(0);
-  const [mediaUrls, setMediaUrls] = useState<Map<string, string>>(new Map());
+  const [mediaUrls, setMediaUrls] = useState<Record<string, string> | null>(null);
   const [mediaState, setMediaState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -63,7 +64,7 @@ export default function UpdateStoryViewer({ initialGroup, groups, onClose }: Upd
 
   // Signed URLs for every media item in the viewer (bucket is private).
   useEffect(() => {
-    signUpdateMedia(all.flatMap((g) => g.updates.map((u) => u.media_url))).then(setMediaUrls);
+    signStoryMedia(supabase, all.flatMap((g) => g.updates)).then(setMediaUrls);
   }, [all]);
 
   const goNext = useCallback(() => {
@@ -165,7 +166,7 @@ export default function UpdateStoryViewer({ initialGroup, groups, onClose }: Upd
     );
   }
 
-  const src = story.media_url ? mediaUrls.get(story.media_url) : undefined;
+  const src = story.media_url ? mediaUrls?.[story.media_url] : undefined;
   const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
     if (held) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -283,7 +284,7 @@ export default function UpdateStoryViewer({ initialGroup, groups, onClose }: Upd
             />
           ) : null}
           {story.media_type === 'none' || !story.media_url ? <div className="story-viewer-text">{story.content}</div> : null}
-          {story.media_url && (mediaState === 'error' || (mediaUrls.size > 0 && !src)) ? (
+          {story.media_url && (mediaState === 'error' || (mediaUrls && !src)) ? (
             <div className="story-viewer-unavailable">
               <p>This media is no longer available.</p>
               <button type="button" className="sinc-btn sinc-btn-secondary" onClick={(e) => { e.stopPropagation(); goNext(); }}>

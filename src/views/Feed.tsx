@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import PostCardInteractions from '../components/PostCardInteractions';
 import PostInsightsModal from '../components/PostInsightsModal';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
 import UpdatesStories, { UpdateGroup } from '../components/UpdatesStories';
@@ -516,27 +517,7 @@ export default function Feed({
                       postType={post.post_type}
                     />
 
-                    {/* Attached Link */}
-                    {(post.mediaUrl || post.media_url) && (post.mediaType === 'link' || post.media_type === 'link') && (
-                      <div className="post-attached-link-box">
-                        <LinkIcon size={14} className="text-blue" />
-                        <a href={(post.mediaUrl || post.media_url) ?? undefined} target="_blank" rel="noopener noreferrer">
-                          {post.mediaUrl || post.media_url}
-                        </a>
-                      </div>
-                    )}
-
-                    {/* Attached Code Snippet */}
-                    {(post.codeSnippet || (post as any).code_snippet) && (
-                      <div className="post-code-block">
-                        <div className="code-block-header">
-                          <span>{(post as any).codeLanguage || (post as any).code_language || 'code'}</span>
-                        </div>
-                        <pre>
-                          <code>{post.codeSnippet || (post as any).code_snippet}</code>
-                        </pre>
-                      </div>
-                    )}
+                    <PostExtras post={post} />
                   </div>
 
                   {/* Social Interactions: Likes, Comments, Share, Save (Batched initial data) */}

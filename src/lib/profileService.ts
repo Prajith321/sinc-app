@@ -864,49 +864,18 @@ export const isValidUrl = (urlString: string | null | undefined): boolean => {
 export const uploadProfilePhoto = async (
   file: File,
   userId: string,
-  photoType: string = 'avatar'
-): Promise<string | null> => {
-  if (!file || !userId) return null;
-
+  photoType: 'avatar' | 'professional' = 'avatar'
+): Promise<string> => {
   const rawExt = file.name ? file.name.split('.').pop()?.toLowerCase() : 'jpg';
   const ext = (rawExt && ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExt)) ? rawExt : 'jpg';
   const uniqueTag = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const folderName = photoType === 'professional' ? 'professional_photos' : 'avatars';
   const filePath = `${folderName}/${userId}/${uniqueTag}.${ext}`;
 
-  if (isSupabaseConfigured) {
-    const bucketsToTry = ['avatars', 'profile-photos', 'post-media'];
-    const clientToUse = supabase;
-
-    for (const bucket of bucketsToTry) {
-      try {
-        const { data, error } = await clientToUse.storage
-          .from(bucket)
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: true
-          });
-
-        if (!error && data) {
-          const { data: publicUrlData } = clientToUse.storage
-            .from(bucket)
-            .getPublicUrl(filePath);
-
-          if (publicUrlData?.publicUrl) {
-            return publicUrlData.publicUrl;
-          }
-        }
-      } catch (err) {
-        console.warn(`[ProfileService] Bucket '${bucket}' upload attempt notice:`, err);
-      }
-    }
+  const { error } = await supabase.storage.from('avatars').upload(filePath, file, { cacheControl: '3600' });
+  if (error) {
+    console.error('[ProfileService] Photo upload failed:', error);
+    throw new Error(/mime|type/i.test(error.message) ? 'Use a JPEG, PNG, WebP or GIF photo.' : 'The photo could not be uploaded. Check your connection and try again.');
   }
-
-  // Resilient fallback to persistent Data URL if storage bucket is not created or in mock mode
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
+  return supabase.storage.from('avatars').getPublicUrl(filePath).data.publicUrl;
 };

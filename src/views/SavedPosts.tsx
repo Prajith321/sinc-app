@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { getSavedPosts } from '../lib/savedPostsService';
 import { usePostSummaries } from '../lib/usePostSummaries';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import PostCardInteractions from '../components/PostCardInteractions';
 import { categoryLabel } from '@sinc/shared';
 import PostInsightsModal from '../components/PostInsightsModal';
@@ -415,6 +416,7 @@ export default function SavedPosts({
                     postType={post.post_type}
                     postId={post.id}
                   />
+                  <PostExtras post={post} />
                 </div>
 
                 {/* Social Interactions Bar (Like, Comment, Share, Save) */}

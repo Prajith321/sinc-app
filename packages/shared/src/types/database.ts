@@ -287,9 +287,9 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "attachments": NonNullable<Json>,"client_id": string | null,"content": string,"conversation_id": string,"created_at": string | null,"deleted_at": string | null,"edited_at": string | null,"forwarded": boolean,"id": string,"kind": string,"reply_to_id": string | null,"sender_id": string,"chat_message_json": Json | null
+                    "attachments": NonNullable<Json>,"client_id": string | null,"content": string,"conversation_id": string,"created_at": string | null,"deleted_at": string | null,"edited_at": string | null,"forwarded": boolean,"id": string,"kind": string,"reply_to_id": string | null,"sender_id": string
                   }
-                  ComputedFields: "chat_message_json"
+                  ComputedFields: never
                   Insert: {
                     "attachments"?: NonNullable<Json>,"client_id"?: string | null,"content": string,"conversation_id": string,"created_at"?: string | null,"deleted_at"?: string | null,"edited_at"?: string | null,"forwarded"?: boolean,"id"?: string,"kind"?: string,"reply_to_id"?: string | null,"sender_id": string
                   }
@@ -477,14 +477,14 @@ isOneToOne: false
                   ]
                 },"posts": {
                   Row: {
-                    "content": string,"created_at": string,"domain": string | null,"id": string,"image_url": string | null,"is_private": boolean,"post_type": string,"updated_at": string,"user_id": string,"video_url": string | null
+                    "code_language": string | null,"code_snippet": string | null,"content": string,"created_at": string,"domain": string | null,"id": string,"image_url": string | null,"is_private": boolean,"link_url": string | null,"post_type": string,"updated_at": string,"user_id": string,"video_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "content"?: string,"created_at"?: string,"domain"?: string | null,"id"?: string,"image_url"?: string | null,"is_private"?: boolean,"post_type"?: string,"updated_at"?: string,"user_id": string,"video_url"?: string | null
+                    "code_language"?: string | null,"code_snippet"?: string | null,"content"?: string,"created_at"?: string,"domain"?: string | null,"id"?: string,"image_url"?: string | null,"is_private"?: boolean,"link_url"?: string | null,"post_type"?: string,"updated_at"?: string,"user_id": string,"video_url"?: string | null
                   }
                   Update: {
-                    "content"?: string,"created_at"?: string,"domain"?: string | null,"id"?: string,"image_url"?: string | null,"is_private"?: boolean,"post_type"?: string,"updated_at"?: string,"user_id"?: string,"video_url"?: string | null
+                    "code_language"?: string | null,"code_snippet"?: string | null,"content"?: string,"created_at"?: string,"domain"?: string | null,"id"?: string,"image_url"?: string | null,"is_private"?: boolean,"link_url"?: string | null,"post_type"?: string,"updated_at"?: string,"user_id"?: string,"video_url"?: string | null
                   }
                   Relationships: [
                     {
@@ -934,6 +934,9 @@ isOneToOne: false
 "can_view_post":
 { Args: { "_post_id": string,"_viewer_id": string }; Returns: boolean
                            },
+"can_view_post_media":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
 "can_view_update_media":
 { Args: { "p_name": string }; Returns: boolean
                            },
@@ -944,7 +947,7 @@ isOneToOne: false
 { Args: { "_path": string }; Returns: boolean
                            },
 "chat_message_json":
-{ Args: { "m": Omit<Database["public"]['Tables']["messages"]['Row'], Database["public"]['Tables']["messages"]['ComputedFields']> }; Returns: Json
+{ Args: { "_viewer"?: string,"m": Omit<Database["public"]['Tables']["messages"]['Row'], Database["public"]['Tables']["messages"]['ComputedFields']> }; Returns: Json
                            },
 "clear_conversation":
 { Args: { "p_conversation_id": string }; Returns: undefined
@@ -1046,6 +1049,9 @@ isOneToOne: false
 "notify_conversation":
 { Args: { "_actor": string,"_conversation_id": string,"_event": string,"_payload": Json }; Returns: undefined
                            },
+"owns_profile_item":
+{ Args: { "_item_id": string,"_item_type": string }; Returns: boolean
+                           },
 "post_group_event":
 { Args: { "_conversation_id": string,"_text": string }; Returns: undefined
                            },
@@ -1055,14 +1061,23 @@ isOneToOne: false
 "purge_removed_content":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"push_to_send":
+{ Args: { "p_actor": string,"p_entity_id": string,"p_event_id": string,"p_recipients": (string)[],"p_type": string }; Returns: Json
+                           },
 "remove_group_member":
 { Args: { "p_conversation_id": string,"p_user_id": string }; Returns: undefined
                            },
 "rename_group":
 { Args: { "p_conversation_id": string,"p_name": string }; Returns: undefined
                            },
+"save_push_subscription":
+{ Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string,"p_user_agent": string }; Returns: undefined
+                           },
 "search_messages":
 { Args: { "p_conversation_id"?: string,"p_limit"?: number,"p_query": string }; Returns: Json
+                           },
+"send_typing":
+{ Args: { "p_conversation_id": string,"p_typing": boolean }; Returns: undefined
                            },
 "set_group_admin":
 { Args: { "p_admin": boolean,"p_conversation_id": string,"p_user_id": string }; Returns: undefined

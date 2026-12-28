@@ -31,6 +31,7 @@ import PostCardInteractions from '../components/PostCardInteractions';
 import { usePostSummaries } from '../lib/usePostSummaries';
 import PostInsightsModal from '../components/PostInsightsModal';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
 import { getUserProjects } from '../lib/projectService';
@@ -644,7 +645,6 @@ export default function Profile({
         domain: postDomain
       });
 
-      setIsPublishingPost(false);
       setShowCreatePostModal(false);
       setPostTitle('');
       setPostContent('');
@@ -656,8 +656,9 @@ export default function Profile({
       }
     } catch (err: any) {
       console.error('[Profile] Publish post error:', err);
-      setIsPublishingPost(false);
       toast.error(err.message || 'Failed to publish post.');
+    } finally {
+      setIsPublishingPost(false);
     }
   };
 
@@ -1001,6 +1002,7 @@ export default function Profile({
                             legacyVideoUrl={post.video_url}
                             postType={post.post_type}
                           />
+                          <PostExtras post={post} />
 
                           {/* Social Interactions */}
                           <PostCardInteractions post={post} initialSummary={summaries[post.id]} disableIndividualFetch />

@@ -22,6 +22,7 @@ import ProfileDomains from '../components/profile/ProfileDomains';
 import PostCardInteractions from '../components/PostCardInteractions';
 import { usePostSummaries } from '../lib/usePostSummaries';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
 
@@ -74,9 +75,9 @@ export default function ProfileDetails({
   const [followInfo, setFollowInfo] = useState<any>({ status: 'none', request: null });
   const [loadingAction, setLoadingAction] = useState(false);
   const [proPhotoError, setProPhotoError] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState(() => {
-    return (typeof window !== 'undefined' && localStorage.getItem(`sync_verification_req_${activeUserId}`)) || null;
-  });
+  // The database decides both; the page only shows the answers.
+  const [canView, setCanView] = useState(true);
+  const [verificationPending, setVerificationPending] = useState(false);
 
   // Collections
   const [projects, setProjects] = useState<any[]>([]);
@@ -119,7 +120,7 @@ export default function ProfileDetails({
         getAchievementsByUserId(activeUserId),
         getPostsByAuthor(activeUserId)
       ]);
-      const [privRes, dbProfile, sharedPlace] = await Promise.all([
+      const [privRes, dbProfile, sharedPlace, visible, pending] = await Promise.all([
         isSelf ? getUserPrivateDetails(activeUserId) : null,
         isSupabaseConfigured
           ? getProfileRow(activeUserId).catch((err) => {
@@ -127,8 +128,14 @@ export default function ProfileDetails({
               return null;
             })
           : null,
-        isSelf ? null : getProfileLocation(activeUserId)
+        isSelf ? null : getProfileLocation(activeUserId),
+        isSelf || !currentUser?.id ? null : supabase.rpc('can_view_user_content', { _viewer_id: currentUser.id, _author_id: activeUserId }),
+        isSelf ? supabase.from('verification_requests').select('id').eq('user_id', activeUserId).eq('status', 'pending').limit(1) : null
       ]);
+      if (visible?.error) console.warn('[ProfileDetails] Could not ask who may see this profile:', visible.error.message);
+      if (pending?.error) console.warn('[ProfileDetails] Could not read the verification request:', pending.error.message);
+      setCanView(visible?.data !== false);
+      setVerificationPending(!!pending?.data?.length);
       const privateDetails: any = privRes?.data || null;
       let baseProfile: any = targetUser || currentUser || {};
 
@@ -236,18 +243,16 @@ export default function ProfileDetails({
 
   const handleRequestVerification = async () => {
     if (!isSelf || !currentUser?.id) return;
-    setVerificationStatus('pending');
-    const { error } = await supabase
-      .from('profiles')
-      .update({ verification_requested_at: new Date().toISOString() })
-      .eq('id', currentUser.id);
-    if (error) {
-      console.warn('[ProfileDetails] Verification request not saved:', error.message);
-      setVerificationStatus(null);
+    setVerificationPending(true);
+    const { error } = await supabase.from('verification_requests').insert({ user_id: currentUser.id });
+    // 23505: a request is waiting already.
+    if (error && error.code !== '23505') {
+      console.error('[ProfileDetails] Verification request not saved:', error.message);
+      setVerificationPending(false);
       toast.error('Your verification request could not be sent. Please try again later.');
       return;
     }
-    localStorage.setItem(`sync_verification_req_${currentUser.id}`, 'pending');
+    toast.success('Request sent. The SINC team will look at your profile.');
   };
 
   const avatar = profileData?.avatarUrl || profileData?.avatar_url;
@@ -266,14 +271,6 @@ export default function ProfileDetails({
 
   // Determine if About section has content
   const hasAboutData = Boolean(bio.trim() || role || location);
-
-  // Profile visibility evaluation (everyone | verified_profile | followers_only)
-  const profileVisibility = profileData?.privacy_settings?.profile_visibility || 'everyone';
-  const isVerifiedViewer = Boolean(currentUser?.is_verified);
-  const isFollower = followInfo.status === 'accepted';
-  const canViewProfileContent = isSelf || profileVisibility === 'everyone' ||
-    (profileVisibility === 'verified_profile' && isVerifiedViewer) ||
-    (profileVisibility === 'followers_only' && isFollower);
 
   return (
     <div className="main-content">
@@ -441,7 +438,7 @@ export default function ProfileDetails({
                         <span>✓</span> Verified Profile
                       </span>
                     ) : isSelf ? (
-                      verificationStatus === 'pending' ? (
+                      verificationPending ? (
                         <span
                           style={{
                             fontSize: '11px',
@@ -635,7 +632,7 @@ export default function ProfileDetails({
             </div>
 
             {/* Conditional Content: Restricted Profile Notice vs Full Details */}
-            {!canViewProfileContent ? (
+            {!canView ? (
               <div
                 style={{
                   backgroundColor: 'var(--bg-card)',
@@ -652,12 +649,10 @@ export default function ProfileDetails({
               >
                 <div style={{ fontSize: '32px' }}>🔒</div>
                 <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                  Profile Details Restricted
+                  This profile is private
                 </h3>
                 <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-muted)', maxWidth: '440px', lineHeight: 1.5 }}>
-                  {profileVisibility === 'verified_profile'
-                    ? 'This profile is set to Verified Profile visibility. Only profiles verified by SINC Platform can view full details.'
-                    : 'This profile is set to Followers Only visibility. Only approved followers can view full details.'}
+                  Only approved followers can see the full profile and posts.
                 </p>
               </div>
             ) : (
@@ -1210,6 +1205,7 @@ export default function ProfileDetails({
                               legacyVideoUrl={post.video_url}
                               postType={post.post_type}
                             />
+                            <PostExtras post={post} />
 
                             <PostCardInteractions post={post} initialSummary={summaries[post.id]} disableIndividualFetch />
                           </div>

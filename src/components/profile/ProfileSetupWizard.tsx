@@ -3,7 +3,8 @@ import LocationSelector from './LocationSelector';
 import SkillMultiSelect from './SkillMultiSelect';
 import { validateLocationFields } from '../../lib/locationService';
 import { useUsernameCheck } from '../../lib/useUsernameCheck';
-import { calculateAge, saveStepProfile, uploadProfilePhoto, isValidUrl } from '../../lib/profileService';
+import { calculateAge, saveStepProfile, isValidUrl } from '../../lib/profileService';
+import { usePhotoUpload } from '../../lib/usePhotoUpload';
 import { DOMAINS } from '@sinc/shared';
 import { normalizePrivacySettings } from '../../lib/privacySettings';
 import { SKILL_OPTIONS } from '../../data/skillsData';
@@ -258,64 +259,15 @@ export default function ProfileSetupWizard({
 
   // Photo upload handler
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setErrors((prev) => ({ ...prev, photo: 'Photo size should be under 5MB' }));
-        return;
-      }
-      // Instant local preview
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAvatarUrl(reader.result as string);
-        setErrors((prev) => ({ ...prev, photo: null }));
-      };
-      reader.readAsDataURL(file);
-
-      // Persistent Supabase Storage upload
-      try {
-        const uploadedUrl = await uploadProfilePhoto(file, profileUser?.id, 'avatar');
-        if (uploadedUrl) {
-          setAvatarUrl(uploadedUrl);
-        }
-      } catch (err) {
-        console.warn('[ProfileSetupWizard] Avatar storage upload warning:', err);
-      }
-    }
-  };
+  const avatarUpload = usePhotoUpload(profileUser?.id, 'avatar', setAvatarUrl, (photo) => setErrors((prev) => ({ ...prev, photo })));
 
   // Professional Photo (separate from avatar)
   const [professionalPhotoUrl, setProfessionalPhotoUrl] = useState(
     profileUser?.professional_photo_url || ''
   );
   const professionalPhotoInputRef = useRef<HTMLInputElement | null>(null);
-  const handleProfessionalPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setErrors((prev) => ({ ...prev, professionalPhoto: 'Photo size should be under 5MB' }));
-        return;
-      }
-      // Instant local preview
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setProfessionalPhotoUrl(reader.result as string);
-        setErrors((prev) => ({ ...prev, professionalPhoto: null }));
-      };
-      reader.readAsDataURL(file);
-
-      // Persistent Supabase Storage upload
-      try {
-        const uploadedUrl = await uploadProfilePhoto(file, profileUser?.id, 'professional');
-        if (uploadedUrl) {
-          setProfessionalPhotoUrl(uploadedUrl);
-        }
-      } catch (err) {
-        console.warn('[ProfileSetupWizard] Professional photo storage upload warning:', err);
-      }
-    }
-  };
+  const professionalUpload = usePhotoUpload(profileUser?.id, 'professional', setProfessionalPhotoUrl, (professionalPhoto) => setErrors((prev) => ({ ...prev, professionalPhoto })));
+  const uploading = avatarUpload.uploading || professionalUpload.uploading;
 
   // ----------------------------------------------------
   // STEP 2: LOCATION
@@ -1217,7 +1169,7 @@ export default function ProfileSetupWizard({
                   <input
                     type="file"
                     ref={fileInputRef}
-                    onChange={handlePhotoUpload}
+                    onChange={avatarUpload.onChange}
                     accept="image/*"
                     style={{ display: 'none' }}
                   />
@@ -1303,7 +1255,7 @@ export default function ProfileSetupWizard({
                   <input
                     type="file"
                     ref={professionalPhotoInputRef}
-                    onChange={handleProfessionalPhotoUpload}
+                    onChange={professionalUpload.onChange}
                     accept="image/*"
                     style={{ display: 'none' }}
                   />
@@ -2831,7 +2783,7 @@ export default function ProfileSetupWizard({
           <button
             type="button"
             onClick={handleBack}
-            disabled={isSaving || isStepSaving}
+            disabled={isSaving || isStepSaving || uploading}
             style={{
               padding: '11px 22px',
               borderRadius: '12px',
@@ -2878,7 +2830,7 @@ export default function ProfileSetupWizard({
                 <button
                   type="button"
                   onClick={handleSkip}
-                  disabled={isStepSaving || isSaving}
+                  disabled={isStepSaving || isSaving || uploading}
                   style={{
                     padding: '11px 18px',
                     borderRadius: '12px',
@@ -2899,7 +2851,7 @@ export default function ProfileSetupWizard({
               <button
                 type="button"
                 onClick={() => handleSaveStep(false)}
-                disabled={isStepSaving || isSaving}
+                disabled={isStepSaving || isSaving || uploading}
                 style={{
                   padding: '11px 20px',
                   borderRadius: '12px',
@@ -2920,7 +2872,7 @@ export default function ProfileSetupWizard({
                 type="button"
                 className="wizard-continue-btn"
                 onClick={() => handleSaveStep(true)}
-                disabled={isStepSaving || isSaving}
+                disabled={isStepSaving || isSaving || uploading}
                 style={{
                   padding: '11px 24px',
                   borderRadius: '12px',
@@ -2943,7 +2895,7 @@ export default function ProfileSetupWizard({
             <button
               type="button"
               onClick={handleCompleteProfile}
-              disabled={isSaving}
+              disabled={isSaving || uploading}
               style={{
                 padding: '12px 30px',
                 borderRadius: '12px',

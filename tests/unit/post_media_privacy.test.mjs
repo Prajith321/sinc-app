@@ -2,12 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  extractPostMediaPath,
-  getCachedSignedPostMediaUrl,
-  setCachedSignedPostMediaUrl,
-  clearSignedPostMediaCache,
-} from '../../src/lib/postMediaUrl.ts';
+import { registerHooks } from 'node:module';
+
+// The shared code leaves out ".ts" in its imports, which Node does not add by itself.
+registerHooks({ resolve: (name, context, next) => next(/^\.\.?\/.*[^s]$/.test(name) && !/\.[a-z]+$/.test(name) ? `${name}.ts` : name, context) });
+const { extractPostMediaPath, postMediaSigner } = await import('../../packages/shared/src/postMedia.ts');
 
 test('extractPostMediaPath extracts storage path from plain path and legacy public URLs', () => {
   assert.equal(
@@ -31,14 +30,21 @@ test('extractPostMediaPath extracts storage path from plain path and legacy publ
   assert.equal(extractPostMediaPath(null), null);
 });
 
-test('signed URL cache returns valid entries and expires before TTL', () => {
-  clearSignedPostMediaCache();
-  const now = 1_000_000;
-  setCachedSignedPostMediaUrl('posts/u1/p1/a.jpg', 'https://signed.example/a.jpg', 3600, now);
+test('a signed address leads back to the same path, and anything outside the bucket is left alone', () => {
+  assert.equal(extractPostMediaPath('https://x.supabase.co/storage/v1/object/sign/post-media/posts/u/p/a%20b.jpg?token=t'), 'posts/u/p/a b.jpg');
+  assert.equal(extractPostMediaPath('https://evil.example/post-media/posts/u/p/a.jpg'), null);
+  assert.equal(extractPostMediaPath('javascript:alert(1)'), null);
+});
 
-  assert.equal(getCachedSignedPostMediaUrl('posts/u1/p1/a.jpg', now + 60_000), 'https://signed.example/a.jpg');
-  // Within 5-minute refresh buffer before 3600s expiry
-  assert.equal(getCachedSignedPostMediaUrl('posts/u1/p1/a.jpg', now + 3400 * 1000), null);
+test('files on one screen are signed together, for an hour, and one the member may not see gives null', async () => {
+  const calls = [];
+  const sign = postMediaSigner({ storage: { from: (bucket) => ({ createSignedUrls: async (paths, seconds) => {
+    calls.push({ bucket, paths, seconds });
+    return { data: paths.map((path) => (path.includes('hidden') ? { path: null, signedUrl: '', error: 'Either the object does not exist or you do not have access to it' } : { path, signedUrl: `https://signed/${path}` })), error: null };
+  } }) } });
+  const [a, b, hidden] = await Promise.all([sign('posts/u/p/a.jpg'), sign('posts/u/p/b.jpg'), sign('posts/u/p/hidden.jpg')]);
+  assert.deepEqual([a, b, hidden], ['https://signed/posts/u/p/a.jpg', 'https://signed/posts/u/p/b.jpg', null]);
+  assert.deepEqual(calls, [{ bucket: 'post-media', paths: ['posts/u/p/a.jpg', 'posts/u/p/b.jpg', 'posts/u/p/hidden.jpg'], seconds: 3600 }]);
 });
 
 test('post-media migration enforces private bucket and can_view_post RLS', () => {

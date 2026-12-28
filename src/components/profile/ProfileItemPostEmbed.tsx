@@ -1,7 +1,8 @@
 import React from 'react';
+import type { ProfileItemRef } from '../../lib/profileItemPostService';
 
 export interface ProfileItemPostEmbedProps {
-  itemRef?: any;
+  itemRef?: ProfileItemRef | null;
 }
 
 export default function ProfileItemPostEmbed({ itemRef }: ProfileItemPostEmbedProps) {

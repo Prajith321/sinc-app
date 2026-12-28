@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { batchLoader } from '../../packages/shared/src/batch.ts';
-import { pushMessage } from '../../packages/shared/src/messaging/model.ts';
+import { messagePush } from '../../packages/shared/src/messaging/model.ts';
 
 const [a, b, c, gone] = [1, 2, 3, 4].map((n) => `7f7c2f5e-3f0b-4c52-9a43-0d3f3a1f8a1${n}`);
 
@@ -37,81 +37,73 @@ const member = (id) => ({ id, name: id, username: id, avatar_url: null, headline
 const conversation = (type, ids) => ({ id: 'c1', type, name: type === 'group' ? 'Team' : null, members: ids.map(member) });
 const message = { id: 'm1', client_id: null, conversation_id: 'c1', sender_id: 'me', sender: null, kind: 'text', content: 'hi', attachments: [], forwarded: false, created_at: '2026-12-27T10:00:00Z', edited_at: null, deleted_at: null, reply_to: null, reactions: [] };
 
-test('a group message is one push request; the old server still gets one per member', async () => {
-  const run = async (type, ids, accepts) => {
-    const one = [];
-    const group = [];
-    await pushMessage('me', message, conversation(type, ids), (n) => one.push(n.recipientId), async (n) => { group.push(n.recipientIds); return accepts; });
-    return { one, group };
-  };
-  assert.deepEqual(await run('group', ['me', 'a', 'b'], true), { one: [], group: [['a', 'b']] });
-  assert.deepEqual(await run('group', ['me', 'a', 'b'], false), { one: ['a', 'b'], group: [['a', 'b']] });
-  assert.deepEqual(await run('direct', ['me', 'a'], true), { one: ['a'], group: [] });
+test('a message is one push request that names everyone else, and no text', () => {
+  const push = (type, ids) => messagePush('me', message, conversation(type, ids));
+  const event = { type: 'message', entityType: 'conversation', entityId: 'c1', eventId: 'm1' };
+  assert.deepEqual(push('group', ['me', 'a', 'b']), { ...event, recipientIds: ['a', 'b'] });
+  assert.deepEqual(push('direct', ['me', 'a']), { ...event, recipientIds: ['a'] });
 });
 
 /** Loads the push function with a stand-in database, push service and server. */
-async function pushFunction(tables) {
+async function pushFunction(plan, deliver = async () => {}) {
   const source = await readFile(new URL('../../supabase/functions/send-web-push/index.ts', import.meta.url), 'utf8');
   const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText.replace(/^import .*$/gm, '');
-  const queries = [];
-  const sent = [];
+  const seen = { asked: [], sent: [], switchedOff: [] };
   let handler;
-  const from = (table) => {
-    const filters = [];
-    const query = {
-      select: () => query,
-      eq: (k, v) => { filters.push((r) => r[k] === v); return query; },
-      in: (k, v) => { filters.push((r) => v.includes(r[k])); return query; },
-      gt: (k, v) => { filters.push((r) => r[k] > v); return query; },
-      then: (done) => { queries.push(table); return Promise.resolve({ data: (tables[table] ?? []).filter((r) => filters.every((f) => f(r))), error: null }).then(done); },
-    };
-    return query;
-  };
   new Function('serve', 'createClient', 'webpush', 'Deno', js)(
     (h) => { handler = h; },
-    () => ({ from, auth: { getUser: async () => ({ data: { user: { id: 'me' } }, error: null }) } }),
-    { setVapidDetails() {}, sendNotification: async (s) => { sent.push(s.endpoint); } },
+    () => ({
+      auth: { getUser: async (token) => (token === 'x' ? { data: { user: { id: ME } }, error: null } : { data: { user: null }, error: { message: 'no' } }) },
+      rpc: async (name, args) => { seen.asked.push([name, args]); return { data: plan, error: null }; },
+      from: (table) => ({ update: (values) => ({ in: async (_, ids) => { seen.switchedOff.push([table, values, ids]); return { error: null }; } }) }),
+    }),
+    { setVapidDetails() {}, sendNotification: async (s, payload) => { await deliver(s); seen.sent.push([s.endpoint, JSON.parse(payload)]); } },
     { env: { get: () => 'set' } },
   );
-  const call = async (body) => {
-    queries.length = 0;
-    sent.length = 0;
-    const res = await handler(new Request('http://localhost/', { method: 'POST', headers: { Authorization: 'Bearer x' }, body: JSON.stringify(body) }));
-    return { status: res.status, body: await res.json(), queries: [...queries], sent: [...sent].sort() };
+  return async (body, token = 'x') => {
+    Object.values(seen).forEach((list) => { list.length = 0; });
+    const res = await handler(new Request('http://localhost/', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }));
+    return { status: res.status, body: await res.json(), ...seen };
   };
-  return call;
 }
 
-const people = ['a', 'b', 'muted', 'off', 'stranger'];
-const tables = {
-  conversation_members: ['me', 'a', 'b', 'muted', 'off'].map((user_id) => ({ conversation_id: 'c1', user_id })),
-  user_private_details: [{ user_id: 'off', notification_preferences: { direct_messages: false } }],
-  conversation_settings: [{ conversation_id: 'c1', user_id: 'muted', muted_until: '2999-01-01T00:00:00.000Z' }],
-  push_subscriptions: people.map((user_id) => ({ id: user_id, user_id, endpoint: user_id, is_active: true })),
-};
+const ME = '00000000-0000-4000-8000-000000000001';
+const A = '00000000-0000-4000-8000-00000000000a';
+const B = '00000000-0000-4000-8000-00000000000b';
+const subscription = (id, host = 'fcm.googleapis.com') => ({ id, endpoint: `https://${host}/${id}`, p256dh: 'k', auth: 'a' });
 
-test('push function: a group takes four queries and skips strangers, muted chats and switched-off members', async () => {
-  const call = await pushFunction(tables);
-  const res = await call({ recipientIds: people, type: 'message', entityId: 'c1' });
-  assert.equal(res.status, 200);
-  assert.deepEqual(res.sent, ['a', 'b']);
-  assert.equal(res.queries.length, 4);
+test('push function: the database decides who is told and what it says; the request cannot', async () => {
+  const call = await pushFunction({ title: 'Ana', body: 'Hello', url: '/messages/c1', subscriptions: [subscription('one'), subscription('two', 'web.push.apple.com')] });
+  const res = await call({ recipientIds: [A, B, A], type: 'message', entityId: 'c1', eventId: 'm1', title: 'Fake', body: 'Fake', url: 'https://evil.example' });
+  assert.deepEqual([res.status, res.body], [200, { success: true, delivered: 2 }]);
+  assert.deepEqual(res.asked, [['push_to_send', { p_actor: ME, p_type: 'message', p_entity_id: 'c1', p_event_id: 'm1', p_recipients: [A, B] }]]);
+  assert.deepEqual(res.sent.map(([, payload]) => [payload.title, payload.body, payload.data.url]), Array(2).fill(['Ana', 'Hello', '/messages/c1']));
 });
 
-test('push function: lists are only for messages, and a member outside the conversation gets nothing', async () => {
-  const call = await pushFunction(tables);
-  assert.equal((await call({ recipientIds: ['a'], type: 'post_like' })).status, 400);
-  assert.equal((await call({ recipientIds: Array(51).fill('a'), type: 'message', entityId: 'c1' })).status, 400);
-  assert.equal((await call({ recipientIds: ['a', 'me'], type: 'message', entityId: 'c1' })).status, 400);
-  assert.equal((await call({ recipientIds: [], type: 'message', entityId: 'c1' })).status, 400);
-  const refused = await call({ recipientIds: ['stranger'], type: 'message', entityId: 'c1' });
-  assert.deepEqual([refused.status, refused.sent], [403, []]);
+test('push function: an address that is not a browser push service is never called', async () => {
+  const bad = ['127.0.0.1', 'evil.example', 'fcm.googleapis.com.evil.example', 'evilfcm.googleapis.com'].map((host, i) => subscription(`bad${i}`, host));
+  const call = await pushFunction({ title: 't', body: 'b', url: '/', subscriptions: [...bad, { ...subscription('plain'), endpoint: 'http://fcm.googleapis.com/x' }] });
+  const res = await call({ recipientId: A, type: 'post_like', entityId: 'p' });
+  assert.deepEqual([res.status, res.body.delivered, res.sent], [200, 0, []]);
 });
 
-test('push function: one recipient works as before', async () => {
-  const call = await pushFunction(tables);
-  assert.deepEqual((await call({ recipientId: 'a', type: 'message', entityId: 'c1' })).sent, ['a']);
-  assert.equal((await call({ recipientId: 'stranger', type: 'message', entityId: 'c1' })).status, 403);
-  assert.deepEqual((await call({ recipientId: 'stranger', type: 'post_like', entityId: 'p' })).sent, ['stranger']);
-  assert.equal((await call({ type: 'post_like' })).status, 400);
+test('push function: refuses strangers, bad lists and events that did not happen', async () => {
+  const call = await pushFunction({ refused: 'Nothing like this happened' });
+  assert.equal((await call({ recipientId: A, type: 'post_like' }, 'other')).status, 401);
+  for (const body of [{ recipientIds: [A], type: 'post_like' }, { recipientIds: Array(51).fill(A), type: 'message' }, { recipientIds: [], type: 'message' }, { recipientId: 'a', type: 'post_like' }, { type: 'post_like' }]) {
+    const res = await call(body);
+    assert.deepEqual([res.status, res.asked], [400, []]);
+  }
+  const res = await call({ recipientId: A, type: 'post_like', entityId: 'p' });
+  assert.deepEqual([res.status, res.sent], [403, []]);
+});
+
+test('push function: a browser that is gone is switched off, a passing failure is not', async () => {
+  const call = await pushFunction({ title: 't', body: 'b', url: '/', subscriptions: [subscription('gone'), subscription('busy'), subscription('fine')] }, async (s) => {
+    const statusCode = { gone: 410, busy: 503 }[s.id ?? s.endpoint.split('/').pop()];
+    if (statusCode) throw Object.assign(new Error('failed'), { statusCode });
+  });
+  const res = await call({ recipientId: A, type: 'post_like', entityId: 'p' });
+  assert.equal(res.body.delivered, 1);
+  assert.deepEqual(res.switchedOff, [['push_subscriptions', { is_active: false }, ['gone']]]);
 });

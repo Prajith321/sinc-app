@@ -3,7 +3,8 @@
  * shapes as the website's services (src/lib/postService.ts, src/messaging/*), so a user
  * sees identical data on web, Android and iOS.
  */
-import { batchLoader, getCategoryMatchValues, searchTerm } from '@sinc/shared';
+import { useQuery } from '@tanstack/react-query';
+import { batchLoader, extractPostMediaPath, getCategoryMatchValues, POST_MEDIA_URL_SECONDS, postMediaSigner, searchTerm } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
 
 export interface Author {
@@ -19,6 +20,8 @@ export interface FeedPost {
   user_id: string;
   content: string;
   image_url: string | null;
+  link_url: string | null;
+  code_snippet: string | null;
   domain: string | null;
   created_at: string;
   author: Author | null;
@@ -30,22 +33,38 @@ export interface FeedPost {
 
 const PAGE_SIZE = 20;
 const AUTHOR = 'author:profiles!posts_user_id_fkey(id, name, username, role, avatar_url)';
-const POST_COLUMNS = `id, user_id, content, image_url, domain, created_at, ${AUTHOR}, post_likes(count), post_comments(count)` as const;
+const POST_COLUMNS = `id, user_id, content, image_url, link_url, code_snippet, domain, created_at, ${AUTHOR}, post_likes(count), post_comments(count)` as const;
 
-/** `image_url` holds a URL, or (legacy rows) a JSON array of media objects. Return the first image URL. */
+/** `image_url` holds a path or address, or for several pictures a JSON array of media objects. Returns the first picture. */
 export function firstImage(imageUrl: string | null): string | null {
   if (!imageUrl) return null;
   const v = imageUrl.trim();
   if (v.startsWith('[')) {
     try {
-      const arr = JSON.parse(v) as ({ url?: string; type?: string } | string)[];
-      const first = arr.find((m) => (typeof m === 'string' ? true : !m.type || m.type.startsWith('image')));
-      return typeof first === 'string' ? first : first?.url ?? null;
+      const arr = JSON.parse(v) as { media_url?: string; media_type?: string }[];
+      return arr.find((m) => m.media_type !== 'video')?.media_url ?? null;
     } catch {
       return null;
     }
   }
-  return /^https?:\/\//.test(v) ? v : null;
+  return v;
+}
+
+const signPostMedia = postMediaSigner(supabase);
+
+/** The address to show a post's picture under. Uploaded pictures are private, so theirs works for an hour. */
+export function usePostImage(imageUrl: string | null): string | null {
+  const image = firstImage(imageUrl);
+  const path = extractPostMediaPath(image);
+  const { data } = useQuery({
+    queryKey: ['post-media', path],
+    queryFn: () => signPostMedia(path!),
+    enabled: !!path,
+    staleTime: (POST_MEDIA_URL_SECONDS - 300) * 1000,
+    gcTime: (POST_MEDIA_URL_SECONDS - 300) * 1000,
+  });
+  if (path) return data ?? null;
+  return image && /^https?:\/\//.test(image) ? image : null;
 }
 
 export async function fetchFeed(params: { userId: string; category: string; before?: string }): Promise<FeedPost[]> {
