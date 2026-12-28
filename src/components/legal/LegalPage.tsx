@@ -1,9 +1,17 @@
 import React from 'react';
 import Link from 'next/link';
 import BrandLogo from '../brand/BrandLogo';
+import { LEGAL_CATEGORIES, LEGAL_DOCUMENTS } from '@/lib/legal/documents';
 
-/** Shared shell for public, server-rendered legal pages (no auth, no client JS). */
-export default function LegalPage({ title, updated, children }: { title: string; updated: string; children: React.ReactNode }) {
+interface LegalPageProps {
+  title: string;
+  updated: string;
+  activeSlug?: string;
+  children: React.ReactNode;
+}
+
+/** Shared shell for public, server-rendered Legal & Policies Center pages (no auth, no client JS). */
+export default function LegalPage({ title, updated, activeSlug, children }: LegalPageProps) {
   return (
     <div className="sinc-legal">
       <header className="sinc-legal-header">
@@ -11,16 +19,59 @@ export default function LegalPage({ title, updated, children }: { title: string;
           <BrandLogo variant="lockup" size={32} alt="" />
         </Link>
         <nav aria-label="Legal">
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
+          <Link href="/privacy-policy">Privacy</Link>
+          <Link href="/terms-of-service">Terms</Link>
           <Link href="/child-safety">Child safety</Link>
+          <Link href="/grievance-policy">Grievance</Link>
         </nav>
       </header>
-      <main id="sinc-main-content" className="sinc-legal-body">
-        <h1>{title}</h1>
-        <p className="sinc-legal-updated">Last updated {updated}</p>
-        {children}
-      </main>
+
+      <div className="sinc-legal-center">
+        <aside className="sinc-legal-sidebar" aria-label="Legal & Policies navigation">
+          {LEGAL_CATEGORIES.map((category) => {
+            const docs = LEGAL_DOCUMENTS.filter((d) => d.category === category);
+            return (
+              <div key={category}>
+                <p className="sinc-legal-sidebar-title">{category}</p>
+                <ul>
+                  {docs.map((doc) => (
+                    <li key={doc.slug}>
+                      <Link
+                        href={doc.href}
+                        aria-current={activeSlug === doc.slug ? 'page' : undefined}
+                      >
+                        {doc.shortTitle}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </aside>
+
+        <main id="sinc-main-content" className="sinc-legal-body">
+          <details className="sinc-legal-mobile-nav">
+            <summary>Legal &amp; Policies Menu</summary>
+            <ul>
+              {LEGAL_DOCUMENTS.map((doc) => (
+                <li key={doc.slug}>
+                  <Link
+                    href={doc.href}
+                    aria-current={activeSlug === doc.slug ? 'page' : undefined}
+                  >
+                    {doc.shortTitle}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </details>
+
+          <h1>{title}</h1>
+          <p className="sinc-legal-updated">Last updated {updated}</p>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

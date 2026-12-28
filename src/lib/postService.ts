@@ -167,13 +167,7 @@ export const uploadPostMediaFile = async (
       return null;
     }
 
-    const { data: publicUrlData } = clientToUse.storage
-      .from('post-media')
-      .getPublicUrl(filePath);
-
-    const publicUrl = publicUrlData?.publicUrl || null;
-    console.log('Resolved media URL:', publicUrl);
-    return publicUrl;
+    return filePath;
   } catch (e) {
     console.warn('[PostService] Storage upload exception:', e);
     return null;
