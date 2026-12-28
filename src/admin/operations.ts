@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getOAuthRedirectUrl } from '@/lib/authConfig';
 
 interface StoredFile {
   bucket: string;
@@ -27,7 +28,7 @@ async function removeFiles(service: SupabaseClient, files: StoredFile[]): Promis
 }
 
 /** Each kind can safely run again after it stopped half way. */
-export async function performOperation(service: SupabaseClient, work: Work): Promise<void> {
+export async function performOperation(service: SupabaseClient, work: Work, origin: string): Promise<void> {
   switch (work.kind) {
     case 'reset_authenticator': {
       const { data, error } = await service.auth.admin.mfa.listFactors({ userId: work.target_id });
@@ -57,6 +58,20 @@ export async function performOperation(service: SupabaseClient, work: Work): Pro
       check('message receipts', (await service.from('message_status').delete().eq('user_id', work.target_id)).error);
       const { error: deleteError } = await service.auth.admin.deleteUser(work.target_id);
       if (deleteError?.status !== 404) check('delete account', deleteError);
+      return;
+    }
+    // The same emails members can ask for themselves, to the address their account has.
+    case 'send_password_reset':
+    case 'send_confirmation': {
+      const { data, error } = await service.auth.admin.getUserById(work.target_id);
+      check('read account', error);
+      const email = data.user?.email;
+      if (!email) throw new Error('no email address');
+      const back = getOAuthRedirectUrl(origin);
+      const sent = work.kind === 'send_password_reset'
+        ? await service.auth.resetPasswordForEmail(email, { redirectTo: back })
+        : await service.auth.resend({ type: 'signup', email, options: { emailRedirectTo: back } });
+      check('send email', sent.error);
       return;
     }
     default:

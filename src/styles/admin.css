@@ -1,6 +1,9 @@
 /* The team's own area at /admin. Loaded only there; everything else comes from the SINC tokens. */
 
 /* ---------- Frame ---------- */
+/* The tablet layout frames the member app; this area runs edge to edge. */
+body:has(.adm) { padding: 0; }
+.adm a.sinc-btn { text-decoration: none; }
 .adm { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; background: var(--sinc-bg-app); color: var(--sinc-text-primary); font: var(--sinc-text-body); }
 .adm-side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 24px; padding: 20px 12px 12px; background: var(--sinc-bg-surface); border-right: 1px solid var(--sinc-border-subtle); }
 .adm-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; min-height: 36px; color: inherit; text-decoration: none; border-radius: var(--sinc-radius-sm); }
@@ -114,6 +117,54 @@
 .adm-word-row strong { overflow-wrap: anywhere; }
 .adm-count-line { margin-bottom: 8px; }
 
+/* ---------- Members ---------- */
+.adm-person-link { color: inherit; text-decoration: none; border-radius: var(--sinc-radius-sm); }
+.adm-person-link:hover strong { text-decoration: underline; }
+.adm-search { max-width: 520px; margin-bottom: 24px; }
+.adm-search .sinc-field { margin: 0; }
+.adm-search .sinc-input { min-height: 48px; }
+.adm-member-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 150px 18px; align-items: center; gap: 16px; padding-block: 12px; color: inherit; text-decoration: none; transition: background-color 120ms ease; }
+.adm-member-row > svg { color: var(--sinc-text-muted); }
+.adm-member-row:hover, .adm-member-report:hover { background: var(--sinc-bg-card-hover); }
+.adm :is(.adm-member-row, .adm-member-report):focus-visible { outline-offset: -2px; }
+.adm-back.is-shown { display: inline-flex; margin: -8px 0 8px; }
+.adm-member-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 24px; }
+.adm-member-head :is(img, .adm-initial) { width: 64px; height: 64px; }
+.adm-member-head .adm-initial, .adm-member-head strong { font: var(--sinc-text-title2); }
+.adm-member { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; align-items: start; }
+.adm-member-main { display: grid; gap: 32px; min-width: 0; }
+.adm-member-main .adm-note { margin: 0; }
+.adm-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px 24px; margin: 0; }
+.adm-facts dt, .adm-week dt { font: var(--sinc-text-footnote); color: var(--sinc-text-muted); }
+.adm-facts dd { margin: 2px 0 0; font: var(--sinc-text-body-strong); overflow-wrap: anywhere; }
+.adm-member-report { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: inherit; text-decoration: none; }
+.adm-member-report .adm-small { flex: 1; min-width: 160px; }
+.adm-member-actions { position: sticky; top: 32px; display: grid; gap: 24px; }
+.adm-member-actions > div { display: grid; gap: 8px; }
+.adm-member-actions h3 { margin: 0; }
+.adm-member-actions .sinc-btn { min-height: 44px; }
+
+/* ---------- Overview: the 24 hours in which SINC answers a report ---------- */
+.adm-overview { display: grid; gap: 40px; }
+.adm-overview .adm-head { margin: 0; }
+.adm-overview p { margin-top: 0; }
+.adm-day h2 { margin: 0; font: var(--sinc-text-title2); letter-spacing: var(--sinc-tracking-title2, normal); }
+.adm-day-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 24px; }
+.adm-day-head p { margin: 4px 0 0; color: var(--sinc-text-secondary); }
+.adm-day-line { display: grid; grid-template-columns: 1fr 1fr 1fr 88px; gap: 8px 0; font: var(--sinc-text-footnote); color: var(--sinc-text-muted); }
+.adm-day-hours { grid-column: 1 / 4; height: 96px; display: grid; grid-template-columns: repeat(24, 1fr); align-items: end; gap: 3px; border-bottom: 2px solid var(--sinc-border-strong); }
+.adm-day-hours span { border-radius: 3px 3px 0 0; background: var(--sinc-brand); }
+.adm-day-late { display: grid; place-items: center; margin-left: 8px; border-radius: var(--sinc-radius-md); background: var(--sinc-bg-surface-secondary); font: var(--sinc-text-title1); color: var(--sinc-text-muted); }
+.adm-day.is-late .adm-day-late { background: var(--sinc-danger-surface); color: var(--sinc-danger); }
+.adm-day-line > span:nth-of-type(2) { text-align: center; }
+.adm-day-line > span:nth-of-type(3) { text-align: right; }
+.adm-day-line > span:nth-of-type(4) { text-align: center; padding-left: 8px; }
+.adm-day-owner { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font: var(--sinc-text-body-strong); color: var(--sinc-brand); }
+.adm-week { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; border-block: 1px solid var(--sinc-border); }
+.adm-week > div { padding: 16px 20px 16px 0; }
+.adm-week > div + div { padding-left: 20px; border-left: 1px solid var(--sinc-border-subtle); }
+.adm-week dd { margin: 4px 0 0; font: var(--sinc-text-title2); }
+
 /* ---------- Before the area opens: code, set-up ---------- */
 .adm-center { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--sinc-bg-app); color: var(--sinc-text-primary); font: var(--sinc-text-body); }
 .adm-door { width: min(400px, 100%); display: grid; gap: 14px; }
@@ -145,6 +196,16 @@ form .adm-wide { margin-top: 16px; }
   .adm-back { display: inline-flex; width: fit-content; }
 }
 @media (max-width: 800px) {
+  .adm-member { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .adm-member-actions { position: static; }
+  .adm-member-row { grid-template-columns: minmax(0, 1fr) 18px; gap: 4px 12px; }
+  .adm-member-row > .adm-row-tags:empty { display: none; }
+  .adm-member-row > .adm-row-tags, .adm-member-row > .adm-small { grid-column: 1; padding-left: 48px; }
+  .adm-member-row > svg { grid-column: 2; grid-row: 1; }
+  .adm-week { grid-template-columns: repeat(2, 1fr); border-bottom: 0; }
+  .adm-week > div { border-bottom: 1px solid var(--sinc-border-subtle); }
+  .adm-week > div:nth-child(3) { padding-left: 0; border-left: 0; }
+  .adm-day-hours { gap: 2px; }
   .adm { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .adm-side { position: static; height: auto; flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--sinc-border-subtle); }
   .adm-me { padding: 0; border: 0; }

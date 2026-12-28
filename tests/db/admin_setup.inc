@@ -18,6 +18,7 @@ set local session_replication_role = replica;
 delete from public.team_members;
 delete from public.admin_log;
 delete from public.admin_operations;
+delete from public.removed_content;
 set local session_replication_role = origin;
 insert into public.team_members (user_id, role, status, accepted_at, authenticator_verified_at, setup_expires_at, revoked_at)
  select id, case name when 'owner2' then 'owner' when 'moderator2' then 'moderator' when 'revoked' then 'moderator' when 'expired' then 'moderator' else name end,

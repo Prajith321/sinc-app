@@ -118,3 +118,43 @@ export interface WordList {
   total: number;
   items: { term: string; category: WordCategory }[];
 }
+
+export interface MemberLine extends Person {
+  created_at: string;
+  suspended: boolean;
+}
+export interface Member {
+  person: Person;
+  created_at: string;
+  email_confirmed: boolean;
+  /** Null for roles that may not see it. */
+  email: string | null;
+  is_private: boolean;
+  is_verified: boolean;
+  /** Null for a private account. */
+  profile: { role: string | null; bio: string | null; domains: string[] | null; links: string[] } | null;
+  suspension: Suspension | null;
+  warnings: number;
+  suspensions: number;
+  /** Null for support. */
+  history: HistoryEntry[] | null;
+  reports: { target_type: ReportTargetType; target_id: string; at: string; reports: number; reasons: ReportReason[]; state: ReportState }[] | null;
+}
+
+export interface Dashboard {
+  new_members: number;
+  active_members: number;
+  posts: number;
+  suspended: number;
+  /** Null for support. */
+  reports: { waiting: number; late: number; owner: number; line: { target_type: ReportTargetType; target_id: string; at: string }[] } | null;
+}
+export interface OpenOperation {
+  id: string;
+  kind: string;
+  target_username: string | null;
+  reason: string | null;
+  status: 'waiting' | 'running' | 'failed';
+  attempts: number;
+  created_at: string;
+}

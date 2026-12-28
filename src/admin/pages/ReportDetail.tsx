@@ -121,7 +121,9 @@ export function ReportDetail({ type, id, back, onDecided }: { type: string; id: 
 
       <div className="adm-content">
         <div className="adm-spread">
-          <Person username={r.person?.username ?? null} name={r.person?.name} avatarUrl={r.target_type === 'profile' ? null : r.person?.avatar_url} />
+          {r.person
+            ? <Link className="adm-person-link" href={`/admin/members/${r.person.id}`}><Person username={r.person.username} name={r.person.name} avatarUrl={r.target_type === 'profile' ? null : r.person.avatar_url} /></Link>
+            : <Person username={null} />}
           {r.content && <time className="adm-small" dateTime={r.content.created_at}>{formatDateTime(r.content.created_at)}</time>}
         </div>
         {r.content ? (

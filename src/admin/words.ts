@@ -27,6 +27,18 @@ export const ACTION_NAME: Record<string, string> = {
   block_login: 'Blocked the login',
   unblock_login: 'Unblocked the login',
   delete_account: 'Deleted an account',
+  send_password_reset: 'Sent a password reset email',
+  send_confirmation: 'Sent a confirmation email',
+};
+/** The same server work while it is still to be done. */
+export const WORK_NAME: Record<string, string> = {
+  reset_authenticator: 'Reset the authenticator',
+  delete_files: 'Delete the files',
+  block_login: 'Block the login',
+  unblock_login: 'Unblock the login',
+  delete_account: 'Delete the account',
+  send_password_reset: 'Send the password reset email',
+  send_confirmation: 'Send the confirmation email',
 };
 export const actionName = (action: string) => ACTION_NAME[action] ?? action.replaceAll('_', ' ');
 

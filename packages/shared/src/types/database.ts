@@ -850,6 +850,9 @@ isOneToOne: false
 "admin_confirm_authenticator":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"admin_dashboard":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "admin_decide_report":
 { Args: { "p_days"?: number,"p_decision": string,"p_id": string,"p_reason": string,"p_remove"?: boolean,"p_type": string }; Returns: Json
                            },
@@ -867,6 +870,12 @@ isOneToOne: false
                            },
 "admin_lift_suspension":
 { Args: { "p_reason": string,"p_user_id": string }; Returns: Json
+                           },
+"admin_member":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
+"admin_members":
+{ Args: { "p_before"?: string,"p_before_id"?: string,"p_search"?: string }; Returns: Json
                            },
 "admin_open_file":
 { Args: { "p_id": string,"p_n": number,"p_type": string }; Returns: Json
@@ -897,6 +906,9 @@ isOneToOne: false
                            },
 "admin_reset_authenticator":
 { Args: { "p_reason": string,"p_user_id": string }; Returns: Json
+                           },
+"admin_send_email":
+{ Args: { "p_kind": string,"p_reason": string,"p_user_id": string }; Returns: Json
                            },
 "admin_session":
 { Args: Record<PropertyKey, never>; Returns: Json

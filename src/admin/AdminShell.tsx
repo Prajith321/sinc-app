@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Flag, History, LogOut, MessageSquareOff, Moon, Sun, UsersRound, type LucideIcon } from 'lucide-react';
+import { Flag, Gauge, History, LogOut, MessageSquareOff, Moon, Search, Sun, UsersRound, type LucideIcon } from 'lucide-react';
 import BrandLogo from '@/components/brand/BrandLogo';
 import { useTheme } from '@/context/ThemeContext';
 import { adminCall, adminKey } from './api';
@@ -14,7 +14,9 @@ import { Person } from './ui';
 import { ROLE_NAME } from './words';
 
 const SECTIONS: { href: string; label: string; short?: string; icon: LucideIcon; needs: string }[] = [
+  { href: '/admin', label: 'Overview', icon: Gauge, needs: 'view_dashboard' },
   { href: '/admin/reports', label: 'Reports', icon: Flag, needs: 'view_passed_reports' },
+  { href: '/admin/members', label: 'Members', icon: Search, needs: 'search_members' },
   { href: '/admin/words', label: 'Blocked words', short: 'Words', icon: MessageSquareOff, needs: 'manage_words' },
   { href: '/admin/team', label: 'Team', icon: UsersRound, needs: 'view_team' },
   { href: '/admin/activity', label: 'Activity log', short: 'Activity', icon: History, needs: 'view_log' },

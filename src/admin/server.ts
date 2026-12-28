@@ -25,6 +25,8 @@ export const refuse = (refusal: AdminRefusal): Response => answer(refusal, STATU
 
 export interface AdminCaller {
   userId: string;
+  /** The address of this website, for links in emails. */
+  origin: string;
   /** Acts as the person themselves: the database decides what they may do. */
   db: SupabaseClient;
 }
@@ -52,6 +54,7 @@ export async function getCaller(req: Request, needsCode: boolean): Promise<Admin
   const requestId = z.uuid().safeParse(req.headers.get('x-request-id'));
   return {
     userId: auth.userId,
+    origin: new URL(req.url).origin,
     db: createClient(url, key, {
       global: { headers: { Authorization: `Bearer ${auth.token}`, ...(requestId.success && { 'x-request-id': requestId.data }) } },
       auth: { persistSession: false, autoRefreshToken: false },
@@ -89,7 +92,7 @@ async function runOperation(caller: AdminCaller, id: string): Promise<AdminRefus
   let problem: string | null = workError ? `work ${workError.code}` : null;
   if (!problem) {
     try {
-      await performOperation(service, work);
+      await performOperation(service, work, caller.origin);
     } catch (error) {
       problem = error instanceof Error ? error.message : 'unknown';
     }

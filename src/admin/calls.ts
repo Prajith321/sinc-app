@@ -33,6 +33,11 @@ export const ADMIN_CALLS = {
   'remove-team-member': { fn: 'admin_remove_team_member', input: z.object({ p_user_id: id, p_reason: reason }) },
   'reset-authenticator': { fn: 'admin_reset_authenticator', input: z.object({ p_user_id: id, p_reason: reason }) },
 
+  dashboard: { fn: 'admin_dashboard', input: z.object({}) },
+  members: { fn: 'admin_members', input: z.object({ p_search: optionalText(120), p_before: optionalDate, p_before_id: id.nullish() }) },
+  member: { fn: 'admin_member', input: z.object({ p_user_id: id }) },
+  'send-email': { fn: 'admin_send_email', input: z.object({ p_user_id: id, p_kind: z.enum(['send_password_reset', 'send_confirmation'], 'Choose which email to send'), p_reason: reason }) },
+
   reports: { fn: 'admin_reports', input: z.object({ p_tab: z.enum(['waiting', 'owner', 'completed']), p_before: optionalDate, p_before_id: id.nullish() }) },
   report: { fn: 'admin_report', input: z.object({ p_type: contentType, p_id: id }) },
   'open-file': { fn: 'admin_open_file', input: z.object({ p_type: contentType, p_id: id, p_n: z.number().int().min(0).max(100) }) },

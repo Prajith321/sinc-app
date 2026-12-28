@@ -7,7 +7,7 @@ import type { Person } from './types';
 import { ActionDialog, SelectField } from './ui';
 import { TYPE_NAME } from './words';
 
-export type Measure = 'no_violation' | 'remove_content' | 'warn_member' | 'suspend_member' | 'ban_member' | 'delete_account' | 'ask_owner' | 'lift_suspension';
+export type Measure = 'no_violation' | 'remove_content' | 'warn_member' | 'suspend_member' | 'ban_member' | 'delete_account' | 'ask_owner' | 'pass_to_moderator' | 'lift_suspension' | 'send_password_reset' | 'send_confirmation';
 
 /** The report a decision belongs to. Without one, the measure is taken from the member's page. */
 export interface ReportRef {
@@ -39,10 +39,20 @@ function OpenMeasureDialog({ measure, person, report, onClose, onDone }: { measu
         call="lift-suspension" input={(p_reason) => ({ p_user_id: person!.id, p_reason })} reason={INTERNAL} success="Suspension lifted" />
     );
   }
-  if (measure === 'ask_owner' && !report) {
+  if (measure === 'send_password_reset' || measure === 'send_confirmation') {
+    const reset = measure === 'send_password_reset';
     return (
-      <ActionDialog {...shared} title={`Ask an owner about ${who}`} description="It appears in the owner's list with your name and note." confirm="Ask an owner"
-        call="raise-report" input={(p_note) => ({ p_user_id: person!.id, p_reason: about, p_note })} reason={INTERNAL} success="Sent to the owners">
+      <ActionDialog {...shared} title={reset ? `Send ${who} a password reset email` : `Send ${who} a new confirmation email`}
+        description={`It goes to the email address of their account. ${reset ? 'Only they can open the link and choose a new password.' : 'Only they can open the link and confirm the address.'}`}
+        confirm="Send email" call="send-email" input={(p_reason) => ({ p_user_id: person!.id, p_kind: measure, p_reason })} reason={INTERNAL} success="Email sent" />
+    );
+  }
+  if (measure === 'pass_to_moderator' || (measure === 'ask_owner' && !report)) {
+    const pass = measure === 'pass_to_moderator';
+    return (
+      <ActionDialog {...shared} title={pass ? `Pass ${who} to a moderator` : `Ask an owner about ${who}`}
+        description={pass ? 'It appears in the moderators\' list with your name and note. You see here when it is decided.' : 'It appears in the owner\'s list with your name and note.'} confirm={pass ? 'Pass on' : 'Ask an owner'}
+        call="raise-report" input={(p_note) => ({ p_user_id: person!.id, p_reason: about, p_note })} reason={INTERNAL} success={pass ? 'Passed to the moderators' : 'Sent to the owners'}>
         <SelectField label="What it is about" value={about} onChange={(v) => setAbout(v as ReportReason)}>
           {REPORT_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </SelectField>

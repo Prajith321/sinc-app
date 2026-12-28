@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
+import { OverviewPage } from '@/admin/pages/OverviewPage';
 
-export default function AdminPage() {
-  redirect('/admin/activity');
+export default function Page() {
+  return <OverviewPage />;
 }
