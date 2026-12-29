@@ -138,6 +138,12 @@ eas submit --profile production --platform ios     # TestFlight [owner approval]
 
 ### Preview APK on a Windows computer, without an Expo account
 
+Build from a copy of the project in a very short folder, such as `E:\s`. In a longer one the build can stop after more
+than ten minutes with `ninja: error: mkdir(...): No such file or directory`: Windows allows 260 characters in a path,
+and the build repeats the folder's own path inside it. `E:\sinc app\sinc-app` was too long. The setting in step 1 does
+not help here, because it covers the app but not the libraries. The copy needs its own `.env` and `npm ci`, in the root
+folder and in `apps/mobile`.
+
 `npx expo prebuild --platform android` creates the git-ignored `android/` folder. It also changes the
 scripts in `package.json`; undo that part. Then:
 
@@ -150,6 +156,9 @@ scripts in `package.json`; undo that part. Then:
    Guard ignores `compliance-waivers.txt` when an AI tool starts a build.
 
 The result is signed with the public Android debug key. It is for testers only and cannot go to Google Play.
+
+Version 1.2.0 (code 3) was built this way from `a8b0554`. It is published as the pre-release
+[android-preview-3](https://github.com/sivakumarelango10-art/sinc-app/releases/tag/android-preview-3).
 
 See `MOBILE-RELEASE-CHECKLIST.md` before the first submission.
 
