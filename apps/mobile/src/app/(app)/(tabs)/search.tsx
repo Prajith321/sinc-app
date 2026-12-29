@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useTabBarSpace } from '@/components/TabBar';
 import { SearchField } from '@/components/SearchField';
 import { AppText, Avatar, Button, Divider, EmptyState, EnterItem, ErrorState, PressableScale, RowSkeleton } from '@/components/ui';
 import { fetchNewMembers, searchProfiles, type Author } from '@/features/api';
@@ -52,6 +53,7 @@ function PersonRow({ item, index }: { item: Author; index: number }) {
 
 export default function Search() {
   const t = useTheme();
+  const barSpace = useTabBarSpace();
   const { user } = useAuth();
   const [term, setTerm] = useState('');
   const debounced = useDebounced(term.trim(), 300);
@@ -77,7 +79,7 @@ export default function Search() {
           keyExtractor={(p) => p.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          contentContainerStyle={{ ...contentFrame, flexGrow: 1, paddingBottom: t.space[6] }}
+          contentContainerStyle={{ ...contentFrame, flexGrow: 1, paddingBottom: barSpace }}
           ItemSeparatorComponent={() => <Divider inset={74} />}
           ListHeaderComponent={
             <AppText variant="overline" tone="muted" style={{ paddingHorizontal: t.space[4], paddingTop: t.space[2], paddingBottom: t.space[1] }}>

@@ -10,6 +10,7 @@ import {
 import { ConversationAvatar, deleteChatBody, Highlight, matchesTitle, statusLabel, Ticks } from '@/components/chat/parts';
 import { ActionList, Confirm, Sheet, useSheet } from '@/components/chat/Sheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useTabBarSpace } from '@/components/TabBar';
 import { SearchField } from '@/components/SearchField';
 import { AppText, Avatar, Button, Chip, EmptyState, ErrorState, IconButton, PressableScale, RowSkeleton } from '@/components/ui';
 import { useAttempt, useChat, useConnection, useConversations, useConversationSettings, useDebounced } from '@/hooks/useChat';
@@ -99,6 +100,7 @@ const ChatLine = memo(function ChatLine({ chat: c, me, query, onMenu }: { chat: 
 
 export default function Messages() {
   const t = useTheme();
+  const barSpace = useTabBarSpace();
   const { me, client } = useChat();
   const { query: list, conversations } = useConversations();
   const connection = useConnection();
@@ -186,7 +188,7 @@ export default function Messages() {
           keyExtractor={(i) => `${i.type}-${i.key}`}
           renderItem={renderItem}
           refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={t.c.brandBright} />}
-          contentContainerStyle={{ ...contentFrame, flexGrow: 1, paddingBottom: t.space[6] }}
+          contentContainerStyle={{ ...contentFrame, flexGrow: 1, paddingBottom: barSpace }}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           ListFooterComponent={

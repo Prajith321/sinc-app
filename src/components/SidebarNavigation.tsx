@@ -7,7 +7,6 @@ import {
   Bell,
   Search,
   Bookmark,
-  User,
   Settings,
   Plus,
   LogOut,
@@ -58,9 +57,9 @@ export default function SidebarNavigation({
     { id: 'notifications', label: 'Notifications', icon: Bell, badge: fmtBadge(unreadNotificationsCount) },
     { id: 'search', label: 'Search', icon: Search },
   ];
+  // Your profile opens from your name and photo at the bottom of the menu.
   const secondary = [
     { id: 'saved', label: 'Saved', icon: Bookmark },
-    { id: 'profile', label: 'Profile', icon: User },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 

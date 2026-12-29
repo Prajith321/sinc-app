@@ -1172,12 +1172,7 @@ function AppContent() {
     <div className={`sinc-app-shell${isDirectChatOpen ? ' has-open-chat' : ''}`}>
       {/* Top Header Bar */}
       <TopHeader
-        activeTab={activeTab}
         onSelectTab={handleTabChange}
-        currentUser={user}
-        currentProfile={user}
-        unreadNotificationsCount={unreadNotificationsCount}
-        unreadMessagesCount={unreadMessagesCount}
         onSearchSubmit={(query) => {
           setActiveTab('search');
           pushRoute({ tab: 'search' });
@@ -1188,7 +1183,6 @@ function AppContent() {
         }}
         onToggleSidebar={handleToggleLeftSidebar}
         isSidebarOpen={isLeftSidebarOpen}
-        onLogout={logout}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 

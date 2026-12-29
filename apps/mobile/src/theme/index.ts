@@ -55,6 +55,10 @@ function nativeExtras(name: ThemeName) {
     glow: dark ? 'rgba(77, 140, 245, 0.18)' : 'rgba(31, 107, 240, 0.14)',
     /** Frosted tab bar / header background. */
     chrome: dark ? 'rgba(16, 22, 31, 0.96)' : 'rgba(255, 255, 255, 0.96)',
+    /** Floating bottom bar: the same colours as the website's (--fill-bottom-nav and friends in src/index.css). */
+    floatBar: dark
+      ? { fill: c.bgSurface, border: 'rgba(40, 120, 255, 0.32)', item: c.textMuted, active: c.brandBright, tile: c.brandSurface, indicator: c.brandBright, shadow: '0px 8px 32px rgba(0, 0, 0, 0.65), 0px 0px 16px rgba(40, 120, 255, 0.1)' }
+      : { fill: '#DBEAFF', border: '#96BEED', item: c.brandHover, active: '#1D4ED8', tile: '#FFFFFF', indicator: '#2563EB', shadow: '0px 6px 24px rgba(37, 99, 235, 0.18), 0px 2px 8px rgba(0, 0, 0, 0.06)' },
     /** Skeleton placeholder fill. */
     skeleton: dark ? '#1A2230' : '#E6ECF5',
     /** Muted tones for initials avatars, so different people are told apart at a glance. */

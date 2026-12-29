@@ -88,7 +88,7 @@ function HeaderSkeleton() {
   );
 }
 
-export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: string; coverActions?: React.ReactNode; topInset?: number }) {
+export function ProfileView({ userId, coverActions, topInset = 0, bottomSpace }: { userId: string; coverActions?: React.ReactNode; topInset?: number; bottomSpace?: number }) {
   const t = useTheme();
   const { user } = useAuth();
   const isMe = user?.id === userId;
@@ -265,7 +265,7 @@ export function ProfileView({ userId, coverActions, topInset = 0 }: { userId: st
           tintColor={t.c.brandBright}
         />
       }
-      contentContainerStyle={{ paddingBottom: t.space[8] }}
+      contentContainerStyle={{ paddingBottom: bottomSpace ?? t.space[8] }}
       ListHeaderComponent={header}
       renderItem={({ item, index }) => (
         <View style={{ ...contentFrame, paddingHorizontal: t.space[4], paddingBottom: t.space[3] }}>

@@ -248,10 +248,8 @@ async function runAuthWelcomeFlowVerification() {
     // =========================================================================
     console.log('\n--- TEST 5: Sign-Out Transition ---');
     const startT5 = Date.now();
-    // Click header user menu trigger, then click logout
-    await page1.click('#header-user-menu-btn');
-    await page1.waitForSelector('.logout-item', { timeout: 3000 });
-    await page1.click('.logout-item');
+    // Sign out is at the bottom of the side menu
+    await page1.click('.sidebar-logout-btn');
 
     await page1.waitForSelector('.login-page, input#email', { timeout: 10000 });
     const t5SignOutMs = Date.now() - startT5;
