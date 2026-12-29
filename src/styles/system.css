@@ -654,3 +654,21 @@
   .sinc-app-shell .domain-card-v2:hover,
   .sinc-app-shell .sidebar-create-post-btn:hover { transform: none; }
 }
+
+/* The verified badge next to a name, and the member's own verification */
+.verified-badge { display: inline-block; flex: none; vertical-align: -0.15em; }
+.sinc-app-shell .verification-card { display: grid; gap: var(--space-4); margin-bottom: var(--space-4); }
+.sinc-app-shell .verification-card.is-loading { min-height: 132px; }
+.sinc-app-shell .verification-card .completion-progress-track { margin: var(--space-2) 0 0 !important; }
+.sinc-app-shell .verification-card .completion-caption { margin: 0; max-width: 68ch; }
+.sinc-app-shell .verification-card form { display: grid; gap: var(--space-3); justify-items: start; }
+.sinc-app-shell .verification-card form .sinc-field { width: 100%; margin: 0; }
+.sinc-app-shell .verification-card .sinc-btn { min-height: 44px; }
+.sinc-app-shell .verification-progress { font: 500 13px/1.45 var(--sinc-font-sans); color: var(--sinc-text-secondary); font-variant-numeric: tabular-nums; }
+.sinc-app-shell .verification-message { margin: 0; padding: var(--space-3) var(--space-4); border-radius: 12px; background: var(--sinc-bg-surface-secondary, var(--bg-surface-secondary)); }
+.sinc-app-shell .verification-message figcaption { font: 600 13px/1.45 var(--sinc-font-sans); color: var(--sinc-text-secondary); }
+.sinc-app-shell .verification-message blockquote { margin: 2px 0 0; font: var(--sinc-text-body); color: var(--sinc-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
+.sinc-app-shell .verification-check { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 24px; font: 500 14px/1.45 var(--sinc-font-sans); color: var(--sinc-text-primary); cursor: pointer; }
+.sinc-app-shell .verification-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--sinc-brand); }
+.sinc-app-shell .verification-check small { display: block; font: 500 13px/1.45 var(--sinc-font-sans); color: var(--sinc-text-muted); }
+.sinc-app-shell .incomplete-sec-pill.is-text { cursor: default; border-style: solid !important; }

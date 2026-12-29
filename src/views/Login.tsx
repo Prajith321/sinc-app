@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { BRAND } from '@sinc/shared';
 import { useAuth } from '../context/AuthContext';
+import AuthLayout, { AuthPhoto } from '../components/AuthLayout';
 import AuthInput from '../components/AuthInput';
 import PasswordInput from '../components/PasswordInput';
 import AuthButton from '../components/AuthButton';
 import GoogleSignInButton from '../components/GoogleSignInButton';
-import BrandLogo from '../components/brand/BrandLogo';
-import DomainGlyph from '../components/common/DomainGlyph';
 
 export default function Login() {
   const { login, signInWithGoogle, oauthError, clearOauthError, navigateAuth } = useAuth();
@@ -84,97 +82,72 @@ export default function Login() {
   const displayedError = generalError || oauthError;
 
   return (
-    <div className="login-page">
-      <section className="login-story" aria-label={`About ${BRAND.name}`}>
-        <BrandLogo size={44} variant="lockup" />
-        <p className="login-headline">{BRAND.tagline}</p>
-        {/* Decorative: the photos are generated, not SINC members. */}
-        <div className="login-collage" aria-hidden="true">
-          <div className="login-photos">
-            <figure className="login-photo login-photo--left">
-              <img src="/images/login/studio.webp" alt="" width={640} height={853} loading="lazy" decoding="sync" draggable={false} />
-              <span className="login-chip"><DomainGlyph iconType="design" />Design</span>
-            </figure>
-            <figure className="login-photo login-photo--right">
-              <img src="/images/login/campus.webp" alt="" width={640} height={853} loading="lazy" decoding="sync" draggable={false} />
-              <span className="login-chip"><DomainGlyph iconType="education" />Education</span>
-            </figure>
-            <figure className="login-photo login-photo--front">
-              <img src="/images/login/makerspace.webp" alt="" width={900} height={1200} loading="lazy" decoding="sync" draggable={false} />
-              <span className="login-chip"><DomainGlyph iconType="tech" />Tech</span>
-              <span className="login-message">I can help with the wiring</span>
-            </figure>
-          </div>
-        </div>
-      </section>
+    <AuthLayout
+      headline={BRAND.tagline}
+      picture={
+        <>
+          <AuthPhoto name="studio" size={[640, 853]} place="left" domain={{ icon: 'design', label: 'Design' }} />
+          <AuthPhoto name="campus" size={[640, 853]} place="right" domain={{ icon: 'education', label: 'Education' }} />
+          <AuthPhoto name="makerspace" size={[900, 1200]} place="front" domain={{ icon: 'tech', label: 'Tech' }} message="I can help with the wiring" />
+        </>
+      }
+      title={`Sign in to ${BRAND.name}`}
+    >
+      {accountDeleted && !displayedError && (
+        <div className="sinc-auth-notice" role="status">Your account and its data have been deleted.</div>
+      )}
+      {displayedError && <div className="auth-general-error auth-error-message" role="alert">{displayedError}</div>}
 
-      <section className="login-panel" aria-labelledby="login-title">
-        <div className="login-form-area">
-          <h1 className="login-title" id="login-title">Sign in to {BRAND.name}</h1>
+      <form onSubmit={handleSubmit} className="auth-form" noValidate>
+        <AuthInput
+          label="Email"
+          id="email"
+          type="email"
+          autoComplete="email"
+          placeholder="Enter your email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (errors.email) setErrors({ ...errors, email: '' });
+          }}
+          error={errors.email}
+        />
+        <PasswordInput
+          label="Password"
+          id="password"
+          autoComplete="current-password"
+          placeholder="Enter your password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.password) setErrors({ ...errors, password: '' });
+          }}
+          error={errors.password}
+        />
+        <AuthButton type="submit" isLoading={isLoading}>
+          Sign In
+        </AuthButton>
+      </form>
 
-          {accountDeleted && !displayedError && (
-            <div className="sinc-auth-notice" role="status">Your account and its data have been deleted.</div>
-          )}
-          {displayedError && <div className="auth-general-error auth-error-message" role="alert">{displayedError}</div>}
+      <div className="login-forgot">
+        <button type="button" className="auth-inline-link" onClick={() => navigateAuth('forgot-password')}>
+          Forgot password?
+        </button>
+      </div>
 
-          <form onSubmit={handleSubmit} className="auth-form" noValidate>
-            <AuthInput
-              label="Email"
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="Enter your email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (errors.email) setErrors({ ...errors, email: '' });
-              }}
-              error={errors.email}
-            />
-            <PasswordInput
-              label="Password"
-              id="password"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (errors.password) setErrors({ ...errors, password: '' });
-              }}
-              error={errors.password}
-            />
-            <AuthButton type="submit" isLoading={isLoading}>
-              Sign In
-            </AuthButton>
-          </form>
+      <div className="auth-divider">
+        <span>or</span>
+      </div>
 
-          <div className="login-forgot">
-            <button type="button" className="auth-inline-link" onClick={() => navigateAuth('forgot-password')}>
-              Forgot password?
-            </button>
-          </div>
-
-          <div className="auth-divider">
-            <span>or</span>
-          </div>
-
-          <GoogleSignInButton
-            onClick={handleGoogleSignIn}
-            isLoading={isGoogleLoading}
-            disabled={isLoading}
-            text="Continue with Google"
-          />
-          <button type="button" className="login-signup-btn" id="auth-switch-to-signup-btn" onClick={() => navigateAuth('signup')}>
-            Create new account
-          </button>
-        </div>
-
-        <nav className="login-legal" aria-label="Legal">
-          <Link href="/terms">Terms</Link>
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/child-safety">Child safety</Link>
-        </nav>
-      </section>
-    </div>
+      <GoogleSignInButton
+        onClick={handleGoogleSignIn}
+        isLoading={isGoogleLoading}
+        disabled={isLoading}
+        text="Continue with Google"
+      />
+      <button type="button" className="login-signup-btn" id="auth-switch-to-signup-btn" onClick={() => navigateAuth('signup')}>
+        Create new account
+      </button>
+    </AuthLayout>
   );
 }

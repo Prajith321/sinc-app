@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { LogOut, Search, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Search, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import Link from 'next/link';
 import BrandLogo from './brand/BrandLogo';
 
@@ -14,16 +14,13 @@ export interface TopHeaderProps {
   onSearchClick?: () => void;
   /** Opens the global command palette (⌘K). */
   onOpenCommandPalette?: () => void;
-  /** Shows a Sign out button. Only for screens without the side menu, such as profile setup. */
-  onSignOut?: () => void | Promise<void>;
 }
 
 export default function TopHeader({
   onSelectTab = () => {},
   onToggleSidebar = () => {},
   isSidebarOpen = false,
-  onOpenCommandPalette,
-  onSignOut
+  onOpenCommandPalette
 }: TopHeaderProps) {
   const [isMac, setIsMac] = useState(false);
   useEffect(() => {
@@ -79,12 +76,6 @@ export default function TopHeader({
         >
           <Search size={18} aria-hidden="true" />
         </button>
-        {onSignOut && (
-          <button type="button" className="profile-btn profile-secondary-btn" onClick={() => void onSignOut()}>
-            <LogOut size={15} aria-hidden="true" />
-            <span>Sign out</span>
-          </button>
-        )}
       </div>
     </header>
   );

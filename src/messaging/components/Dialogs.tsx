@@ -12,6 +12,7 @@ import { useToast } from '../../context/ToastContext';
 import { useChatContext } from '../ChatContext';
 import { useDebounced } from '../hooks/useChat';
 import ChatAvatar, { ConversationAvatar } from './ChatAvatar';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export function ConfirmDialog({ title, body, action, onConfirm, onClose }: { title: string; body: string; action: string; onConfirm: () => Promise<unknown>; onClose: () => void }) {
   const toast = useToast();
@@ -66,7 +67,7 @@ function PeoplePicker({ conversations, exclude = [], selected, onPick }: { conve
             <button key={p.id} type="button" className="chat-picker-row" onClick={() => onPick(p)} aria-pressed={on}>
               <ChatAvatar name={p.name || p.username || 'Member'} url={p.avatar_url} size={40} />
               <span className="chat-picker-text">
-                <strong>{p.name || p.username}</strong>
+                <strong>{p.name || p.username} <VerifiedBadge userId={p.id} size={14} /></strong>
                 {p.username && <span>@{p.username}</span>}
               </span>
               {on && <Check size={18} className="chat-picker-check" aria-hidden="true" />}
@@ -206,7 +207,7 @@ export function ForwardDialog({ message, conversations, onClose }: { message: Ch
               <button key={c.id} type="button" className="chat-picker-row" aria-pressed={on} onClick={() => setIds(on ? ids.filter((x) => x !== c.id) : [...ids, c.id])}>
                 <ConversationAvatar conversation={c} me={me} size={40} />
                 <span className="chat-picker-text">
-                  <strong>{conversationTitle(c, me)}</strong>
+                  <strong>{conversationTitle(c, me)} <VerifiedBadge userId={otherMember(c, me)?.id} size={14} /></strong>
                   {c.type === 'group' && <span><Users size={12} aria-hidden="true" /> {c.members.length} people</span>}
                 </span>
                 {on && <Check size={18} className="chat-picker-check" aria-hidden="true" />}

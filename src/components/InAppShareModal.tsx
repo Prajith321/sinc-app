@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { getAppProfiles, sharePost } from '../lib/postInteractionService';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface InAppShareModalProps {
   postId: string;
@@ -211,14 +212,14 @@ export default function InAppShareModal({ postId, postAuthorId, onClose, onShare
                       }}
                     >
                       {p.avatar_url || p.avatarUrl ? (
-                        <img src={p.avatar_url || p.avatarUrl} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <img src={p.avatar_url || p.avatarUrl} loading="lazy" decoding="async" alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
                         initials
                       )}
                     </div>
                     <div>
                       <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-main, #1e3860)' }}>
-                        {p.name}
+                        {p.name} <VerifiedBadge userId={p.id} size={14} />
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--text-muted, #7b98bd)' }}>
                         @{p.username || 'user'} • {p.role || 'Member'}

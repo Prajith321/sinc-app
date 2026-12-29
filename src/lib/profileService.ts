@@ -1,9 +1,11 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { isPrivateVisibility } from './privacySettings';
-import { saveProfileRow, toProfileColumns, unsavedNotice } from './profileFields';
+import { saveProfileRow, toProfileColumns, unsavedNotice, loadProfileFields } from './profileFields';
+import { cachedRead, forget } from './cachedRead';
 
 const profileListeners = new Set<() => void>();
 export const notifyProfileListeners = (): void => {
+  forget('profile', 'private-details', 'domains');
   profileListeners.forEach((fn) => {
     try {
       fn();
@@ -17,6 +19,14 @@ export const subscribeToProfileState = (fn: () => void): (() => boolean) => {
   profileListeners.add(fn);
   return () => profileListeners.delete(fn);
 };
+
+/** A member's public profile row, or null. Forgotten whenever a profile is saved. */
+export const getProfileRow = (userId: string): Promise<any | null> =>
+  cachedRead('profile', userId, async () => {
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+    if (error) throw error;
+    return data;
+  });
 
 // Local storage key helper
 const getStorageKey = (userId: string) => `sync_profile_ext_${userId}`;
@@ -35,132 +45,35 @@ export const getProfileStats = async (userId: string | null | undefined): Promis
     return { followersCount: 0, followingCount: 0, postsCount: 0 };
   }
 
-  let followersCount = 0;
-  let followingCount = 0;
-  let postsCount = 0;
+  if (!isSupabaseConfigured) return { followersCount: 0, followingCount: 0, postsCount: 0 };
 
-  if (isSupabaseConfigured) {
-    try {
-      // Followers count (people who follow this profile)
-      const { count: fCount, error: fErr } = await supabase
-        .from('follow_requests')
-        .select('id', { count: 'exact', head: true })
-        .eq('following_user_id', userId)
-        .eq('status', 'accepted');
+  const [follows, posts] = await Promise.all([
+    supabase.rpc('get_follow_counts', { p_user_id: userId }),
+    supabase.from('posts').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+  ]);
+  if (follows.error || posts.error) console.error('[ProfileService] getProfileStats error:', follows.error || posts.error);
 
-      if (!fErr && typeof fCount === 'number') {
-        followersCount = fCount;
-      }
-
-      // Following count (people this profile follows)
-      const { count: fgCount, error: fgErr } = await supabase
-        .from('follow_requests')
-        .select('id', { count: 'exact', head: true })
-        .eq('follower_user_id', userId)
-        .eq('status', 'accepted');
-
-      if (!fgErr && typeof fgCount === 'number') {
-        followingCount = fgCount;
-      }
-
-      // Posts count
-      const { count: pCount, error: pErr } = await supabase
-        .from('posts')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId);
-
-      if (!pErr && typeof pCount === 'number') {
-        postsCount = pCount;
-      }
-    } catch (err) {
-      console.error('[ProfileService] getProfileStats error:', err);
-    }
-  }
-
-  return { followersCount, followingCount, postsCount };
+  return {
+    followersCount: Number(follows.data?.[0]?.followers ?? 0),
+    followingCount: Number(follows.data?.[0]?.following ?? 0),
+    postsCount: posts.count ?? 0
+  };
 };
 
 // ============================================================
-// 2. GET FOLLOWERS LIST (REAL DATABASE PROFILES)
+// 2. FOLLOWERS AND FOLLOWING, WITH THEIR PROFILES, IN ONE REQUEST
+// follow_requests can be read only by the two people in it, so the lists of
+// other members come from get_follow_list, which applies privacy and blocks.
 // ============================================================
-export const getProfileFollowers = async (userId: string | null | undefined): Promise<any[]> => {
+const getFollowList = async (userId: string | null | undefined, kind: 'followers' | 'following'): Promise<any[]> => {
   if (!userId || !isSupabaseConfigured) return [];
-
-  try {
-    const { data: requests, error } = await supabase
-      .from('follow_requests')
-      .select('follower_user_id')
-      .eq('following_user_id', userId)
-      .eq('status', 'accepted');
-
-    if (error || !requests || requests.length === 0) return [];
-
-    const followerIds = requests.map((r: any) => r.follower_user_id).filter(Boolean);
-    if (followerIds.length === 0) return [];
-
-    const { data: profiles, error: pErr } = await supabase
-      .from('profiles')
-      .select('id, name, username, role, avatar_url, bio')
-      .in('id', followerIds);
-
-    if (!pErr && profiles) {
-      return profiles.map((p: any) => ({
-        id: p.id,
-        name: p.name || 'User',
-        username: p.username || 'user',
-        role: p.role || 'Member',
-        avatarUrl: p.avatar_url || null,
-        avatar_url: p.avatar_url || null,
-        bio: p.bio || ''
-      }));
-    }
-  } catch (err) {
-    console.error('[ProfileService] getProfileFollowers error:', err);
-  }
-
-  return [];
+  const { data, error } = await supabase.rpc('get_follow_list', { p_user_id: userId, p_kind: kind });
+  if (error) throw error;
+  return (data || []).map((p: any) => ({ ...p, avatarUrl: p.avatar_url }));
 };
 
-// ============================================================
-// 3. GET FOLLOWING LIST (REAL DATABASE PROFILES)
-// ============================================================
-export const getProfileFollowing = async (userId: string | null | undefined): Promise<any[]> => {
-  if (!userId || !isSupabaseConfigured) return [];
-
-  try {
-    const { data: requests, error } = await supabase
-      .from('follow_requests')
-      .select('following_user_id')
-      .eq('follower_user_id', userId)
-      .eq('status', 'accepted');
-
-    if (error || !requests || requests.length === 0) return [];
-
-    const followingIds = requests.map((r: any) => r.following_user_id).filter(Boolean);
-    if (followingIds.length === 0) return [];
-
-    const { data: profiles, error: pErr } = await supabase
-      .from('profiles')
-      .select('id, name, username, role, avatar_url, bio')
-      .in('id', followingIds);
-
-    if (!pErr && profiles) {
-      return profiles.map((p: any) => ({
-        id: p.id,
-        name: p.name || 'User',
-        username: p.username || 'user',
-        role: p.role || 'Member',
-        avatarUrl: p.avatar_url || null,
-        avatar_url: p.avatar_url || null,
-        bio: p.bio || ''
-      }));
-    }
-  } catch (err) {
-    console.error('[ProfileService] getProfileFollowing error:', err);
-  }
-
-  return [];
-};
+export const getProfileFollowers = (userId: string | null | undefined) => getFollowList(userId, 'followers');
+export const getProfileFollowing = (userId: string | null | undefined) => getFollowList(userId, 'following');
 
 export interface ProfileSectionsData {
   projects: any[];
@@ -398,83 +311,25 @@ export const calculateAge = (dobString: string | null | undefined): number | nul
 };
 
 // ============================================================
-// 7. CHECK USERNAME AVAILABILITY (REAL SUPABASE QUERY)
+// 7. USERNAMES (checked by the database, also before sign-in)
 // ============================================================
-export const checkUsernameAvailability = async (
-  username: string,
-  currentUserId: string | null = null
-): Promise<{ available: boolean; error?: string }> => {
-  if (!username) return { available: false, error: 'Username is required' };
-  const clean = username.trim().toLowerCase().replace(/^@/, '');
-  
-  if (clean.length < 3) {
-    return { available: false, error: 'Username must be at least 3 characters' };
-  }
-  if (!/^[a-z0-9_.-]+$/.test(clean)) {
-    return { available: false, error: 'Username can only contain letters, numbers, underscores, dashes, and dots' };
-  }
+/** False when someone else has it. Throws when the check could not be made: never assume a name is free. */
+export const isUsernameAvailable = async (username: string): Promise<boolean> => {
+  const { data, error } = await supabase.rpc('username_available', { p_username: username });
+  if (error) throw error;
+  return data === true;
+};
 
-  if (!isSupabaseConfigured) {
-    return { available: true };
-  }
-
-  try {
-    let query = supabase
-      .from('profiles')
-      .select('id, username')
-      .eq('username', clean);
-
-    if (currentUserId) {
-      query = query.neq('id', currentUserId);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      console.warn('[ProfileService] Username check error:', error);
-      return { available: true };
-    }
-
-    if (data && data.length > 0) {
-      return { available: false, error: 'Username already taken' };
-    }
-
-    return { available: true };
-  } catch (err) {
-    console.error('[ProfileService] checkUsernameAvailability error:', err);
-    return { available: true };
-  }
+/** A free username made from a full name. */
+export const suggestUsername = async (name: string): Promise<string> => {
+  const { data, error } = await supabase.rpc('suggest_username', { p_name: name });
+  if (error) throw error;
+  return data;
 };
 
 // ============================================================
 // 8. USER DOMAIN MEMBERSHIPS (user_domains table)
 // ============================================================
-export const getUserDomainMemberships = async (userId: string | null | undefined): Promise<string[]> => {
-  if (!userId) return [];
-  
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('user_domains')
-        .select('domain_id')
-        .eq('user_id', userId);
-
-      if (!error && data && data.length > 0) {
-        return data.map((d: any) => d.domain_id);
-      }
-    } catch (err) {
-      console.warn('[ProfileService] user_domains fetch error:', err);
-    }
-  }
-
-  // Fallback to localStorage or profile.domains
-  try {
-    const raw = localStorage.getItem(`sync_user_domains_${userId}`);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {}
-
-  return [];
-};
-
 export const setUserDomainMemberships = async (userId: string, domainIds: string[] = []): Promise<boolean> => {
   if (!userId) return false;
   const uniqueDomainIds = Array.from(new Set((domainIds || []).filter(Boolean)));
@@ -492,28 +347,17 @@ export const setUserDomainMemberships = async (userId: string, domainIds: string
 
     if (profErr) throw profErr;
 
-    // 2. Safely sync to user_domains table if it exists
-    try {
-      await supabase.from('user_domains').delete().eq('user_id', userId);
-      if (uniqueDomainIds.length > 0) {
-        const rows = uniqueDomainIds.map((domain_id) => ({
-          user_id: userId,
-          domain_id: domain_id
-        }));
-        await supabase.from('user_domains').insert(rows);
-      }
-    } catch (tableErr) {
-      // user_domains table is optional
+    // 2. Keep the user_domains rows in step
+    const cleared = await supabase.from('user_domains').delete().eq('user_id', userId);
+    if (cleared.error) throw cleared.error;
+    if (uniqueDomainIds.length > 0) {
+      const added = await supabase.from('user_domains').insert(uniqueDomainIds.map((domain_id) => ({ user_id: userId, domain_id })));
+      if (added.error) throw added.error;
     }
   } catch (err: any) {
     console.error('[ProfileService] setUserDomainMemberships error:', err?.message);
     throw new Error(err?.message || 'Failed to update domain preferences in database.');
   }
-
-  // 3. Update local read cache only on database success
-  try {
-    localStorage.setItem(`sync_user_domains_${userId}`, JSON.stringify(uniqueDomainIds));
-  } catch (e) {}
 
   notifyProfileListeners();
   return true;
@@ -545,11 +389,17 @@ export const getUserPrivateDetails = async (userId: string | null | undefined): 
       return { data: null, error: 'Unauthorized: Private details are only accessible to the account owner.', serverLoaded: false };
     }
 
-    const { data, error } = await supabase
-      .from('user_private_details')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
+    let data: any = null;
+    let error: any = null;
+    try {
+      data = await cachedRead('private-details', userId, async () => {
+        const res = await supabase.from('user_private_details').select('*').eq('user_id', userId).maybeSingle();
+        if (res.error) throw res.error;
+        return res.data;
+      });
+    } catch (e) {
+      error = e;
+    }
 
     if (error) {
       // Graceful fallback if table is not yet created in remote database
@@ -577,6 +427,17 @@ export const getUserPrivateDetails = async (userId: string | null | undefined): 
     console.error('[ProfileService] getUserPrivateDetails exception:', err);
     return { data: cached, error: err?.message, serverLoaded: false };
   }
+};
+
+/** Everything the member has saved so far, in the shape the profile forms expect. Owner only. */
+export const getSavedProfileForm = async (userId: string): Promise<Record<string, any>> => {
+  const [profile, own] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', userId).single(),
+    supabase.from('user_private_details').select('*').eq('user_id', userId).maybeSingle()
+  ]);
+  if (profile.error) throw profile.error;
+  if (own.error) throw own.error;
+  return { ...profile.data, ...own.data, ...loadProfileFields(profile.data, own.data) };
 };
 
 // Another member's location, or null when they don't share it with the viewer. The database decides.
@@ -740,6 +601,7 @@ export const upsertUserPrivateDetails = async (userId: string, privateData: any)
       };
     }
 
+    forget('private-details');
     // Update local read cache only on successful database write
     try {
       localStorage.setItem(localCacheKey, JSON.stringify(data || payload));
@@ -966,50 +828,18 @@ export const isValidUrl = (urlString: string | null | undefined): boolean => {
 export const uploadProfilePhoto = async (
   file: File,
   userId: string,
-  photoType: string = 'avatar'
-): Promise<string | null> => {
-  if (!file || !userId) return null;
-
+  photoType: 'avatar' | 'professional' = 'avatar'
+): Promise<string> => {
   const rawExt = file.name ? file.name.split('.').pop()?.toLowerCase() : 'jpg';
   const ext = (rawExt && ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExt)) ? rawExt : 'jpg';
   const uniqueTag = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const folderName = photoType === 'professional' ? 'professional_photos' : 'avatars';
   const filePath = `${folderName}/${userId}/${uniqueTag}.${ext}`;
 
-  if (isSupabaseConfigured) {
-    const bucketsToTry = ['avatars', 'profile-photos', 'post-media'];
-    const clientToUse = supabase;
-
-    for (const bucket of bucketsToTry) {
-      try {
-        const { data, error } = await clientToUse.storage
-          .from(bucket)
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: true
-          });
-
-        if (!error && data) {
-          const { data: publicUrlData } = clientToUse.storage
-            .from(bucket)
-            .getPublicUrl(filePath);
-
-          if (publicUrlData?.publicUrl) {
-            console.log(`[ProfileService] Photo uploaded successfully to bucket '${bucket}':`, publicUrlData.publicUrl);
-            return publicUrlData.publicUrl;
-          }
-        }
-      } catch (err) {
-        console.warn(`[ProfileService] Bucket '${bucket}' upload attempt notice:`, err);
-      }
-    }
+  const { error } = await supabase.storage.from('avatars').upload(filePath, file, { cacheControl: '3600' });
+  if (error) {
+    console.error('[ProfileService] Photo upload failed:', error);
+    throw new Error(/mime|type/i.test(error.message) ? 'Use a JPEG, PNG, WebP or GIF photo.' : 'The photo could not be uploaded. Check your connection and try again.');
   }
-
-  // Resilient fallback to persistent Data URL if storage bucket is not created or in mock mode
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
+  return supabase.storage.from('avatars').getPublicUrl(filePath).data.publicUrl;
 };

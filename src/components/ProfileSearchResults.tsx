@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { getFollowStatus, sendFollowRequest, respondToFollowRequest } from '../lib/socialService';
+import { getBatchFollowStatuses, sendFollowRequest, respondToFollowRequest } from '../lib/socialService';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface SearchProfileUser {
   id: string;
@@ -9,7 +11,6 @@ export interface SearchProfileUser {
   avatarUrl?: string;
   role?: string;
   profession?: string;
-  is_verified?: boolean;
   skills?: string[];
   [key: string]: any;
 }
@@ -26,51 +27,48 @@ export default function ProfileSearchResults({
   currentUserId
 }: ProfileSearchResultsProps) {
   const { user: currentUser } = useAuth();
+  const toast = useToast();
   const activeUserId = currentUser?.id || currentUserId;
 
   const [followStatuses, setFollowStatuses] = useState<Record<string, any>>({});
+  const userIds = users.map((u) => u.id).join(',');
 
   useEffect(() => {
     let isMounted = true;
-    async function loadStatuses() {
-      if (!activeUserId) return;
-      const statuses: Record<string, any> = {};
-      for (const targetUser of users) {
-        if (targetUser.id === activeUserId) {
-          statuses[targetUser.id] = { status: 'self' };
-        } else {
-          const res = await getFollowStatus(activeUserId, targetUser.id);
-          statuses[targetUser.id] = res;
-        }
-      }
-      if (isMounted) setFollowStatuses(statuses);
+    // The list can be a new array holding the same people, so ask only when the people change.
+    if (activeUserId && userIds) {
+      getBatchFollowStatuses(activeUserId, userIds.split(',')).then((statuses) => {
+        if (isMounted) setFollowStatuses(statuses);
+      });
     }
-    loadStatuses();
     return () => {
       isMounted = false;
     };
-  }, [users, activeUserId]);
+  }, [userIds, activeUserId]);
 
+  // Shown at once. If it could not be saved, the button goes back with a message.
   const handleFollowAction = async (e: React.MouseEvent, targetUser: SearchProfileUser) => {
     e.stopPropagation();
     if (!activeUserId) return;
     const currentInfo = followStatuses[targetUser.id] || { status: 'none' };
+    const show = (info: any) => setFollowStatuses((prev) => ({ ...prev, [targetUser.id]: info }));
 
     if (currentInfo.status === 'none') {
-      setFollowStatuses((prev) => ({
-        ...prev,
-        [targetUser.id]: { status: 'pending_sent' }
-      }));
+      show({ status: 'pending_sent' });
       const res = await sendFollowRequest(activeUserId, targetUser.id);
-      // Show what was really saved: put the button back if the request did not go through.
-      const saved = !res?.success ? currentInfo : res.status === 'accepted' ? { status: 'accepted' } : null;
-      if (saved) setFollowStatuses((prev) => ({ ...prev, [targetUser.id]: saved }));
+      if (!res?.success) {
+        show(currentInfo);
+        toast.error(res?.error || 'Could not send the follow request. Please try again.');
+      } else if (res.status === 'accepted') {
+        show({ status: 'accepted' });
+      }
     } else if (currentInfo.status === 'pending_received') {
-      setFollowStatuses((prev) => ({
-        ...prev,
-        [targetUser.id]: { status: 'accepted' }
-      }));
-      await respondToFollowRequest(currentInfo.request?.id, activeUserId, targetUser.id, 'accepted');
+      show({ ...currentInfo, status: 'accepted' });
+      const res = await respondToFollowRequest(currentInfo.request?.id, activeUserId, targetUser.id, 'accepted');
+      if (!res?.success) {
+        show(currentInfo);
+        toast.error(res?.error || 'Could not accept the follow request. Please try again.');
+      }
     }
   };
 
@@ -102,7 +100,7 @@ export default function ProfileSearchResults({
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', width: '100%' }}>
               <div className="profile-item-avatar">
                 {user.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={user.name} />
+                  <img src={user.avatarUrl} loading="lazy" decoding="async" alt={user.name} />
                 ) : (
                   <span>{initials}</span>
                 )}
@@ -110,15 +108,7 @@ export default function ProfileSearchResults({
               <div className="profile-item-info" style={{ flex: 1 }}>
                 <div className="profile-item-header">
                   <span className="profile-item-name">
-                    {user.name}
-                    {user.is_verified && (
-                      <span
-                        style={{ color: 'var(--text-link)', fontWeight: 800, fontSize: '13.5px', marginLeft: '5px' }}
-                        title="Verified Profile"
-                      >
-                        ✓
-                      </span>
-                    )}
+                    {user.name} <VerifiedBadge userId={user.id} />
                   </span>
                   <span className="profile-item-username">@{user.username || user.name.toLowerCase().replace(/\s+/g, '')}</span>
                 </div>

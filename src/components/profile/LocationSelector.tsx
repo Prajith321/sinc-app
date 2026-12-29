@@ -100,11 +100,9 @@ export default function LocationSelector({
   const notifyChange = (updated: NormalizedLocation) => {
     // Keep displayLocation updated
     updated.displayLocation = formatDisplayLocation({
-      area: updated.area,
       city: updated.city,
       state: updated.state,
-      country: updated.country,
-      placeName: updated.landmark || updated.area
+      country: updated.country
     });
 
     setLocationData(updated);

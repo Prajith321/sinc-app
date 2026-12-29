@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FEED_CATEGORIES, getCategoryMatchValues } from '../data/mockData';
 import { getPostsByDomain, getPostById, subscribeToPosts, FormattedPost } from '../lib/postService';
-import { getBatchPostInteractionSummaries, subscribeToFeedInteractions } from '../lib/postInteractionService';
+import { usePostSummaries } from '../lib/usePostSummaries';
 import { useAuth } from '../context/AuthContext';
 import PostCardInteractions from '../components/PostCardInteractions';
 import PostInsightsModal from '../components/PostInsightsModal';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
 import UpdatesStories, { UpdateGroup } from '../components/UpdatesStories';
@@ -26,6 +27,7 @@ import {
 import ReportDialog from '../components/moderation/ReportDialog';
 import { blockUser } from '../lib/blockService';
 import { showToastSuccess, showToastError } from '../context/ToastContext';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface FeedProps {
   selectedFeedCategory?: string;
@@ -74,7 +76,6 @@ export default function Feed({
 }: FeedProps) {
   const { user: currentUser } = useAuth();
   const [posts, setPosts] = useState<FormattedPost[]>([]);
-  const [interactionMap, setInteractionMap] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [page, setPage] = useState<number>(0);
@@ -98,18 +99,8 @@ export default function Feed({
   const activeCategory = onSelectFeedCategory ? selectedFeedCategory : internalCategory;
   const categoryLabel = getCategoryLabel(activeCategory);
 
-  // Helper to fetch batch interactions for given posts
-  const fetchInteractionsForPosts = useCallback(async (postsList: FormattedPost[]) => {
-    if (!postsList || postsList.length === 0) return;
-    const postIds = postsList.map((p) => p.id).filter(Boolean);
-    if (postIds.length === 0) return;
-    try {
-      const summaries = await getBatchPostInteractionSummaries(postIds, currentUser?.id);
-      setInteractionMap((prev) => ({ ...prev, ...summaries }));
-    } catch (err) {
-      console.warn('[Feed] Error fetching batch interactions:', err);
-    }
-  }, [currentUser?.id]);
+  // Counts for every post in the list, read together
+  const summaries = usePostSummaries(posts, currentUser?.id);
 
   // Initial load when activeCategory or targetPostId changes
   useEffect(() => {
@@ -151,9 +142,6 @@ export default function Feed({
 
       setPosts(finalPosts);
       setLoading(false);
-
-      // Fetch batch interaction summaries in parallel
-      fetchInteractionsForPosts(finalPosts);
     }
 
     load();
@@ -176,7 +164,6 @@ export default function Feed({
             if (exists) return prev;
             return [newPost, ...prev];
           });
-          fetchInteractionsForPosts([newPost]);
         }
       },
       (deletedPostId: string) => {
@@ -189,28 +176,7 @@ export default function Feed({
       isMounted = false;
       unsub();
     };
-  }, [activeCategory, targetPostId, fetchInteractionsForPosts]);
-
-  // Central subscription for all loaded feed posts' interactions
-  useEffect(() => {
-    const postIds = posts.map((p) => p.id).filter(Boolean);
-    if (postIds.length === 0) return;
-
-    const unsub = subscribeToFeedInteractions(postIds, (updatedSummary: any) => {
-      if (!updatedSummary || !updatedSummary.postId) return;
-      setInteractionMap((prev) => ({
-        ...prev,
-        [updatedSummary.postId]: {
-          ...(prev[updatedSummary.postId] || {}),
-          ...updatedSummary
-        }
-      }));
-    });
-
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
-  }, [posts]);
+  }, [activeCategory, targetPostId]);
 
   // Load next page of posts
   const loadMorePosts = useCallback(async () => {
@@ -231,14 +197,13 @@ export default function Feed({
           return [...prev, ...uniqueNew];
         });
         setPage(nextPage);
-        fetchInteractionsForPosts(nextList);
       }
     } catch (err) {
       console.error('[Feed] loadMorePosts error:', err);
     } finally {
       setLoadingMore(false);
     }
-  }, [loading, loadingMore, hasMore, page, activeCategory, fetchInteractionsForPosts]);
+  }, [loading, loadingMore, hasMore, page, activeCategory]);
 
   // IntersectionObserver for infinite scrolling
   useEffect(() => {
@@ -427,7 +392,7 @@ export default function Feed({
                     >
                       <div className="post-author-avatar">
                         {post.avatar_url || post.avatarUrl ? (
-                          <img src={(post.avatar_url || post.avatarUrl) ?? undefined} alt={post.author} className="avatar-img" />
+                          <img src={(post.avatar_url || post.avatarUrl) ?? undefined} loading="lazy" decoding="async" alt={post.author} className="avatar-img" />
                         ) : (
                           <span className="avatar-initials">{initials}</span>
                         )}
@@ -435,7 +400,7 @@ export default function Feed({
 
                       <div className="post-author-details">
                         <div className="author-name-row">
-                          <span className="author-display-name">{post.author}</span>
+                          <span className="author-display-name">{post.author} <VerifiedBadge userId={post.user_id || post.author_id} /></span>
                           {post.username && (
                             <span className="author-username">@{post.username}</span>
                           )}
@@ -553,33 +518,13 @@ export default function Feed({
                       postType={post.post_type}
                     />
 
-                    {/* Attached Link */}
-                    {(post.mediaUrl || post.media_url) && (post.mediaType === 'link' || post.media_type === 'link') && (
-                      <div className="post-attached-link-box">
-                        <LinkIcon size={14} className="text-blue" />
-                        <a href={(post.mediaUrl || post.media_url) ?? undefined} target="_blank" rel="noopener noreferrer">
-                          {post.mediaUrl || post.media_url}
-                        </a>
-                      </div>
-                    )}
-
-                    {/* Attached Code Snippet */}
-                    {(post.codeSnippet || (post as any).code_snippet) && (
-                      <div className="post-code-block">
-                        <div className="code-block-header">
-                          <span>{(post as any).codeLanguage || (post as any).code_language || 'code'}</span>
-                        </div>
-                        <pre>
-                          <code>{post.codeSnippet || (post as any).code_snippet}</code>
-                        </pre>
-                      </div>
-                    )}
+                    <PostExtras post={post} />
                   </div>
 
                   {/* Social Interactions: Likes, Comments, Share, Save (Batched initial data) */}
                   <PostCardInteractions
                     post={post}
-                    initialSummary={interactionMap[post.id]}
+                    initialSummary={summaries[post.id]}
                     disableIndividualFetch={true}
                   />
                 </article>

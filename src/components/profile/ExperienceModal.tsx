@@ -241,7 +241,7 @@ export default function ExperienceModal({ isOpen, onClose, onSave, initialData =
               <input
                 type="text"
                 required
-                placeholder="e.g. Google, Stripe"
+                placeholder="e.g. Google, Microsoft"
                 aria-invalid={fieldError?.field === 'company'}
                 aria-describedby={fieldError?.field === 'company' ? 'ExperienceModal-company-error' : undefined}
                 value={company}

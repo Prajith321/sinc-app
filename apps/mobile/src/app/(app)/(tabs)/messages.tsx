@@ -15,6 +15,7 @@ import { SearchField } from '@/components/SearchField';
 import { AppText, Avatar, Button, Chip, EmptyState, ErrorState, IconButton, PressableScale, RowSkeleton } from '@/components/ui';
 import { useAttempt, useChat, useConnection, useConversations, useConversationSettings, useDebounced } from '@/hooks/useChat';
 import { contentFrame, fonts, useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 type Filter = 'all' | 'unread' | 'groups' | 'archived';
 const FILTERS: { id: Filter; label: string; empty: string }[] = [
@@ -74,7 +75,7 @@ const ChatLine = memo(function ChatLine({ chat: c, me, query, onMenu }: { chat: 
   return (
     <Line
       avatar={<ConversationAvatar conversation={c} me={me} size={52} />}
-      title={<Highlight text={title} query={query} />}
+      title={<><Highlight text={title} query={query} /><VerifiedBadge userId={otherMember(c, me)?.id} /></>}
       time={time}
       unread={unread}
       below={preview}
@@ -141,7 +142,7 @@ export default function Messages() {
     if (item.type === 'chat') return <ChatLine chat={item.chat} me={me} query={searching ? text : ''} onMenu={onMenu} />;
     if (item.type === 'person') {
       const p = item.person;
-      return <Line avatar={<Avatar uri={p.avatar_url} name={p.name} size={44} />} title={<Highlight text={p.name || p.username || 'Member'} query={query} />} below={`@${p.username}`} label={`Message ${p.name}, @${p.username}`} onPress={() => attempt(client.openDirect(p.id).then((id) => openChat(id)))} />;
+      return <Line avatar={<Avatar uri={p.avatar_url} name={p.name} size={44} />} title={<><Highlight text={p.name || p.username || 'Member'} query={query} /><VerifiedBadge userId={p.id} /></>} below={`@${p.username}`} label={`Message ${p.name}, @${p.username}`} onPress={() => attempt(client.openDirect(p.id).then((id) => openChat(id)))} />;
     }
     const c = conversations.find((x) => x.id === item.hit.conversation_id);
     const title = c ? conversationTitle(c, me) : item.hit.sender?.name ?? 'Conversation';
@@ -149,7 +150,7 @@ export default function Messages() {
     return (
       <Line
         avatar={c ? <ConversationAvatar conversation={c} me={me} size={44} /> : <Avatar uri={item.hit.sender?.avatar_url} name={item.hit.sender?.name} size={44} />}
-        title={title}
+        title={<>{title}<VerifiedBadge userId={c ? otherMember(c, me)?.id : item.hit.sender_id} /></>}
         time={listTime(item.hit.created_at)}
         below={<>{item.hit.sender_id === me ? 'You: ' : ''}<Highlight text={searchSnippet(line, query)} query={query} /></>}
         label={`Message in ${title}: ${line}`}

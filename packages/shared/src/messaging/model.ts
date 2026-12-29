@@ -161,7 +161,9 @@ export function parseSharedPost(content: string): { postId: string; text: string
   return null;
 }
 
-export function attachmentKind(mime: string): AttachmentKind {
+/** Anything that is not a picture or video type, a damaged value from an old message included, is a file. */
+export function attachmentKind(mime: unknown): AttachmentKind {
+  if (typeof mime !== 'string') return 'file';
   if (mime.startsWith('image/')) return 'image';
   if (mime.startsWith('video/')) return 'video';
   return 'file';
@@ -171,7 +173,7 @@ function attachmentSummary(list: ChatAttachment[]): string {
   const kinds = new Set(list.map((a) => attachmentKind(a.mime)));
   if (kinds.size > 1) return `${list.length} attachments`;
   const kind = attachmentKind(list[0].mime);
-  if (kind === 'file') return list.length === 1 ? list[0].name : `${list.length} files`;
+  if (kind === 'file') return list.length === 1 ? String(list[0].name) : `${list.length} files`;
   const noun = kind === 'image' ? 'photo' : 'video';
   return list.length === 1 ? noun[0].toUpperCase() + noun.slice(1) : `${list.length} ${noun}s`;
 }
@@ -192,22 +194,10 @@ export function conversationPreview(c: ChatConversation, me: string): string {
   return c.type === 'group' ? `${firstName(m.sender?.name)}: ${text}` : text;
 }
 
-/** One push notification for each other member of the conversation. */
-export function messageNotifications(me: string, message: ChatMessage, conversation: ChatConversation) {
-  const sender = conversation.members.find((m) => m.id === me);
-  const senderName = sender?.name || sender?.username || 'Someone';
-  const text = messageText(message).slice(0, 140);
-  const group = conversation.type === 'group';
-  return conversation.members.filter((m) => m.id !== me).map((m) => ({
-    recipientId: m.id,
-    type: 'message',
-    title: group ? conversationTitle(conversation, me) : senderName,
-    message: group ? `${senderName}: ${text}` : text,
-    url: `/messages/${conversation.id}`,
-    entityType: 'conversation',
-    entityId: conversation.id,
-    eventId: message.id,
-  }));
+/** What the push server is told about a sent message. It checks the message, picks who may be told and writes the text. */
+export function messagePush(me: string, message: ChatMessage, conversation: ChatConversation) {
+  const recipientIds = conversation.members.map((m) => m.id).filter((id) => id !== me);
+  return { type: 'message', recipientIds, entityType: 'conversation', entityId: conversation.id, eventId: message.id };
 }
 
 export type TextPart = { type: 'text' | 'link' | 'match'; value: string };

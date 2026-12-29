@@ -22,6 +22,9 @@ export const getSavedPosts = async (userId: string | null | undefined): Promise<
         content,
         image_url,
         video_url,
+        link_url,
+        code_snippet,
+        code_language,
         domain,
         post_type,
         created_at,
@@ -74,12 +77,6 @@ export const getSavedPosts = async (userId: string | null | undefined): Promise<
         ...formattedRow,
         saved_at: p.saved_at
       };
-    });
-
-    console.log('Saved posts:', {
-      currentUserId: userId,
-      savedCount: formatted.length,
-      savedPosts: formatted
     });
 
     return formatted;

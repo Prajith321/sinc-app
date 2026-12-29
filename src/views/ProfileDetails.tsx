@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { getProfileStats, calculateAge, getUserPrivateDetails, getProfileLocation } from '../lib/profileService';
+import { getProfileRow, getProfileStats, calculateAge, getUserPrivateDetails, getProfileLocation } from '../lib/profileService';
 import { loadProfileFields } from '../lib/profileFields';
 import { getFollowStatus, sendFollowRequest } from '../lib/socialService';
 import { getUserProjects } from '../lib/projectService';
@@ -13,6 +13,8 @@ import { getAchievementsByUserId } from '../lib/achievementService';
 import { getPostsByAuthor, FormattedPost } from '../lib/postService';
 import { getOrCreateDirectConversation } from '../messaging/services/conversationService';
 
+import VerifiedBadge from '@/components/common/VerifiedBadge';
+import VerificationCard from '../components/profile/VerificationCard';
 import ProfileProjects from '../components/profile/ProfileProjects';
 import ProfileExperience from '../components/profile/ProfileExperience';
 import ProfileEducation from '../components/profile/ProfileEducation';
@@ -20,7 +22,9 @@ import ProfileCertifications from '../components/profile/ProfileCertifications';
 import ProfileAchievements from '../components/profile/ProfileAchievements';
 import ProfileDomains from '../components/profile/ProfileDomains';
 import PostCardInteractions from '../components/PostCardInteractions';
+import { usePostSummaries } from '../lib/usePostSummaries';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
 
@@ -73,10 +77,8 @@ export default function ProfileDetails({
   const [followInfo, setFollowInfo] = useState<any>({ status: 'none', request: null });
   const [loadingAction, setLoadingAction] = useState(false);
   const [proPhotoError, setProPhotoError] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState(() => {
-    return (typeof window !== 'undefined' && localStorage.getItem(`sync_verification_req_${activeUserId}`)) || null;
-  });
-  const [requestingVerification, setRequestingVerification] = useState(false);
+  // The database decides both; the page only shows the answers.
+  const [canView, setCanView] = useState(true);
 
   // Collections
   const [projects, setProjects] = useState<any[]>([]);
@@ -85,6 +87,7 @@ export default function ProfileDetails({
   const [certifications, setCertifications] = useState<any[]>([]);
   const [achievements, setAchievements] = useState<any[]>([]);
   const [userPosts, setUserPosts] = useState<FormattedPost[]>([]);
+  const summaries = usePostSummaries(userPosts, currentUser?.id);
 
   const loadAllProfileData = useCallback(async () => {
     if (!activeUserId) {
@@ -107,26 +110,37 @@ export default function ProfileDetails({
         if (rawLoc) savedLocationData = JSON.parse(rawLoc);
       } catch (e) {}
 
-      // 2. Fetch public.profiles & private details (owner-only)
+      // 2. Everything on the page is asked for at the same time
+      const sections = Promise.allSettled([
+        getProfileStats(activeUserId),
+        !isSelf && currentUser?.id ? getFollowStatus(currentUser.id, activeUserId) : Promise.resolve({ status: 'none' }),
+        getUserProjects(activeUserId),
+        getExperiencesByUserId(activeUserId),
+        getEducationByUserId(activeUserId),
+        getCertificationsByUserId(activeUserId),
+        getAchievementsByUserId(activeUserId),
+        getPostsByAuthor(activeUserId)
+      ]);
+      const [privRes, dbProfile, sharedPlace, visible] = await Promise.all([
+        isSelf ? getUserPrivateDetails(activeUserId) : null,
+        isSupabaseConfigured
+          ? getProfileRow(activeUserId).catch((err) => {
+              console.warn('[ProfileDetails] Could not load the profile row:', err?.message);
+              return null;
+            })
+          : null,
+        isSelf ? null : getProfileLocation(activeUserId),
+        isSelf || !currentUser?.id ? null : supabase.rpc('can_view_user_content', { _viewer_id: currentUser.id, _author_id: activeUserId })
+      ]);
+      if (visible?.error) console.warn('[ProfileDetails] Could not ask who may see this profile:', visible.error.message);
+      setCanView(visible?.data !== false);
+      const privateDetails: any = privRes?.data || null;
       let baseProfile: any = targetUser || currentUser || {};
-      let privateDetails: any = null;
-      if (isSelf) {
-        try {
-          const privRes = await getUserPrivateDetails(activeUserId);
-          privateDetails = privRes?.data;
-        } catch (e) {}
-      }
 
       if (isSupabaseConfigured) {
-        const { data: dbProfile, error: pErr } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', activeUserId)
-          .maybeSingle();
-
-        if (!pErr && dbProfile) {
+        if (dbProfile) {
           // This device's cached copy is only for your own profile
-          const place = isSelf ? privateDetails : await getProfileLocation(activeUserId);
+          const place = isSelf ? privateDetails : sharedPlace;
           baseProfile = {
             id: dbProfile.id,
             name: dbProfile.name || baseProfile?.name || 'User',
@@ -142,14 +156,12 @@ export default function ProfileDetails({
             gender: isSelf ? (privateDetails?.gender || savedWizardMeta.gender || null) : null,
             gender_custom: isSelf ? (privateDetails?.gender_custom || savedWizardMeta.gender_custom || null) : null,
             privacy_settings: isSelf ? (privateDetails?.privacy_settings || savedWizardMeta.privacy_settings || {}) : {},
-            is_verified: Boolean(dbProfile.is_verified),
             ...loadProfileFields(dbProfile, privateDetails, isSelf ? savedWizardMeta : {})
           };
         }
       }
       setProfileData(baseProfile);
 
-      // 3. Parallel fetch of all sub-collections
       const [
         statsRes,
         followRes,
@@ -159,16 +171,7 @@ export default function ProfileDetails({
         certRes,
         achRes,
         postsRes
-      ] = await Promise.allSettled([
-        getProfileStats(activeUserId),
-        !isSelf && currentUser?.id ? getFollowStatus(currentUser.id, activeUserId) : Promise.resolve({ status: 'none' }),
-        getUserProjects(activeUserId),
-        getExperiencesByUserId(activeUserId),
-        getEducationByUserId(activeUserId),
-        getCertificationsByUserId(activeUserId),
-        getAchievementsByUserId(activeUserId),
-        getPostsByAuthor(activeUserId)
-      ]);
+      ] = await sections;
 
       if (statsRes.status === 'fulfilled' && statsRes.value) setStats(statsRes.value);
       if (followRes.status === 'fulfilled' && followRes.value) setFollowInfo(followRes.value);
@@ -195,27 +198,24 @@ export default function ProfileDetails({
     }
   }, [loadAllProfileData]);
 
-  // Follow interaction for other users
+  // Follow interaction for other users: shown at once, taken back with a message if it could not be saved
+  const isFollowing = useRef(false);
   const handleFollowAction = async () => {
-    if (isSelf || !currentUser?.id || !activeUserId) return;
-    setLoadingAction(true);
-    try {
-      if (followInfo.status === 'none') {
-        const req = await sendFollowRequest(currentUser.id, activeUserId);
-        if (!req?.success) {
-          toast.error(req?.error || 'Failed to send follow request.');
-          return;
-        }
-        setFollowInfo({ status: req.status === 'accepted' ? 'accepted' : 'pending_sent', request: req });
-        if (req.status === 'accepted') {
-          setStats((prev) => ({ ...prev, followersCount: prev.followersCount + 1 }));
-        }
+    if (isSelf || !currentUser?.id || !activeUserId || followInfo.status !== 'none' || isFollowing.current) return;
+    isFollowing.current = true;
+    const previous = followInfo;
+    setFollowInfo({ status: 'pending_sent', request: null });
+    const req = await sendFollowRequest(currentUser.id, activeUserId);
+    if (!req?.success) {
+      setFollowInfo(previous);
+      toast.error(req?.error || 'Failed to send follow request.');
+    } else {
+      setFollowInfo({ status: req.status === 'accepted' ? 'accepted' : 'pending_sent', request: req.request });
+      if (req.status === 'accepted') {
+        setStats((prev) => ({ ...prev, followersCount: prev.followersCount + 1 }));
       }
-    } catch (err) {
-      console.error('[ProfileDetails] Follow action error:', err);
-    } finally {
-      setLoadingAction(false);
     }
+    isFollowing.current = false;
   };
 
   const handleStartDirectChat = async () => {
@@ -238,25 +238,6 @@ export default function ProfileDetails({
     }
   };
 
-  const handleRequestVerification = async () => {
-    if (!isSelf || !currentUser?.id) return;
-    setRequestingVerification(true);
-    try {
-      localStorage.setItem(`sync_verification_req_${currentUser.id}`, 'pending');
-      setVerificationStatus('pending');
-      if (isSupabaseConfigured) {
-        await supabase
-          .from('profiles')
-          .update({ verification_requested_at: new Date().toISOString() })
-          .eq('id', currentUser.id);
-      }
-    } catch (e) {
-      console.warn('[ProfileDetails] Verification request notice:', e);
-    } finally {
-      setRequestingVerification(false);
-    }
-  };
-
   const avatar = profileData?.avatarUrl || profileData?.avatar_url;
   const initials = getInitials(profileData?.name);
   const username = profileData?.username || (profileData?.name ? profileData.name.toLowerCase().replace(/\s+/g, '') : 'user');
@@ -273,14 +254,6 @@ export default function ProfileDetails({
 
   // Determine if About section has content
   const hasAboutData = Boolean(bio.trim() || role || location);
-
-  // Profile visibility evaluation (everyone | verified_profile | followers_only)
-  const profileVisibility = profileData?.privacy_settings?.profile_visibility || 'everyone';
-  const isVerifiedViewer = Boolean(currentUser?.is_verified);
-  const isFollower = followInfo.status === 'accepted';
-  const canViewProfileContent = isSelf || profileVisibility === 'everyone' ||
-    (profileVisibility === 'verified_profile' && isVerifiedViewer) ||
-    (profileVisibility === 'followers_only' && isFollower);
 
   return (
     <div className="main-content">
@@ -374,6 +347,7 @@ export default function ProfileDetails({
           </div>
         ) : (
           <>
+            {isSelf && activeUserId && <VerificationCard userId={activeUserId} />}
             {/* 1. PROFILE HEADER CARD */}
             <div
               className="profile-header-card"
@@ -427,60 +401,8 @@ export default function ProfileDetails({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1, minWidth: '200px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <h2 style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main, #1e3860)', margin: 0 }}>
-                      {profileData?.name || 'User'}
+                      {profileData?.name || 'User'} <VerifiedBadge userId={activeUserId} size={18} />
                     </h2>
-                    {Boolean(profileData?.is_verified) ? (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          color: 'var(--text-link)',
-                          backgroundColor: 'var(--sinc-brand-surface)',
-                          border: '1px solid var(--brand-border)',
-                          padding: '2px 8px',
-                          borderRadius: '6px',
-                          fontSize: '12px',
-                          fontWeight: 700
-                        }}
-                        title="Verified Profile by SINC Platform"
-                      >
-                        <span>✓</span> Verified Profile
-                      </span>
-                    ) : isSelf ? (
-                      verificationStatus === 'pending' ? (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            color: 'var(--sinc-warning)',
-                            backgroundColor: 'var(--sinc-warning-surface)',
-                            padding: '2px 8px',
-                            borderRadius: '6px',
-                            fontWeight: 600
-                          }}
-                        >
-                          ⏳ Verification Pending Review
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleRequestVerification}
-                          disabled={requestingVerification}
-                          style={{
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            color: 'var(--text-link)',
-                            backgroundColor: 'var(--sinc-brand-surface)',
-                            border: '1px solid var(--brand-border)',
-                            borderRadius: '6px',
-                            padding: '2px 8px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {requestingVerification ? 'Requesting...' : '+ Request Verification'}
-                        </button>
-                      )
-                    ) : null}
                   </div>
 
                   <span style={{ fontSize: '13.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
@@ -567,7 +489,7 @@ export default function ProfileDetails({
                         cursor: loadingAction ? 'not-allowed' : 'pointer'
                       }}
                     >
-                      {loadingAction ? '...' : 'Follow'}
+                      Follow
                     </button>
                   )}
 
@@ -643,7 +565,7 @@ export default function ProfileDetails({
             </div>
 
             {/* Conditional Content: Restricted Profile Notice vs Full Details */}
-            {!canViewProfileContent ? (
+            {!canView ? (
               <div
                 style={{
                   backgroundColor: 'var(--bg-card)',
@@ -660,12 +582,10 @@ export default function ProfileDetails({
               >
                 <div style={{ fontSize: '32px' }}>🔒</div>
                 <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                  Profile Details Restricted
+                  This profile is private
                 </h3>
                 <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-muted)', maxWidth: '440px', lineHeight: 1.5 }}>
-                  {profileVisibility === 'verified_profile'
-                    ? 'This profile is set to Verified Profile visibility. Only profiles verified by SINC Platform can view full details.'
-                    : 'This profile is set to Followers Only visibility. Only approved followers can view full details.'}
+                  Only approved followers can see the full profile and posts.
                 </p>
               </div>
             ) : (
@@ -733,6 +653,8 @@ export default function ProfileDetails({
                     {displayedProfessionalPhoto && !proPhotoError ? (
                       <img
                         src={displayedProfessionalPhoto}
+                        loading="lazy"
+                        decoding="async"
                         alt={`${profileData?.name || 'User'} - Professional`}
                         onError={(e) => {
                           if (displayedProfessionalPhoto !== avatar && avatar) {
@@ -1216,8 +1138,9 @@ export default function ProfileDetails({
                               legacyVideoUrl={post.video_url}
                               postType={post.post_type}
                             />
+                            <PostExtras post={post} />
 
-                            <PostCardInteractions post={post} />
+                            <PostCardInteractions post={post} initialSummary={summaries[post.id]} disableIndividualFetch />
                           </div>
                         );
                       })}

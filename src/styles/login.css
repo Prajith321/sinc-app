@@ -1,4 +1,5 @@
-/* Sign-in page: SINC's story on the left, the form on the right. One column below 960px. */
+/* Sign-in, sign-up, password reset and terms step (AuthLayout): SINC's story on the left, the form on the
+   right. One column below 960px. */
 .app-shell:has(> .login-page) {
   display: block;
   padding: 0;
@@ -75,6 +76,11 @@ body:has(.login-page) { padding: 0; }
 .login-photo--left { left: 1%; top: 13%; width: 37%; transform: rotate(-6deg); }
 .login-photo--right { right: 1%; top: 13%; width: 37%; transform: rotate(6deg); }
 
+/* One landscape photo instead of three */
+.login-photo--wide { inset: 0; aspect-ratio: auto; }
+.login-photo--wide .login-chip { left: 4%; bottom: 6%; }
+.login-photo--wide .login-message { right: -2%; bottom: 16%; }
+
 .login-chip,
 .login-message {
   position: absolute;
@@ -129,6 +135,63 @@ body:has(.login-page) { padding: 0; }
   font: var(--sinc-text-title2);
   letter-spacing: var(--sinc-tracking-title2);
 }
+
+.login-intro {
+  margin: -14px 0 24px;
+  color: var(--sinc-text-secondary);
+  font: var(--sinc-text-body);
+  overflow-wrap: anywhere;
+}
+
+.login-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 0 4px -12px;
+  border: 0;
+  border-radius: var(--sinc-radius-full);
+  background: transparent;
+  color: var(--sinc-text-primary);
+  cursor: pointer;
+}
+
+.login-back:hover { background: var(--sinc-brand-surface); }
+
+.login-panel .auth-label { font-size: 14px; }
+.login-panel .auth-error { font-size: 12px; }
+
+.auth-hint {
+  margin: 0;
+  color: var(--sinc-text-muted);
+  font: var(--sinc-text-footnote);
+}
+
+.auth-hint[data-tone='success'] { color: var(--sinc-success); }
+
+.auth-birth-date { min-width: 0; margin: 0; padding: 0; border: 0; }
+.auth-birth-date legend { padding: 0 0 6px; }
+
+.auth-birth-date-lists {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1.1fr;
+  gap: 10px;
+}
+
+.auth-select {
+  min-width: 0;
+  padding: 0 28px 0 14px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b8aa3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.auth-select[data-empty='true'] { color: var(--text-placeholder); }
+.auth-select option { background: var(--sinc-bg-surface); color: var(--sinc-text-primary); }
 
 .login-panel .auth-input,
 .login-panel .auth-btn,

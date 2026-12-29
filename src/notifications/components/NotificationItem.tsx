@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { respondToFollowRequest } from '../../lib/socialService';
 import { rejectAndBlockUser } from '../../lib/blockService';
 import RejectFollowRequestModal from '../../components/RejectFollowRequestModal';
+import { showToastError } from '../../context/ToastContext';
 import { SincNotification } from '../hooks/useNotifications';
 import {
   User,
@@ -13,6 +14,7 @@ import {
   AtSign,
   Bell
 } from 'lucide-react';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface NotificationItemProps {
   notification: SincNotification;
@@ -56,24 +58,32 @@ export default function NotificationItem({
     }
   };
 
-  const handleAccept = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (loading || requestState === 'accepted') return;
+  // The answer shows at once. If it could not be saved, the buttons come back with a message.
+  const answer = async (state: 'accepted' | 'rejected', save: (requestId: string | null) => Promise<any>, failed: string) => {
+    if (loading) return;
+    const previous = requestState;
     setLoading(true);
-
+    setRequestState(state);
     try {
-      const requestId = notification.entity_id || notification.id || null;
-      const res = await respondToFollowRequest(requestId, currentUserId, actor.id, 'accepted');
-      if (res && res.success) {
-        setRequestState('accepted');
-      } else {
-        console.warn('[NotificationItem] Follow request accept returned:', res?.error);
-      }
+      const res = await save(notification.entity_id || notification.id || null);
+      if (!res?.success) throw new Error(res?.error);
     } catch (err) {
-      console.error('[NotificationItem] Accept follow request failed:', err);
+      console.error('[NotificationItem] Follow request answer failed:', err);
+      setRequestState(previous);
+      showToastError(failed);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleAccept = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (requestState === 'accepted') return;
+    void answer(
+      'accepted',
+      (requestId) => respondToFollowRequest(requestId, currentUserId, actor.id, 'accepted'),
+      'Could not accept the follow request. Please try again.'
+    );
   };
 
   const handleOpenRejectModal = (e: React.MouseEvent) => {
@@ -82,34 +92,20 @@ export default function NotificationItem({
     setShowRejectModal(true);
   };
 
-  const handleRejectOnly = async () => {
-    setLoading(true);
-    try {
-      const requestId = notification.entity_id || notification.id || null;
-      const res = await respondToFollowRequest(requestId, currentUserId, actor.id, 'rejected');
-      if (res && res.success) {
-        setRequestState('rejected');
-      }
-    } catch (err) {
-      console.error('[NotificationItem] Reject follow request failed:', err);
-    } finally {
-      setLoading(false);
-    }
+  const handleRejectOnly = () => {
+    void answer(
+      'rejected',
+      (requestId) => respondToFollowRequest(requestId, currentUserId, actor.id, 'rejected'),
+      'Could not decline the follow request. Please try again.'
+    );
   };
 
-  const handleRejectAndBlock = async () => {
-    setLoading(true);
-    try {
-      const requestId = notification.entity_id || notification.id || null;
-      const res = await rejectAndBlockUser(actor.id, requestId, currentUserId);
-      if (res && res.success) {
-        setRequestState('rejected');
-      }
-    } catch (err) {
-      console.error('[NotificationItem] Reject and block user failed:', err);
-    } finally {
-      setLoading(false);
-    }
+  const handleRejectAndBlock = () => {
+    void answer(
+      'rejected',
+      (requestId) => rejectAndBlockUser(actor.id, requestId, currentUserId),
+      'Could not block this member. Please try again.'
+    );
   };
 
   const formatTimeAgo = (isoString?: string) => {
@@ -159,7 +155,7 @@ export default function NotificationItem({
       <div className="notif-avatar-col">
         <div className="notif-avatar">
           {actorAvatar ? (
-            <img src={actorAvatar} alt={actor.name || actor.username} className="avatar-img" />
+            <img src={actorAvatar} loading="lazy" decoding="async" alt={actor.name || actor.username} className="avatar-img" />
           ) : (
             <span className="avatar-initials">{initials}</span>
           )}
@@ -174,7 +170,7 @@ export default function NotificationItem({
         <div className="notif-header-line">
           <div className="notif-actor-meta">
             <span className="actor-name" title={actor.name || actor.username}>
-              {actor.name || actor.username || 'User'}
+              {actor.name || actor.username || 'User'} <VerifiedBadge userId={actor.id} size={14} />
             </span>
             {actor.username && (
               <span className="actor-handle">@{actor.username}</span>

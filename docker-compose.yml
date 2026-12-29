@@ -3,7 +3,7 @@ version: '3.8'
 # SINC Local Infrastructure Services
 # Note: PostgreSQL (with GoTrue Auth, auth.users, auth.uid(), and Supabase roles)
 # is run via the Supabase CLI local stack: `npx supabase start`
-# Redis is maintained here in Docker Compose for rate limiting, Socket.IO adapter, and BullMQ queues.
+# Redis is maintained here in Docker Compose for the NestJS service in backend/api (rate limiting and BullMQ queues). The website and the app do not use it.
 
 services:
   sinc-redis:

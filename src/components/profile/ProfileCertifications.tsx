@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import ProfileItemUpdatesSnippet from './ProfileItemUpdatesSnippet';
-import { deleteUpdatesByItem } from '../../lib/profileItemUpdateService';
 
 /**
  * Format a date string (YYYY-MM-DD or ISO) into readable Month Year
@@ -46,20 +45,11 @@ export default function ProfileCertifications({
   onViewAllUpdates
 }: ProfileCertificationsProps) {
   const [deleteConfirmCert, setDeleteConfirmCert] = useState<any | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!deleteConfirmCert || !onDeleteClick) return;
-    setDeleting(true);
-    try {
-      deleteUpdatesByItem('certification', deleteConfirmCert.id);
-      await onDeleteClick(deleteConfirmCert.id);
-      setDeleteConfirmCert(null);
-    } catch (err) {
-      console.error('Delete certification error:', err);
-    } finally {
-      setDeleting(false);
-    }
+    onDeleteClick(deleteConfirmCert.id);
+    setDeleteConfirmCert(null);
   };
 
   return (
@@ -480,7 +470,7 @@ export default function ProfileCertifications({
             padding: '16px'
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setDeleteConfirmCert(null);
+            if (e.target === e.currentTarget) setDeleteConfirmCert(null);
           }}
         >
           <div
@@ -509,7 +499,6 @@ export default function ProfileCertifications({
               <button
                 type="button"
                 onClick={() => setDeleteConfirmCert(null)}
-                disabled={deleting}
                 style={{
                   padding: '8px 16px',
                   borderRadius: '9px',
@@ -526,7 +515,6 @@ export default function ProfileCertifications({
               <button
                 type="button"
                 onClick={confirmDelete}
-                disabled={deleting}
                 style={{
                   padding: '8px 18px',
                   borderRadius: '9px',
@@ -535,11 +523,10 @@ export default function ProfileCertifications({
                   fontSize: '13px',
                   fontWeight: '700',
                   color: '#ffffff',
-                  cursor: deleting ? 'not-allowed' : 'pointer',
-                  opacity: deleting ? 0.7 : 1
+                  cursor: 'pointer'
                 }}
               >
-                {deleting ? 'Deleting...' : 'Delete Certification'}
+                Delete Certification
               </button>
             </div>
           </div>

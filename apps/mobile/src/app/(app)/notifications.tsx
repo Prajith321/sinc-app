@@ -10,6 +10,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useRealtimeInvalidate } from '@/hooks/useRealtimeInvalidate';
 import { friendlyError } from '@/lib/errors';
 import { contentFrame, useTheme, type Theme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 function look(type: string, t: Theme): { icon: IconName; bg: string; fg: string } {
   const tones = t.x.avatarTones;
@@ -98,7 +99,7 @@ export default function Notifications() {
             <View style={{ flex: 1, gap: 2 }}>
               {item.actor ? (
                 <AppText>
-                  <AppText variant="bodyStrong">{item.actor.name}</AppText> {item.message}
+                  <AppText variant="bodyStrong">{item.actor.name}<VerifiedBadge userId={item.actor.id} /></AppText> {item.message}
                 </AppText>
               ) : (
                 <>

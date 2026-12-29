@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import LocationSelector from './LocationSelector';
 import SkillMultiSelect from './SkillMultiSelect';
 import { validateLocationFields } from '../../lib/locationService';
-import { checkUsernameAvailability, calculateAge, saveStepProfile, uploadProfilePhoto, isValidUrl } from '../../lib/profileService';
+import { useUsernameCheck } from '../../lib/useUsernameCheck';
+import { calculateAge, saveStepProfile, isValidUrl } from '../../lib/profileService';
+import { usePhotoUpload } from '../../lib/usePhotoUpload';
 import { DOMAINS } from '@sinc/shared';
 import { normalizePrivacySettings } from '../../lib/privacySettings';
 import { SKILL_OPTIONS } from '../../data/skillsData';
@@ -189,13 +191,16 @@ export interface ProfileSetupWizardProps {
   initialStep?: number;
   onSave?: (data: any) => Promise<any> | void;
   onCancel?: () => void;
+  /** The button that leaves setup from the first step. */
+  cancelLabel?: string;
 }
 
 export default function ProfileSetupWizard({
   profileUser,
   initialStep = 1,
   onSave,
-  onCancel
+  onCancel,
+  cancelLabel = 'Cancel'
 }: ProfileSetupWizardProps) {
   // Wizard current step: 1 to 9
   // 1: Basic Info, 2: Location, 3: Profession, 4: Skills, 5: Portfolio, 6: Preferences, 7: Privacy, 8: Domains, 9: Review
@@ -240,7 +245,6 @@ export default function ProfileSetupWizard({
     return '';
   });
   const [username, setUsername] = useState(profileUser?.username || '');
-  const [usernameStatus, setUsernameStatus] = useState({ state: 'idle', message: '' });
   const [avatarUrl, setAvatarUrl] = useState(profileUser?.avatarUrl || profileUser?.avatar_url || '');
   const [dateOfBirth, setDateOfBirth] = useState(profileUser?.date_of_birth || '');
   const [gender, setGender] = useState(profileUser?.gender || 'prefer_not_to_say');
@@ -251,104 +255,19 @@ export default function ProfileSetupWizard({
   // Derived age
   const derivedAge = useMemo(() => calculateAge(dateOfBirth), [dateOfBirth]);
 
-  // Username validation & availability checker with debounce
-  const usernameCheckTimerRef = useRef<NodeJS.Timeout | null>(null);
-  useEffect(() => {
-    if (!username || !username.trim()) {
-      setUsernameStatus({ state: 'idle', message: '' });
-      return;
-    }
-    const clean = username.trim().toLowerCase().replace(/^@/, '');
-    if (clean === (profileUser?.username || '').toLowerCase()) {
-      setUsernameStatus({ state: 'available', message: '✓ Current username' });
-      return;
-    }
-    if (clean.length < 3) {
-      setUsernameStatus({ state: 'error', message: 'Username must be at least 3 characters' });
-      return;
-    }
-    if (!/^[a-z0-9_.-]+$/.test(clean)) {
-      setUsernameStatus({ state: 'error', message: 'Only letters, numbers, _, -, and . allowed' });
-      return;
-    }
-
-    setUsernameStatus({ state: 'checking', message: 'Checking availability...' });
-    if (usernameCheckTimerRef.current) clearTimeout(usernameCheckTimerRef.current);
-
-    usernameCheckTimerRef.current = setTimeout(async () => {
-      const res = await checkUsernameAvailability(clean, profileUser?.id);
-      if (res.available) {
-        setUsernameStatus({ state: 'available', message: '✓ Username available' });
-      } else {
-        setUsernameStatus({ state: 'taken', message: res.error || 'Username already taken' });
-      }
-    }, 450);
-
-    return () => {
-      if (usernameCheckTimerRef.current) clearTimeout(usernameCheckTimerRef.current);
-    };
-  }, [username, profileUser?.id, profileUser?.username]);
+  const usernameStatus = useUsernameCheck(username, profileUser?.username);
 
   // Photo upload handler
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setErrors((prev) => ({ ...prev, photo: 'Photo size should be under 5MB' }));
-        return;
-      }
-      // Instant local preview
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAvatarUrl(reader.result as string);
-        setErrors((prev) => ({ ...prev, photo: null }));
-      };
-      reader.readAsDataURL(file);
-
-      // Persistent Supabase Storage upload
-      try {
-        const uploadedUrl = await uploadProfilePhoto(file, profileUser?.id, 'avatar');
-        if (uploadedUrl) {
-          setAvatarUrl(uploadedUrl);
-        }
-      } catch (err) {
-        console.warn('[ProfileSetupWizard] Avatar storage upload warning:', err);
-      }
-    }
-  };
+  const avatarUpload = usePhotoUpload(profileUser?.id, 'avatar', setAvatarUrl, (photo) => setErrors((prev) => ({ ...prev, photo })));
 
   // Professional Photo (separate from avatar)
   const [professionalPhotoUrl, setProfessionalPhotoUrl] = useState(
     profileUser?.professional_photo_url || ''
   );
   const professionalPhotoInputRef = useRef<HTMLInputElement | null>(null);
-  const handleProfessionalPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setErrors((prev) => ({ ...prev, professionalPhoto: 'Photo size should be under 5MB' }));
-        return;
-      }
-      // Instant local preview
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setProfessionalPhotoUrl(reader.result as string);
-        setErrors((prev) => ({ ...prev, professionalPhoto: null }));
-      };
-      reader.readAsDataURL(file);
-
-      // Persistent Supabase Storage upload
-      try {
-        const uploadedUrl = await uploadProfilePhoto(file, profileUser?.id, 'professional');
-        if (uploadedUrl) {
-          setProfessionalPhotoUrl(uploadedUrl);
-        }
-      } catch (err) {
-        console.warn('[ProfileSetupWizard] Professional photo storage upload warning:', err);
-      }
-    }
-  };
+  const professionalUpload = usePhotoUpload(profileUser?.id, 'professional', setProfessionalPhotoUrl, (professionalPhoto) => setErrors((prev) => ({ ...prev, professionalPhoto })));
+  const uploading = avatarUpload.uploading || professionalUpload.uploading;
 
   // ----------------------------------------------------
   // STEP 2: LOCATION
@@ -520,9 +439,7 @@ export default function ProfileSetupWizard({
       if (!firstName.trim()) errs.firstName = 'First name is required.';
       if (!username.trim()) {
         errs.username = 'Please choose a username.';
-      } else if (usernameStatus.state === 'taken') {
-        errs.username = 'Username is already taken.';
-      } else if (usernameStatus.state === 'error') {
+      } else if (usernameStatus.state !== 'available') {
         errs.username = usernameStatus.message;
       }
     } else if (stepNumber === 2) {
@@ -735,13 +652,15 @@ export default function ProfileSetupWizard({
     }
   };
 
-  const handleNext = () => {
-    if (validateStep(currentStep)) {
-      setErrors({});
-      setCurrentStep((prev) => Math.min(9, prev + 1));
-      stepBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+  const handleSkip = () => {
+    setErrors({});
+    setCurrentStep((prev) => Math.min(9, prev + 1));
+    stepBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // Location and work are optional: they count only once something has been entered.
+  const hasLocation = [locationData.area, locationData.landmark, locationData.city, locationData.state, locationData.pincode].some((value) => value?.trim());
+  const hasProfession = professionType !== 'student' || Boolean(studentInstitution.trim() || studentCourse.trim());
 
   const handleBack = () => {
     setErrors({});
@@ -764,41 +683,10 @@ export default function ProfileSetupWizard({
   // FINAL SUBMISSION (STEP 9 COMPLETE PROFILE)
   // ----------------------------------------------------
   const handleCompleteProfile = async () => {
-    // Validate minimum required fields across all steps
-    if (!firstName.trim()) {
-      setCurrentStep(1);
-      setErrors({ firstName: 'First name is required.' });
-      return;
-    }
-    if (!username.trim()) {
-      setCurrentStep(1);
-      setErrors({ username: 'Username is required.' });
-      return;
-    }
-    const locRes = validateLocationFields(locationData);
-    if (!locRes.isValid) {
-      setCurrentStep(2);
-      setErrors({ location: 'Please complete your location details.', locationFields: locRes.errors });
-      return;
-    }
-    if (professionType === 'student' && (!studentInstitution.trim() || !studentCourse.trim())) {
-      setCurrentStep(3);
-      setErrors({ studentInstitution: 'Please complete required student information.' });
-      return;
-    }
-    if (professionType === 'employee' && (!employeeJobTitle.trim() || !employeeCompany.trim())) {
-      setCurrentStep(3);
-      setErrors({ employeeJobTitle: 'Please complete required job information.' });
-      return;
-    }
-    if (professionType === 'other' && !customProfession.trim()) {
-      setCurrentStep(3);
-      setErrors({ customProfession: 'Please specify what you do.' });
-      return;
-    }
-    if (selectedDomains.length === 0) {
-      setCurrentStep(8);
-      setErrors({ domains: 'Please select at least one domain.' });
+    const toCheck = [1, ...(hasLocation ? [2] : []), ...(hasProfession ? [3] : []), 5, 8];
+    const incomplete = toCheck.find((step) => !validateStep(step));
+    if (incomplete) {
+      setCurrentStep(incomplete);
       return;
     }
 
@@ -855,7 +743,7 @@ export default function ProfileSetupWizard({
       ...areasOfExpertise
     ]));
 
-    const payload = {
+    const payload: Record<string, any> = {
       first_name: firstName.trim(),
       last_name: lastName.trim(),
       name: fullName,
@@ -919,8 +807,16 @@ export default function ProfileSetupWizard({
       professional_photo_url: professionalPhotoUrl || null,
 
       onboarding_completed: true,
-      profile_setup_completed_steps: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+      profile_setup_completed_steps: [1, ...(hasLocation ? [2] : []), ...(hasProfession ? [3] : []), 4, 5, 6, 7, 8, 9]
     };
+    if (!hasLocation) {
+      for (const key of Object.keys(payload)) if (key.startsWith('location')) delete payload[key];
+    }
+    if (!hasProfession) {
+      delete payload.role;
+      delete payload.profession_type;
+      delete payload.profession_details;
+    }
 
     try {
       await onSave?.(payload);
@@ -1173,7 +1069,7 @@ export default function ProfileSetupWizard({
                   style={{
                     ...inputStyle,
                     paddingLeft: '32px',
-                    borderColor: errors.username ? 'var(--sinc-danger)' : usernameStatus.state === 'available' ? 'var(--sinc-success)' : 'var(--sinc-border-strong)'
+                    borderColor: usernameStatus.state === 'available' ? 'var(--sinc-success)' : errors.username ? 'var(--sinc-danger)' : 'var(--sinc-border-strong)'
                   }}
                 />
                 <span style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)', fontWeight: '700' }}>
@@ -1191,15 +1087,15 @@ export default function ProfileSetupWizard({
                     color:
                       usernameStatus.state === 'available'
                         ? 'var(--sinc-success)'
-                        : usernameStatus.state === 'taken' || usernameStatus.state === 'error'
-                        ? 'var(--sinc-danger)'
-                        : 'var(--text-muted)'
+                        : usernameStatus.state === 'checking'
+                        ? 'var(--text-muted)'
+                        : 'var(--sinc-danger)'
                   }}
                 >
                   {usernameStatus.message}
                 </div>
               )}
-              {errors.username && <div style={errorTextStyle}>{errors.username}</div>}
+              {errors.username && !usernameStatus.message && <div style={errorTextStyle}>{errors.username}</div>}
             </div>
 
             {/* Q4: Profile Photo */}
@@ -1273,7 +1169,7 @@ export default function ProfileSetupWizard({
                   <input
                     type="file"
                     ref={fileInputRef}
-                    onChange={handlePhotoUpload}
+                    onChange={avatarUpload.onChange}
                     accept="image/*"
                     style={{ display: 'none' }}
                   />
@@ -1359,7 +1255,7 @@ export default function ProfileSetupWizard({
                   <input
                     type="file"
                     ref={professionalPhotoInputRef}
-                    onChange={handleProfessionalPhotoUpload}
+                    onChange={professionalUpload.onChange}
                     accept="image/*"
                     style={{ display: 'none' }}
                   />
@@ -1369,7 +1265,7 @@ export default function ProfileSetupWizard({
             </div>
 
             {/* Q5: Date of Birth & Derived Age */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '14px' }}>
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <label style={fieldLabelStyle}>When were you born?</label>
@@ -1650,7 +1546,7 @@ export default function ProfileSetupWizard({
                   💼 Professional Profile
                 </h3>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
                   <div>
                     <label style={fieldLabelStyle}>What is your job title? *</label>
                     <input
@@ -1682,7 +1578,7 @@ export default function ProfileSetupWizard({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
                   <div>
                     <label style={fieldLabelStyle}>What industry do you work in?</label>
                     <input
@@ -1706,7 +1602,7 @@ export default function ProfileSetupWizard({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
                   <div>
                     <label style={fieldLabelStyle}>What type of employment is this?</label>
                     <select
@@ -1734,7 +1630,7 @@ export default function ProfileSetupWizard({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
                   <div>
                     <label style={fieldLabelStyle}>When did you start this role?</label>
                     <select
@@ -1886,7 +1782,7 @@ export default function ProfileSetupWizard({
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
                   <div>
                     <label style={fieldLabelStyle}>What industry are you in?</label>
                     <input
@@ -2585,7 +2481,7 @@ export default function ProfileSetupWizard({
                     )}
                   </div>
                 </div>
-                <div>
+                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <div style={{ fontSize: '15px', fontWeight: '800', color: 'var(--text-primary)' }}>
                     {firstName} {lastName}
                   </div>
@@ -2630,12 +2526,18 @@ export default function ProfileSetupWizard({
                   Edit
                 </button>
               </div>
-              <div style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: '600' }}>
-                📍 {locationData.city || 'City'}, {locationData.state || 'State'} ({locationData.country || 'India'})
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                PIN: {locationData.pincode || 'N/A'} • Area: {locationData.area || 'N/A'}
-              </div>
+              {hasLocation ? (
+                <>
+                  <div style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: '600' }}>
+                    📍 {locationData.city || 'City'}, {locationData.state || 'State'} ({locationData.country || 'India'})
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    PIN: {locationData.pincode || 'N/A'} • Area: {locationData.area || 'N/A'}
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: '13.5px', color: 'var(--text-muted)' }}>Not added</div>
+              )}
             </div>
 
             {/* Review Section 3: Profession */}
@@ -2643,7 +2545,7 @@ export default function ProfileSetupWizard({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-link)', textTransform: 'uppercase' }}>
-                    3. Profession ({professionType.toUpperCase()})
+                    3. Profession{hasProfession && ` (${professionType.toUpperCase()})`}
                   </span>
                   {completedSteps.includes(3) ? (
                     <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--sinc-success)', backgroundColor: 'var(--sinc-success-surface)', padding: '2px 8px', borderRadius: '6px' }}>
@@ -2663,7 +2565,8 @@ export default function ProfileSetupWizard({
                   Edit
                 </button>
               </div>
-              {professionType === 'student' && (
+              {!hasProfession && <div style={{ fontSize: '13.5px', color: 'var(--text-muted)' }}>Not added</div>}
+              {hasProfession && professionType === 'student' && (
                 <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
                   <strong>{studentCourse}</strong> at <strong>{studentInstitution}</strong> (Graduating {studentGradYear})
                 </div>
@@ -2880,7 +2783,7 @@ export default function ProfileSetupWizard({
           <button
             type="button"
             onClick={handleBack}
-            disabled={isSaving || isStepSaving}
+            disabled={isSaving || isStepSaving || uploading}
             style={{
               padding: '11px 22px',
               borderRadius: '12px',
@@ -2892,13 +2795,14 @@ export default function ProfileSetupWizard({
               cursor: (isSaving || isStepSaving) ? 'not-allowed' : 'pointer'
             }}
           >
-            ← {currentStep === 1 ? 'Cancel' : 'Back'}
+            ← {currentStep === 1 ? cancelLabel : 'Back'}
           </button>
 
           {currentStep < 9 ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div className="wizard-step-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               {saveSuccessMessage && (
                 <span
+                  className="wizard-saved-note"
                   style={{
                     fontSize: '13px',
                     fontWeight: '700',
@@ -2925,8 +2829,8 @@ export default function ProfileSetupWizard({
               {currentStep > 1 && currentStep < 9 && (
                 <button
                   type="button"
-                  onClick={handleNext}
-                  disabled={isStepSaving || isSaving}
+                  onClick={handleSkip}
+                  disabled={isStepSaving || isSaving || uploading}
                   style={{
                     padding: '11px 18px',
                     borderRadius: '12px',
@@ -2947,7 +2851,7 @@ export default function ProfileSetupWizard({
               <button
                 type="button"
                 onClick={() => handleSaveStep(false)}
-                disabled={isStepSaving || isSaving}
+                disabled={isStepSaving || isSaving || uploading}
                 style={{
                   padding: '11px 20px',
                   borderRadius: '12px',
@@ -2966,8 +2870,9 @@ export default function ProfileSetupWizard({
               {/* Save & Continue Button (saves current step, then advances to next) */}
               <button
                 type="button"
+                className="wizard-continue-btn"
                 onClick={() => handleSaveStep(true)}
-                disabled={isStepSaving || isSaving}
+                disabled={isStepSaving || isSaving || uploading}
                 style={{
                   padding: '11px 24px',
                   borderRadius: '12px',
@@ -2990,7 +2895,7 @@ export default function ProfileSetupWizard({
             <button
               type="button"
               onClick={handleCompleteProfile}
-              disabled={isSaving}
+              disabled={isSaving || uploading}
               style={{
                 padding: '12px 30px',
                 borderRadius: '12px',

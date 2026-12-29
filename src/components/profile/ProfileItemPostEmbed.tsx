@@ -1,7 +1,8 @@
 import React from 'react';
+import type { ProfileItemRef } from '../../lib/profileItemPostService';
 
 export interface ProfileItemPostEmbedProps {
-  itemRef?: any;
+  itemRef?: ProfileItemRef | null;
 }
 
 export default function ProfileItemPostEmbed({ itemRef }: ProfileItemPostEmbedProps) {
@@ -93,9 +94,11 @@ export default function ProfileItemPostEmbed({ itemRef }: ProfileItemPostEmbedPr
 
         {/* Thumbnail Image if provided */}
         {itemRef.image_url && (
-          <div style={{ marginTop: '6px', borderRadius: '10px', overflow: 'hidden', maxHeight: '240px' }}>
+          <div style={{ marginTop: '6px', borderRadius: '10px', overflow: 'hidden', aspectRatio: '16 / 9', maxHeight: '240px' }}>
             <img
               src={itemRef.image_url}
+              loading="lazy"
+              decoding="async"
               alt={itemRef.title}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               onError={(e) => {

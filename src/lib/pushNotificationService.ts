@@ -6,7 +6,6 @@ import { supabase, isSupabaseConfigured } from './supabase';
 
 const SW_PATH = '/sw.js';
 const SW_SCOPE = '/';
-const LOCAL_SUB_KEY_PREFIX = 'sinc_push_sub_';
 
 // Convert a base64url string to a Uint8Array for PushManager applicationServerKey
 export function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -22,6 +21,11 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
   }
   return outputArray;
 }
+
+const sameKey = (a: ArrayBuffer | null, b: Uint8Array): boolean => {
+  const bytes = a && new Uint8Array(a);
+  return !!bytes && bytes.length === b.length && bytes.every((v, i) => v === b[i]);
+};
 
 // Check if browser supports modern Web Push APIs
 export function isPushNotificationSupported(): boolean {
@@ -112,7 +116,6 @@ export interface SubscribeToPushResult {
   error?: string;
   status?: NotificationPermission;
   subscription?: PushSubscription;
-  savedToDb?: boolean;
 }
 
 /**
@@ -162,9 +165,11 @@ export async function subscribeToPush(userId: string): Promise<SubscribeToPushRe
   }
 
   // 3. Resolve VAPID Public Key
-  const rawVapidKey =
-    (typeof process !== 'undefined' && process.env && (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY)) ||
-    'BKd8ugnmQaYtu0mReGLVHEqLvyEBG9EOPWsV2bh8QctlG1GTfN4IkOl0NVTBKUtzWZsi36BIoYfCFQiGdslZ6FQ';
+  const rawVapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  if (!rawVapidKey) {
+    console.error('[PushService] NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing');
+    return { success: false, error: 'Notifications are not available right now.' };
+  }
 
   let applicationServerKey: Uint8Array;
   try {
@@ -177,6 +182,11 @@ export async function subscribeToPush(userId: string): Promise<SubscribeToPushRe
   let subscription: PushSubscription | null = null;
   try {
     subscription = await registration.pushManager.getSubscription();
+    // Made with an earlier key: the push service would refuse everything we send to it.
+    if (subscription && !sameKey(subscription.options.applicationServerKey, applicationServerKey)) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -206,123 +216,42 @@ export async function subscribeToPush(userId: string): Promise<SubscribeToPushRe
     ? btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(rawAuth))))
     : '';
 
-  const subscriptionPayload = {
-    user_id: userId,
-    endpoint: subscription.endpoint,
-    p256dh,
-    auth,
-    user_agent: typeof navigator !== 'undefined' ? (navigator.userAgent || 'Web Browser') : 'Web Browser',
-    is_active: true
-  };
-
-  // 6. Securely persist subscription in Supabase database
-  let savedToDb = false;
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('push_subscriptions')
-        .upsert(subscriptionPayload, { onConflict: 'endpoint' })
-        .select()
-        .single();
-
-      if (!error && data) {
-        savedToDb = true;
-        console.log('[PushService] Push subscription persisted in Supabase:', data.id);
-      } else if (error) {
-        console.warn('[PushService] Supabase push_subscriptions upsert note:', error.message);
-      }
-    } catch (e) {
-      console.warn('[PushService] Exception persisting to Supabase:', e);
-    }
-  }
-
-  // 7. Store in client local cache & notify local dev server bridge
-  try {
-    localStorage.setItem(
-      `${LOCAL_SUB_KEY_PREFIX}${userId}`,
-      JSON.stringify({
-        ...subscriptionPayload,
-        savedToDb,
-        subscribedAt: new Date().toISOString()
-      })
-    );
-
-    // Sync with local dev server if available
-    let authToken: string | null = null;
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      authToken = sessionData?.session?.access_token ? `Bearer ${sessionData.session.access_token}` : null;
-    } catch (_) {}
-
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (authToken) headers['Authorization'] = authToken;
-
-    fetch('/api/register-web-push', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ userId, subscription: subscriptionPayload })
-    }).catch(() => {});
-  } catch (e) {
-    // Ignore storage issues
+  // 6. Without this row the server has nowhere to send to, so a failure here is a failure of the whole step
+  const { error: saveError } = await supabase.rpc('save_push_subscription', {
+    p_endpoint: subscription.endpoint,
+    p_p256dh: p256dh,
+    p_auth: auth,
+    p_user_agent: navigator.userAgent
+  });
+  if (saveError) {
+    console.error('[PushService] Subscription not saved:', saveError.message);
+    await subscription.unsubscribe();
+    return { success: false, error: 'Your browser could not be registered for notifications. Please try again.' };
   }
 
   notifyPushStateChange();
-  return {
-    success: true,
-    subscription,
-    savedToDb
-  };
+  return { success: true, subscription };
 }
 
 /**
- * Disables Web Push notifications for the current browser device and removes subscription.
+ * Stops notifications in this browser: on request, and before signing out or deleting the account,
+ * so the next person at this computer does not see them.
  */
 export async function unsubscribeFromPush(userId: string | null | undefined): Promise<{ success: boolean; error?: string }> {
   if (!isPushNotificationSupported()) return { success: true };
 
   try {
     const registration = await navigator.serviceWorker.getRegistration(SW_SCOPE);
-    if (registration) {
-      const subscription = await registration.pushManager.getSubscription();
-      if (subscription) {
-        const endpoint = subscription.endpoint;
-        await subscription.unsubscribe();
-
-        // 1. Mark inactive or delete from Supabase
-        if (isSupabaseConfigured && userId) {
-          try {
-            await supabase
-              .from('push_subscriptions')
-              .delete()
-              .eq('endpoint', endpoint)
-              .eq('user_id', userId);
-          } catch (e) {
-            console.warn('[PushService] Database unsubscribe note:', e);
-          }
-        }
-
-        // 2. Notify local dev server
-        let unregAuthToken: string | null = null;
-        try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          unregAuthToken = sessionData?.session?.access_token ? `Bearer ${sessionData.session.access_token}` : null;
-        } catch (_) {}
-
-        const unregHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (unregAuthToken) unregHeaders['Authorization'] = unregAuthToken;
-
-        fetch('/api/unregister-web-push', {
-          method: 'POST',
-          headers: unregHeaders,
-          body: JSON.stringify({ userId, endpoint })
-        }).catch(() => {});
+    const subscription = await registration?.pushManager.getSubscription();
+    if (registration && subscription) {
+      if (isSupabaseConfigured && userId) {
+        const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', subscription.endpoint).eq('user_id', userId);
+        // The browser still stops below; the server learns it from the push service at the next attempt.
+        if (error) console.warn('[PushService] Subscription row not removed:', error.message);
       }
+      await subscription.unsubscribe();
     }
-
-    if (userId) {
-      localStorage.removeItem(`${LOCAL_SUB_KEY_PREFIX}${userId}`);
-    }
-
+    (await registration?.getNotifications())?.forEach((n) => n.close());
     notifyPushStateChange();
     return { success: true };
   } catch (err: any) {
@@ -331,87 +260,26 @@ export async function unsubscribeFromPush(userId: string | null | undefined): Pr
   }
 }
 
-export interface DispatchServerPushParams {
-  recipientId: string;
-  type?: string;
-  title?: string;
-  message?: string;
-  url?: string;
+export interface PushEvent {
+  type: string;
+  /** One member, or everyone in a chat. */
+  recipientId?: string;
+  recipientIds?: string[];
   entityType?: string;
   entityId?: string;
-  /** The exact record behind the push, e.g. a message id. The server verifies it and de-duplicates by it. */
+  /** The exact record behind the push, e.g. a message id. */
   eventId?: string;
 }
 
 /**
- * Triggers server-side push notification dispatch.
- * Invokes Supabase Edge Function in production or local dev middleware in development.
+ * Tells the server that something happened. It checks that this is true, decides who may be told and writes the text.
+ * Answers how many browsers were reached, or null when the request failed.
  */
-export async function dispatchServerPushNotification({
-  recipientId,
-  type,
-  title,
-  message,
-  url,
-  entityType,
-  entityId,
-  eventId
-}: DispatchServerPushParams): Promise<any> {
-  if (!recipientId) return;
-
-  const payload = {
-    recipientId,
-    type,
-    title,
-    message,
-    url,
-    entityType,
-    entityId,
-    eventId
-  };
-
-  // Get current session token for authentication
-  let authToken: string | null = null;
-  try {
-    const { data: sessionData } = await supabase.auth.getSession();
-    authToken = sessionData?.session?.access_token ? `Bearer ${sessionData.session.access_token}` : null;
-  } catch (e) {}
-
-  // 1. Try Supabase Edge Function if deployed
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase.functions.invoke('send-web-push', {
-        body: payload
-      });
-
-      if (!error && data?.success) {
-        console.log('[PushService] Edge Function dispatched push successfully:', data);
-        return data;
-      }
-    } catch (e) {
-      // Fallback to local dev API
-    }
+export async function sendPush(event: PushEvent): Promise<number | null> {
+  const { data, error } = await supabase.functions.invoke('send-web-push', { body: event });
+  if (error) {
+    console.warn('[PushService] Push not sent:', error.message);
+    return null;
   }
-
-  // 2. Fallback to local dev server middleware (/api/send-web-push)
-  try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (authToken) {
-      headers['Authorization'] = authToken;
-    }
-    const res = await fetch('/api/send-web-push', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      const data = await res.json();
-      console.log('[PushService] Local dev server dispatched push:', data);
-      return data;
-    }
-  } catch (devErr: any) {
-    console.warn('[PushService] Local dev dispatch unreachable:', devErr?.message);
-  }
-
-  return { success: false, reason: 'dispatch_endpoint_unavailable' };
+  return data.delivered;
 }

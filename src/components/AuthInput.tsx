@@ -5,6 +5,9 @@ export interface AuthInputProps extends React.InputHTMLAttributes<HTMLInputEleme
   label?: string;
   id?: string;
   error?: string;
+  /** Help shown under the field until there is an error. */
+  hint?: string;
+  hintTone?: 'success';
   children?: React.ReactNode;
 }
 
@@ -16,10 +19,13 @@ export default function AuthInput({
   value,
   onChange,
   error,
+  hint,
+  hintTone,
   children,
   ...props
 }: AuthInputProps) {
   const errorId = useId();
+  const hintId = useId();
   return (
     <div className="auth-field-group">
       {label && (
@@ -36,12 +42,13 @@ export default function AuthInput({
           onChange={onChange}
           className={`auth-input ${error ? 'error' : ''}`}
           aria-invalid={!!error}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? errorId : hint ? hintId : undefined}
           {...props}
         />
         {children}
       </div>
       <FieldError id={errorId} message={error} />
+      {hint && !error && <p id={hintId} className="auth-hint" data-tone={hintTone} aria-live="polite">{hint}</p>}
     </div>
   );
 }

@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useToast } from '../context/ToastContext';
 import ProfileAchievements from '../components/profile/ProfileAchievements';
 import AchievementModal from '../components/profile/AchievementModal';
 import ProfileItemPostModal from '../components/profile/ProfileItemPostModal';
@@ -10,9 +9,20 @@ import {
   createAchievement,
   updateAchievement,
   deleteAchievement,
-  subscribeToAchievementState,
-  AchievementItem
+  subscribeToAchievementState
 } from '../lib/achievementService';
+import { useProfileSection, type ProfileSection } from '../lib/useProfileSection';
+
+const SECTION: ProfileSection<any> = {
+  name: 'Achievement',
+  itemType: 'achievement',
+  loadFailed: 'Unable to load achievements.',
+  load: getAchievementsByUserId,
+  subscribe: subscribeToAchievementState,
+  create: createAchievement,
+  update: updateAchievement,
+  remove: deleteAchievement
+};
 
 export interface AchievementsPageProps {
   onBack?: () => void;
@@ -21,80 +31,9 @@ export interface AchievementsPageProps {
 
 export default function AchievementsPage({ onBack, onViewAllUpdates }: AchievementsPageProps) {
   const { user: currentUser } = useAuth();
-  const toast = useToast();
-  const [achievements, setAchievements] = useState<AchievementItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [editingAchievement, setEditingAchievement] = useState<AchievementItem | null>(null);
-  const [showAchievementModal, setShowAchievementModal] = useState(false);
+  const { items: achievements, loading, error, reload, form, openForm, closeForm, save, remove } = useProfileSection(SECTION, currentUser?.id);
   const [postModalItem, setPostModalItem] = useState<{ itemType: string; item: any } | null>(null);
   const [updateModalItem, setUpdateModalItem] = useState<{ itemType: string; item: any } | null>(null);
-
-  const fetchAchievements = async () => {
-    if (!currentUser?.id) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getAchievementsByUserId(currentUser.id);
-      setAchievements(data || []);
-    } catch (err) {
-      console.error('[AchievementsPage] Failed to fetch achievements:', err);
-      setError('Unable to load achievements.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchAchievements();
-
-    const unsubscribe = subscribeToAchievementState(() => {
-      if (currentUser?.id) {
-        getAchievementsByUserId(currentUser.id).then((data) => {
-          setAchievements(data || []);
-        });
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [currentUser?.id]);
-
-  const handleSaveAchievement = async (achievementData: any) => {
-    if (!currentUser?.id) return;
-    try {
-      if (editingAchievement?.id) {
-        const updated = await updateAchievement(currentUser.id, editingAchievement.id, achievementData);
-        setAchievements((prev) => prev.map((a) => (a.id === editingAchievement.id ? { ...a, ...updated } : a)));
-        toast.success('Achievement updated successfully.');
-      } else {
-        const created = await createAchievement(currentUser.id, achievementData);
-        setAchievements((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
-        toast.success('Achievement added successfully.');
-      }
-      setShowAchievementModal(false);
-      setEditingAchievement(null);
-    } catch (err: any) {
-      console.error('[AchievementsPage] Save achievement error:', err);
-      toast.error(err?.message || 'Failed to save achievement.');
-    }
-  };
-
-  const handleDeleteAchievement = async (achievementId: string) => {
-    if (!currentUser?.id || !achievementId) return;
-    try {
-      await deleteAchievement(currentUser.id, achievementId);
-      setAchievements((prev) => prev.filter((a) => a.id !== achievementId));
-      toast.success('Achievement deleted successfully.');
-    } catch (err: any) {
-      console.error('[AchievementsPage] Delete achievement error:', err);
-      toast.error(err?.message || 'Failed to delete achievement.');
-    }
-  };
 
   return (
     <div
@@ -168,15 +107,9 @@ export default function AchievementsPage({ onBack, onViewAllUpdates }: Achieveme
           <ProfileAchievements
             achievements={achievements}
             isOwnProfile={true}
-            onAddClick={() => {
-              setEditingAchievement(null);
-              setShowAchievementModal(true);
-            }}
-            onEditClick={(ach: any) => {
-              setEditingAchievement(ach);
-              setShowAchievementModal(true);
-            }}
-            onDeleteClick={handleDeleteAchievement}
+            onAddClick={() => openForm()}
+            onEditClick={openForm}
+            onDeleteClick={remove}
             onOpenPostModal={(type: string, item: any) => setPostModalItem({ itemType: type, item })}
             onOpenUpdateModal={(type: string, item: any) => setUpdateModalItem({ itemType: type, item })}
             onViewAllUpdates={onViewAllUpdates}
@@ -184,15 +117,12 @@ export default function AchievementsPage({ onBack, onViewAllUpdates }: Achieveme
         )}
       </div>
 
-      {showAchievementModal && (
+      {form && (
         <AchievementModal
-          isOpen={showAchievementModal}
-          initialData={editingAchievement}
-          onSave={handleSaveAchievement}
-          onClose={() => {
-            setShowAchievementModal(false);
-            setEditingAchievement(null);
-          }}
+          isOpen
+          initialData={form.item}
+          onSave={(data: any) => void save(data)}
+          onClose={closeForm}
         />
       )}
 
@@ -215,9 +145,7 @@ export default function AchievementsPage({ onBack, onViewAllUpdates }: Achieveme
           itemType={updateModalItem.itemType}
           item={updateModalItem.item}
           userId={currentUser?.id}
-          onSuccess={() => {
-            fetchAchievements();
-          }}
+          onSuccess={reload}
         />
       )}
     </div>

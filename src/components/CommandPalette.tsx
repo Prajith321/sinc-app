@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Home, Compass, MessageSquare, Bell, Bookmark, User, Settings, PlusCircle, CornerDownLeft, type LucideIcon,
 } from 'lucide-react';
-import { DOMAINS } from '@sinc/shared';
+import { DOMAINS, searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import DomainGlyph from './common/DomainGlyph';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -34,9 +35,6 @@ const NAV: Extract<Item, { kind: 'nav' }>[] = [
 
 const initialsOf = (name: string) =>
   name.split(' ').filter(Boolean).map((n) => n[0]).join('').slice(0, 2).toUpperCase() || '?';
-
-/** Escapes characters that PostgREST treats specially inside an ilike pattern / or-filter. */
-const safeTerm = (q: string) => q.replace(/[%_,()\\*]/g, ' ').trim();
 
 /**
  * Global command palette (⌘K / Ctrl+K, or "/"). Jump to any section, find members and open
@@ -68,7 +66,7 @@ export default function CommandPalette({ open, onClose, onNavigate, onOpenProfil
   // Debounced member search.
   useEffect(() => {
     if (!open) return;
-    const term = safeTerm(query);
+    const term = searchTerm(query);
     if (term.length < 2 || !isSupabaseConfigured) {
       setPeople([]);
       setLoadingPeople(false);
@@ -147,7 +145,7 @@ export default function CommandPalette({ open, onClose, onNavigate, onOpenProfil
     { title: 'Domains', kinds: ['domain'] },
     { title: '', kinds: ['search'] },
   ];
-  const term = safeTerm(query);
+  const term = searchTerm(query);
 
   return (
     <div className="cmdk-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -198,10 +196,10 @@ export default function CommandPalette({ open, onClose, onNavigate, onOpenProfil
                       {it.kind === 'domain' && <DomainGlyph iconType={it.iconType} size={17} />}
                       {it.kind === 'search' && <Search size={17} aria-hidden="true" />}
                       {it.kind === 'person' && (it.avatar
-                        ? <img src={it.avatar} alt="" className="cmdk-avatar" />
+                        ? <img src={it.avatar} loading="lazy" decoding="async" alt="" className="cmdk-avatar" />
                         : <span className="cmdk-avatar cmdk-avatar--initials">{it.initials}</span>)}
                     </span>
-                    <span className="cmdk-item-label">{it.label}</span>
+                    <span className="cmdk-item-label">{it.label}{it.kind === 'person' && <> <VerifiedBadge userId={it.id} size={14} /></>}</span>
                     <span className="cmdk-item-hint">{it.hint}</span>
                     {index === active && <CornerDownLeft size={14} className="cmdk-enter" aria-hidden="true" />}
                   </div>

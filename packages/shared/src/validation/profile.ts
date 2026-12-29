@@ -79,29 +79,26 @@ export interface CompletionStep {
 }
 
 /**
- * Profile strength. Required steps carry 80% of the score, optional ones 20%, so a profile with
- * every required field reads 80% and the optional ones take it to 100%.
+ * How complete a profile is: the required steps only, so 100% means everything required is there and the member may
+ * ask for the verified badge. The optional steps are suggestions. The database has the same rule
+ * (app_private.profile_steps) and decides; tests/db/profile_completion.mjs compares the two.
  */
 export function profileCompletion(p: CompletionFields) {
   const has = (v?: string | null) => !!v && !!v.trim();
   const steps: CompletionStep[] = [
     { key: 'basics', label: 'Name and headline', required: true, done: has(p.name) && has(p.role) && p.role !== 'Member' },
     { key: 'profession', label: 'Profession', required: true, done: has(p.profession_type) },
-    { key: 'location', label: 'Location', required: true, done: has(p.location_city) && has(p.location_country) },
-    { key: 'skills', label: `Skills & expertise (${SKILLS_REQUIRED}+)`, required: true, done: (p.skills?.length ?? 0) >= SKILLS_REQUIRED },
+    { key: 'location', label: 'City and country', required: true, done: has(p.location_city) && has(p.location_country) },
+    { key: 'skills', label: `Skills (at least ${SKILLS_REQUIRED})`, required: true, done: (p.skills?.length ?? 0) >= SKILLS_REQUIRED },
     { key: 'domains', label: 'Domains you follow', required: true, done: (p.domains?.length ?? 0) >= DOMAINS_REQUIRED },
     { key: 'bio', label: 'Short bio', required: false, done: has(p.bio) },
     { key: 'links', label: 'Portfolio & links', required: false, done: isUrl(p.portfolio_url) || isUrl(p.github_url) || isUrl(p.linkedin_url) },
     { key: 'photo', label: 'Profile photo', required: false, done: has(p.avatar_url) },
   ];
   const req = steps.filter((s) => s.required);
-  const opt = steps.filter((s) => !s.required);
-  const pct = Math.round((req.filter((s) => s.done).length / req.length) * 80 + (opt.filter((s) => s.done).length / opt.length) * 20);
   return {
     steps,
-    pct,
-    done: steps.filter((s) => s.done).length,
-    total: steps.length,
+    pct: Math.round((req.filter((s) => s.done).length / req.length) * 100),
     requiredDone: req.every((s) => s.done),
   };
 }

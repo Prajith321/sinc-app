@@ -111,35 +111,65 @@ export function extractItemDetails(itemType: string, item: any): ExtractedItemDe
   }
 }
 
+/** What a post says about the profile item it shares. The author wrote it, so every field is checked before it is shown. */
+export interface ProfileItemRef {
+  source_type: string;
+  share_label: string;
+  icon: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  status: string;
+  tags: string[];
+  link: string | null;
+  image_url: string | null;
+}
+
 export interface ParsedProfileItemRef {
   caption: string;
-  itemRef: any | null;
+  itemRef: ProfileItemRef | null;
 }
+
+const MARKER = /<!--SYNC_ITEM_REF:([\s\S]*?)-->/;
+const text = (v: unknown, max = 5000): string => (typeof v === 'string' ? v.slice(0, max) : '');
+const webAddress = (v: unknown): string | null => (typeof v === 'string' && /^https?:\/\/\S+$/i.test(v.trim()) ? v.trim() : null);
+
+/** "<", ">" and "&" are written as JSON escapes, so a description that contains "-->" cannot end the marker early. */
+export const profileItemMarker = (ref: Record<string, unknown>): string =>
+  `<!--SYNC_ITEM_REF:${JSON.stringify(ref).replace(/[<>&]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`)}-->`;
 
 /**
  * Parse a post content string to check for an attached profile item snapshot
  */
 export function parseProfileItemRef(content: string | null | undefined): ParsedProfileItemRef {
-  if (!content || typeof content !== 'string') {
-    return { caption: '', itemRef: null };
-  }
+  if (!content || typeof content !== 'string') return { caption: '', itemRef: null };
+  const match = content.match(MARKER);
+  if (!match) return { caption: content.trim(), itemRef: null };
 
-  const markerRegex = /<!--SYNC_ITEM_REF:([\s\S]*?)-->/;
-  const match = content.match(markerRegex);
-
-  if (!match) {
-    return { caption: content.trim(), itemRef: null };
-  }
-
-  let itemRef: any = null;
+  const caption = content.replace(MARKER, '').trim();
+  let raw: unknown;
   try {
-    itemRef = JSON.parse(match[1]);
-  } catch (err) {
-    console.warn('[ProfileItemPostService] Error parsing itemRef JSON:', err);
+    raw = JSON.parse(match[1]);
+  } catch {
+    return { caption, itemRef: null };
   }
-
-  const cleanCaption = content.replace(markerRegex, '').trim();
-  return { caption: cleanCaption, itemRef };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { caption, itemRef: null };
+  const ref = raw as Record<string, unknown>;
+  return {
+    caption,
+    itemRef: {
+      source_type: text(ref.source_type, 60),
+      share_label: text(ref.share_label, 120),
+      icon: text(ref.icon, 16),
+      title: text(ref.title, 300),
+      subtitle: text(ref.subtitle, 300),
+      description: text(ref.description),
+      status: text(ref.status, 60),
+      tags: Array.isArray(ref.tags) ? ref.tags.filter((t): t is string => typeof t === 'string').slice(0, 30) : [],
+      link: webAddress(ref.link),
+      image_url: webAddress(ref.image_url)
+    }
+  };
 }
 
 export interface CreateProfileItemPostParams {
@@ -185,7 +215,7 @@ export async function createProfileItemPost({
 
   const userCaption = caption ? caption.trim() : '';
   const postTitle = `${shareLabel}: ${details.title}`;
-  const serializedMetadata = `<!--SYNC_ITEM_REF:${JSON.stringify(metadata)}-->`;
+  const serializedMetadata = profileItemMarker(metadata);
 
   // Content includes the user caption (or announcement fallback) + metadata comment
   const contentString = userCaption
@@ -197,8 +227,7 @@ export async function createProfileItemPost({
     domain: domain || 'tech',
     title: postTitle,
     content: contentString,
-    mediaType: details.imageUrl ? 'image' : 'text',
-    mediaUrl: details.imageUrl || null
+    imageUrl: details.imageUrl || null
   };
 
   const createdPost = await createPost(postPayload);
@@ -249,7 +278,7 @@ export async function shareUpdateToFeed({
 
   const userCaption = caption ? caption.trim() : '';
   const postTitle = `Update: ${metadata.title}`;
-  const serializedMetadata = `<!--SYNC_ITEM_REF:${JSON.stringify(metadata)}-->`;
+  const serializedMetadata = profileItemMarker(metadata);
 
   const contentString = userCaption
     ? `${userCaption}\n\n${serializedMetadata}`
@@ -260,8 +289,7 @@ export async function shareUpdateToFeed({
     domain: domain || 'tech',
     title: postTitle,
     content: contentString,
-    mediaType: update.image_url ? 'image' : 'text',
-    mediaUrl: update.image_url || null
+    imageUrl: update.image_url || null
   };
 
   const createdPost = await createPost(postPayload);

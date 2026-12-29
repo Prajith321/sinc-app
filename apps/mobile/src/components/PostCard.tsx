@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Share, View } from 'react-native';
+import { Linking, Platform, ScrollView, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
@@ -8,10 +8,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { categoryForDomainValue, compactNumber, relativeTime } from '@sinc/shared';
 import { AppText, Avatar, Card, PressableScale, Tag, type IconName } from './ui';
 import { fonts, useTheme } from '@/theme';
-import { firstImage, type FeedPost } from '@/features/api';
+import { firstImage, usePostImage, type FeedPost } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { useModeration } from '@/providers/ModerationProvider';
 import { env } from '@/lib/env';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 function Action({
   icon,
@@ -37,7 +38,7 @@ function Action({
   return (
     <PressableScale
       onPress={() => {
-        if (pop && !reduce) s.value = withSequence(withTiming(1.3, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 300 }));
+        if (pop && !reduce) s.set(withSequence(withTiming(1.3, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 300 })));
         onPress();
       }}
       accessibilityRole="button"
@@ -60,10 +61,11 @@ function Action({
   );
 }
 
-export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSave }: { post: FeedPost; onToggleLike: (p: FeedPost) => void; onToggleSave: (p: FeedPost) => void }) {
+export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSave, onDeleted }: { post: FeedPost; onToggleLike: (p: FeedPost) => void; onToggleSave: (p: FeedPost) => void; onDeleted?: () => void }) {
   const t = useTheme();
   const category = categoryForDomainValue(post.domain);
-  const image = firstImage(post.image_url);
+  const hasImage = !!firstImage(post.image_url);
+  const image = usePostImage(post.image_url);
   const { user } = useAuth();
   const moderation = useModeration();
   const isMine = !!user && post.user_id === user.id;
@@ -88,7 +90,7 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
           <Avatar uri={post.author?.avatar_url} name={post.author?.name} size={42} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <AppText variant="bodyStrong" numberOfLines={1}>
-              {post.author?.name ?? 'SINC member'}
+              {post.author?.name ?? 'SINC member'}<VerifiedBadge userId={post.author?.id} />
             </AppText>
             <AppText variant="footnote" tone="muted" numberOfLines={1}>
               {post.author?.role ? `${post.author.role} · ` : ''}
@@ -97,27 +99,30 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
           </View>
         </PressableScale>
         {category ? <Tag label={category.name} /> : null}
-        {!isMine ? (
-          <PressableScale
-            onPress={() => moderation.openMenu({ type: 'post', id: post.id, authorId: post.user_id, authorName: post.author?.name })}
-            accessibilityRole="button"
-            accessibilityLabel="Post options"
-            bg="rgba(0,0,0,0)"
-            pressedBg={t.c.bgCardHover}
-            style={{ width: t.touch.min, height: t.touch.min, borderRadius: t.touch.min / 2, alignItems: 'center', justifyContent: 'center', marginRight: -t.space[2] }}
-          >
-            <Ionicons name="ellipsis-horizontal" size={18} color={t.c.textMuted} />
-          </PressableScale>
-        ) : null}
+        <PressableScale
+          onPress={() => moderation.openMenu({ type: 'post', id: post.id, authorId: post.user_id, authorName: post.author?.name, onDeleted })}
+          accessibilityRole="button"
+          accessibilityLabel={isMine ? 'Delete post' : 'Post options'}
+          bg="rgba(0,0,0,0)"
+          pressedBg={t.c.bgCardHover}
+          style={{ width: t.touch.min, height: t.touch.min, borderRadius: t.touch.min / 2, alignItems: 'center', justifyContent: 'center', marginRight: -t.space[2] }}
+        >
+          <Ionicons name={isMine ? 'trash-outline' : 'ellipsis-horizontal'} size={18} color={t.c.textMuted} />
+        </PressableScale>
       </View>
 
       <PressableScale onPress={openPost} scaleTo={0.99} accessibilityRole="button" accessibilityHint="Opens the post and its comments">
         <AppText variant="callout" style={{ fontFamily: fonts.regular, lineHeight: 24 }} numberOfLines={8}>
           {post.content}
         </AppText>
-        {image ? (
+        {post.code_snippet ? (
+          <ScrollView horizontal style={{ marginTop: t.space[3], borderRadius: t.radius.md, backgroundColor: t.c.bgSurfaceSecondary }} contentContainerStyle={{ padding: t.space[3] }}>
+            <AppText variant="footnote" style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }} numberOfLines={12}>{post.code_snippet}</AppText>
+          </ScrollView>
+        ) : null}
+        {hasImage ? (
           <Image
-            source={{ uri: image }}
+            source={image ? { uri: image } : null}
             style={{ marginTop: t.space[3], width: '100%', aspectRatio: 16 / 10, borderRadius: t.radius.lg, backgroundColor: t.c.bgSurfaceSecondary }}
             contentFit="cover"
             transition={200}
@@ -125,6 +130,12 @@ export const PostCard = memo(function PostCard({ post, onToggleLike, onToggleSav
           />
         ) : null}
       </PressableScale>
+
+      {post.link_url ? (
+        <PressableScale onPress={() => Linking.openURL(post.link_url!).catch(() => {})} accessibilityRole="link" accessibilityLabel={`Open ${post.link_url}`} style={{ minHeight: t.touch.min, justifyContent: 'center' }}>
+          <AppText variant="footnote" style={{ color: t.c.brand }} numberOfLines={2}>{post.link_url}</AppText>
+        </PressableScale>
+      ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: -t.space[3], borderTopWidth: 1, borderTopColor: t.x.hairline, paddingTop: t.space[1] }}>
         <Action

@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useToast } from '../context/ToastContext';
 import ProfileExperience from '../components/profile/ProfileExperience';
 import ExperienceModal from '../components/profile/ExperienceModal';
 import ProfileItemPostModal from '../components/profile/ProfileItemPostModal';
@@ -10,9 +9,20 @@ import {
   createExperience,
   updateExperience,
   deleteExperience,
-  subscribeToExperienceState,
-  ExperienceItem
+  subscribeToExperienceState
 } from '../lib/experienceService';
+import { useProfileSection, type ProfileSection } from '../lib/useProfileSection';
+
+const SECTION: ProfileSection<any> = {
+  name: 'Experience',
+  itemType: 'experience',
+  loadFailed: 'Unable to load experiences.',
+  load: getExperiencesByUserId,
+  subscribe: subscribeToExperienceState,
+  create: createExperience,
+  update: updateExperience,
+  remove: deleteExperience
+};
 
 export interface ExperiencePageProps {
   onBack?: () => void;
@@ -23,80 +33,9 @@ export interface ExperiencePageProps {
 
 export default function ExperiencePage({ onBack, onViewAllUpdates, embedded = false }: ExperiencePageProps) {
   const { user: currentUser } = useAuth();
-  const toast = useToast();
-  const [experiences, setExperiences] = useState<ExperienceItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [editingExperience, setEditingExperience] = useState<ExperienceItem | null>(null);
-  const [showExperienceModal, setShowExperienceModal] = useState(false);
+  const { items: experiences, loading, error, reload, form, openForm, closeForm, save, remove } = useProfileSection(SECTION, currentUser?.id);
   const [postModalItem, setPostModalItem] = useState<{ itemType: string; item: any } | null>(null);
   const [updateModalItem, setUpdateModalItem] = useState<{ itemType: string; item: any } | null>(null);
-
-  const fetchExperiences = async () => {
-    if (!currentUser?.id) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getExperiencesByUserId(currentUser.id);
-      setExperiences(data || []);
-    } catch (err) {
-      console.error('[ExperiencePage] Failed to fetch experiences:', err);
-      setError('Unable to load experiences.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchExperiences();
-
-    const unsubscribe = subscribeToExperienceState(() => {
-      if (currentUser?.id) {
-        getExperiencesByUserId(currentUser.id).then((data) => {
-          setExperiences(data || []);
-        });
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [currentUser?.id]);
-
-  const handleSaveExperience = async (experienceData: any) => {
-    if (!currentUser?.id) return;
-    try {
-      if (editingExperience?.id) {
-        const updated = await updateExperience(currentUser.id, editingExperience.id, experienceData);
-        setExperiences((prev) => prev.map((e) => (e.id === editingExperience.id ? { ...e, ...updated } : e)));
-        toast.success('Experience updated successfully.');
-      } else {
-        const created = await createExperience(currentUser.id, experienceData);
-        setExperiences((prev) => [created, ...prev.filter((e) => e.id !== created.id)]);
-        toast.success('Experience created successfully.');
-      }
-      setShowExperienceModal(false);
-      setEditingExperience(null);
-    } catch (err: any) {
-      console.error('[ExperiencePage] Save experience error:', err);
-      toast.error(err?.message || 'Failed to save experience.');
-    }
-  };
-
-  const handleDeleteExperience = async (experienceId: string) => {
-    if (!currentUser?.id || !experienceId) return;
-    try {
-      await deleteExperience(currentUser.id, experienceId);
-      setExperiences((prev) => prev.filter((e) => e.id !== experienceId));
-      toast.success('Experience deleted successfully.');
-    } catch (err: any) {
-      console.error('[ExperiencePage] Delete experience error:', err);
-      toast.error(err?.message || 'Failed to delete experience.');
-    }
-  };
 
   return (
     <div
@@ -172,15 +111,9 @@ export default function ExperiencePage({ onBack, onViewAllUpdates, embedded = fa
           <ProfileExperience
             experiences={experiences as any}
             isOwnProfile={true}
-            onAddClick={() => {
-              setEditingExperience(null);
-              setShowExperienceModal(true);
-            }}
-            onEditClick={(exp: any) => {
-              setEditingExperience(exp);
-              setShowExperienceModal(true);
-            }}
-            onDeleteClick={handleDeleteExperience}
+            onAddClick={() => openForm()}
+            onEditClick={openForm}
+            onDeleteClick={remove}
             onOpenPostModal={(type: string, item: any) => setPostModalItem({ itemType: type, item })}
             onOpenUpdateModal={(type: string, item: any) => setUpdateModalItem({ itemType: type, item })}
             onViewAllUpdates={onViewAllUpdates}
@@ -188,15 +121,12 @@ export default function ExperiencePage({ onBack, onViewAllUpdates, embedded = fa
         )}
       </div>
 
-      {showExperienceModal && (
+      {form && (
         <ExperienceModal
-          isOpen={showExperienceModal}
-          initialData={editingExperience}
-          onSave={handleSaveExperience}
-          onClose={() => {
-            setShowExperienceModal(false);
-            setEditingExperience(null);
-          }}
+          isOpen
+          initialData={form.item}
+          onSave={(data: any) => void save(data)}
+          onClose={closeForm}
         />
       )}
 
@@ -219,9 +149,7 @@ export default function ExperiencePage({ onBack, onViewAllUpdates, embedded = fa
           itemType={updateModalItem.itemType}
           item={updateModalItem.item}
           userId={currentUser?.id}
-          onSuccess={() => {
-            fetchExperiences();
-          }}
+          onSuccess={reload}
         />
       )}
     </div>

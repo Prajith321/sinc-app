@@ -22,6 +22,7 @@ import {
   FileText,
   Briefcase
 } from 'lucide-react';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface SearchProps {
   onSelectDomain?: (domain: any) => void;
@@ -247,7 +248,7 @@ export default function Search({ onSelectDomain, onSelectProfile, onNavigateToPo
                     {post.title && <h4>{post.title}</h4>}
                     <p className="post-snippet">{post.content?.length > 110 ? `${post.content.substring(0, 110).trimEnd()}…` : post.content}</p>
                     <div className="card-footer-row">
-                      <span className="post-author-name">By {post.author}</span>
+                      <span className="post-author-name">By {post.author} <VerifiedBadge userId={post.user_id || post.author_id} size={14} /></span>
                       <span className="card-explore-btn">View Post →</span>
                     </div>
                   </div>
@@ -343,7 +344,7 @@ export default function Search({ onSelectDomain, onSelectProfile, onNavigateToPo
               {post.title && <h4>{post.title}</h4>}
               <p className="post-snippet">{post.content?.length > 160 ? `${post.content.substring(0, 160).trimEnd()}…` : post.content}</p>
               <div className="card-footer-row">
-                <span className="post-author-name">By {post.author}</span>
+                <span className="post-author-name">By {post.author} <VerifiedBadge userId={post.user_id || post.author_id} size={14} /></span>
                 <span className="card-explore-btn">Open Post →</span>
               </div>
             </div>

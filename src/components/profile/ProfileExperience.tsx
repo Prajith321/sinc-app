@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import ProfileItemUpdatesSnippet from './ProfileItemUpdatesSnippet';
-import { deleteUpdatesByItem } from '../../lib/profileItemUpdateService';
 
 /**
  * Format a date string (YYYY-MM-DD or ISO) into readable Month Year
@@ -67,20 +66,11 @@ export default function ProfileExperience({
   onViewAllUpdates
 }: ProfileExperienceProps) {
   const [deleteConfirmExp, setDeleteConfirmExp] = useState<any | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!deleteConfirmExp || !onDeleteClick) return;
-    setDeleting(true);
-    try {
-      deleteUpdatesByItem('experience', deleteConfirmExp.id);
-      await onDeleteClick(deleteConfirmExp.id);
-      setDeleteConfirmExp(null);
-    } catch (err) {
-      console.error('Delete experience error:', err);
-    } finally {
-      setDeleting(false);
-    }
+    onDeleteClick(deleteConfirmExp.id);
+    setDeleteConfirmExp(null);
   };
 
   return (
@@ -487,7 +477,7 @@ export default function ProfileExperience({
             padding: '16px'
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setDeleteConfirmExp(null);
+            if (e.target === e.currentTarget) setDeleteConfirmExp(null);
           }}
         >
           <div
@@ -516,7 +506,6 @@ export default function ProfileExperience({
               <button
                 type="button"
                 onClick={() => setDeleteConfirmExp(null)}
-                disabled={deleting}
                 style={{
                   padding: '8px 16px',
                   borderRadius: '9px',
@@ -533,7 +522,6 @@ export default function ProfileExperience({
               <button
                 type="button"
                 onClick={confirmDelete}
-                disabled={deleting}
                 style={{
                   padding: '8px 18px',
                   borderRadius: '9px',
@@ -542,11 +530,10 @@ export default function ProfileExperience({
                   fontSize: '13px',
                   fontWeight: '700',
                   color: '#ffffff',
-                  cursor: deleting ? 'not-allowed' : 'pointer',
-                  opacity: deleting ? 0.7 : 1
+                  cursor: 'pointer'
                 }}
               >
-                {deleting ? 'Deleting...' : 'Delete Experience'}
+                Delete Experience
               </button>
             </div>
           </div>

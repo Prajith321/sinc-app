@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -15,7 +15,8 @@ import {
   updateBasicProfile,
   subscribeToProfileState,
   getUserPrivateDetails,
-  getProfileLocation
+  getProfileLocation,
+  getProfileRow
 } from '../lib/profileService';
 import { isPrivateVisibility, normalizePrivacySettings } from '../lib/privacySettings';
 import { loadProfileFields } from '../lib/profileFields';
@@ -26,9 +27,12 @@ import ProfileFollowersModal from '../components/profile/ProfileFollowersModal';
 import ProfileFollowingModal from '../components/profile/ProfileFollowingModal';
 import ProfileEditModal from '../components/profile/ProfileEditModal';
 import ProfileSetupWizard from '../components/profile/ProfileSetupWizard';
+import VerificationCard from '../components/profile/VerificationCard';
 import PostCardInteractions from '../components/PostCardInteractions';
+import { usePostSummaries } from '../lib/usePostSummaries';
 import PostInsightsModal from '../components/PostInsightsModal';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
 import { getUserProjects } from '../lib/projectService';
@@ -40,8 +44,9 @@ import ProfileEducation from '../components/profile/ProfileEducation';
 import ProjectsPage from './ProjectsPage';
 import ExperiencePage from './ExperiencePage';
 import EducationPage from './EducationPage';
+import { useQueryClient } from '@tanstack/react-query';
 import { categoryLabel } from '@sinc/shared';
-import { Lock, FileText, FolderGit2, Briefcase, GraduationCap, Info, Sparkles, Plus } from 'lucide-react';
+import { Lock, FileText, FolderGit2, Briefcase, GraduationCap, Info } from 'lucide-react';
 
 export interface ProfileProps {
   targetUser?: any;
@@ -84,6 +89,7 @@ export default function Profile({
   const activeUserId = isSelf ? currentUser?.id : targetUser?.id;
 
   // Profile data & loading states
+  const queryClient = useQueryClient();
   const [profileData, setProfileData] = useState<any>(isSelf ? currentUser : targetUser);
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -102,6 +108,7 @@ export default function Profile({
 
   // User posts state
   const [userPosts, setUserPosts] = useState<FormattedPost[]>([]);
+  const summaries = usePostSummaries(userPosts, currentUser?.id);
   const [loadingPosts, setLoadingPosts] = useState<boolean>(false);
   const [insightsPost, setInsightsPost] = useState<FormattedPost | null>(null);
 
@@ -189,26 +196,25 @@ export default function Profile({
         if (rawLoc) savedLocationData = JSON.parse(rawLoc);
       } catch (e) {}
 
-      // Fetch base profile from public.profiles & private details (owner-only)
+      // Base profile, private details (owner-only) or shared location, and the numbers, all at the same time
       let userObj = isSelf ? currentUser : targetUser;
-      let privateDetails: any = null;
-      if (isSelf) {
-        try {
-          const privRes = await getUserPrivateDetails(activeUserId);
-          privateDetails = privRes?.data;
-        } catch (e) {}
-      }
+      const [privRes, dbProfile, sharedPlace, statsData] = await Promise.all([
+        isSelf ? getUserPrivateDetails(activeUserId) : null,
+        isSupabaseConfigured
+          ? getProfileRow(activeUserId).catch((err) => {
+              console.warn('[Profile] Could not load the profile row:', err?.message);
+              return null;
+            })
+          : null,
+        isSelf ? null : getProfileLocation(activeUserId),
+        getProfileStats(activeUserId)
+      ]);
+      const privateDetails: any = privRes?.data || null;
 
       if (isSupabaseConfigured) {
-        const { data: dbProfile, error: pErr } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', activeUserId)
-          .maybeSingle();
-
-        if (!pErr && dbProfile) {
+        if (dbProfile) {
           // This device's cached copy is only for your own profile
-          const place = isSelf ? privateDetails : await getProfileLocation(activeUserId);
+          const place = isSelf ? privateDetails : sharedPlace;
           if (!isSelf) savedLocationData = {};
           userObj = {
             id: dbProfile.id,
@@ -259,9 +265,6 @@ export default function Profile({
       } else {
         userObj = { ...userObj, ...savedWizardMeta, ...savedLocationData };
       }
-
-      // Fetch database stats
-      const statsData = await getProfileStats(activeUserId);
 
       if (isMountedRef?.current !== false) {
         if (userObj) setProfileData(userObj);
@@ -381,151 +384,126 @@ export default function Profile({
     };
   }, [isSelf, currentUser?.id, activeUserId]);
 
-  // Follow Actions
-  const handleFollow = async () => {
-    if (!currentUser?.id || !activeUserId || loadingAction) return;
-    setLoadingAction(true);
+  // Follow and block actions show their result at once. If it could not be saved,
+  // the earlier state comes back with a message.
+  const isChangingFollow = useRef(false);
+  const changeFollow = async (
+    next: any,
+    followersBy: number,
+    save: () => Promise<any>,
+    done: (res: any) => void,
+    failed: string
+  ) => {
+    if (!currentUser?.id || !activeUserId || isChangingFollow.current) return;
+    isChangingFollow.current = true;
+    const previous = followInfo;
+    const addFollowers = (by: number) =>
+      setStats((prev) => ({ ...prev, followersCount: Math.max(0, prev.followersCount + by) }));
+    setFollowInfo(next);
+    if (followersBy) addFollowers(followersBy);
+    let message: string | null = null;
     try {
-      // If currently following or requested, clicking unfollows / cancels request
-      if (followInfo.status === 'accepted' || followInfo.status === 'pending_sent') {
-        const res = await removeFollow(currentUser.id, activeUserId);
-        if (res && res.success) {
-          const wasAccepted = followInfo.status === 'accepted';
-          setFollowInfo({ status: 'none', request: null });
-          if (wasAccepted) {
-            setStats((prev) => ({ ...prev, followersCount: Math.max(0, prev.followersCount - 1) }));
-          }
-          toast.success(wasAccepted ? 'Unfollowed successfully.' : 'Follow request cancelled.');
-        } else {
-          toast.error(res?.error || 'Failed to remove follow.');
-        }
-        return;
-      }
+      const res = await save();
+      if (res?.success) done(res);
+      else message = res?.error || failed;
+    } catch (err) {
+      console.error('[Profile] Follow or block action failed:', err);
+      message = failed;
+    }
+    if (message) {
+      setFollowInfo(previous);
+      if (followersBy) addFollowers(-followersBy);
+      toast.error(message);
+    }
+    isChangingFollow.current = false;
+  };
 
-      const res = await sendFollowRequest(currentUser.id, activeUserId);
-      if (res && res.success) {
+  const handleFollow = async () => {
+    // If currently following or requested, clicking unfollows / cancels request
+    if (followInfo.status === 'accepted' || followInfo.status === 'pending_sent') {
+      const wasAccepted = followInfo.status === 'accepted';
+      return changeFollow(
+        { status: 'none', request: null },
+        wasAccepted ? -1 : 0,
+        () => removeFollow(currentUser!.id, activeUserId),
+        () => toast.success(wasAccepted ? 'Unfollowed successfully.' : 'Follow request cancelled.'),
+        'Failed to remove follow.'
+      );
+    }
+    return changeFollow(
+      { ...followInfo, status: 'pending_sent' },
+      0,
+      () => sendFollowRequest(currentUser!.id, activeUserId),
+      (res) => {
         setFollowInfo((prev: any) => ({
           ...prev,
           status: res.status === 'accepted' ? 'accepted' : 'pending_sent',
           request: res.request || prev.request
         }));
         toast.success(res.status === 'accepted' ? 'Following user!' : 'Follow request sent!');
-      } else {
-        console.error('[Profile] Follow request failed:', res?.error);
-        toast.error(res?.error || 'Failed to send follow request.');
-      }
-    } catch (err) {
-      console.error('[Profile] Follow exception:', err);
-      toast.error('An error occurred while sending follow request.');
-    } finally {
-      setLoadingAction(false);
-    }
+      },
+      'Failed to send follow request.'
+    );
   };
 
-  const handleAccept = async () => {
-    if (!currentUser?.id || !activeUserId || loadingAction) return;
-    setLoadingAction(true);
-    try {
-      const res = await respondToFollowRequest(followInfo.request?.id, currentUser.id, activeUserId, 'accepted');
-      if (res && res.success) {
-        setFollowInfo((prev: any) => ({ ...prev, status: 'accepted' }));
-        setStats((prev) => ({ ...prev, followersCount: prev.followersCount + 1 }));
-        toast.success('Follow request accepted.');
-      } else {
-        console.error('[Profile] Accept follow request failed:', res?.error);
-        toast.error(res?.error || 'Failed to accept follow request.');
-      }
-    } catch (err) {
-      console.error('[Profile] Accept exception:', err);
-      toast.error('Failed to accept follow request.');
-    } finally {
-      setLoadingAction(false);
-    }
-  };
+  const handleAccept = () =>
+    changeFollow(
+      { ...followInfo, status: 'accepted' },
+      1,
+      () => respondToFollowRequest(followInfo.request?.id, currentUser!.id, activeUserId, 'accepted'),
+      () => toast.success('Follow request accepted.'),
+      'Failed to accept follow request.'
+    );
 
   const handleReject = () => {
-    if (!currentUser?.id || !activeUserId || loadingAction) return;
+    if (!currentUser?.id || !activeUserId) return;
     setShowRejectModal(true);
   };
 
-  const handleRejectOnly = async () => {
-    if (!currentUser?.id || !activeUserId || loadingAction) return;
-    setLoadingAction(true);
-    try {
-      const res = await respondToFollowRequest(followInfo.request?.id, currentUser.id, activeUserId, 'rejected');
-      if (res && res.success) {
-        setFollowInfo({ status: 'none', request: null });
-        toast.info('Follow request declined.');
-      } else {
-        console.error('[Profile] Reject follow request failed:', res?.error);
-        toast.error(res?.error || 'Failed to reject follow request.');
-      }
-    } catch (err) {
-      console.error('[Profile] Reject exception:', err);
-      toast.error('Failed to decline follow request.');
-    } finally {
-      setLoadingAction(false);
-    }
+  const BLOCKED = { status: 'blocked_by_me', isBlocked: true, blockedByMe: true, request: null };
+
+  const handleRejectOnly = () => {
+    void changeFollow(
+      { status: 'none', request: null },
+      0,
+      () => respondToFollowRequest(followInfo.request?.id, currentUser!.id, activeUserId, 'rejected'),
+      () => toast.info('Follow request declined.'),
+      'Failed to decline follow request.'
+    );
   };
 
-  const handleRejectAndBlock = async () => {
-    if (!currentUser?.id || !activeUserId || loadingAction) return;
-    setLoadingAction(true);
-    try {
-      const res = await rejectAndBlockUser(activeUserId, followInfo.request?.id, currentUser.id);
-      if (res && res.success) {
-        setFollowInfo({ status: 'blocked_by_me', isBlocked: true, blockedByMe: true, request: null });
-        toast.success('User blocked.');
-      } else {
-        console.error('[Profile] Reject & block failed:', res?.error);
-        toast.error(res?.error || 'Failed to block user.');
-      }
-    } catch (err) {
-      console.error('[Profile] Reject and block exception:', err);
-      toast.error('Failed to block user.');
-    } finally {
-      setLoadingAction(false);
-    }
+  const handleRejectAndBlock = () => {
+    void changeFollow(
+      BLOCKED,
+      0,
+      () => rejectAndBlockUser(activeUserId, followInfo.request?.id, currentUser!.id),
+      () => toast.success('User blocked.'),
+      'Failed to block user.'
+    );
   };
 
   const [showReport, setShowReport] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
 
-  const handleBlock = async () => {
-    if (!currentUser?.id || !activeUserId || loadingAction) return;
+  const handleBlock = () => {
     setConfirmBlock(false);
-    setLoadingAction(true);
-    try {
-      const res = await blockUser(currentUser.id, activeUserId);
-      if (res && res.success) {
-        setFollowInfo({ status: 'blocked_by_me', isBlocked: true, blockedByMe: true, request: null });
-        toast.success('Member blocked. You will no longer see their content.');
-      } else {
-        toast.error(res?.error || 'Failed to block this member.');
-      }
-    } finally {
-      setLoadingAction(false);
-    }
+    void changeFollow(
+      BLOCKED,
+      0,
+      () => blockUser(currentUser!.id, activeUserId),
+      () => toast.success('Member blocked. You will no longer see their content.'),
+      'Failed to block this member.'
+    );
   };
 
-  const handleUnblock = async () => {
-    if (!currentUser?.id || !activeUserId || loadingAction) return;
-    setLoadingAction(true);
-    try {
-      const res = await unblockUser(currentUser.id, activeUserId);
-      if (res && res.success) {
-        setFollowInfo({ status: 'none', request: null });
-        toast.success('User unblocked.');
-      } else {
-        toast.error(res?.error || 'Failed to unblock user.');
-      }
-    } catch (err) {
-      console.error('[Profile] Unblock exception:', err);
-      toast.error('Failed to unblock user.');
-    } finally {
-      setLoadingAction(false);
-    }
-  };
+  const handleUnblock = () =>
+    changeFollow(
+      { status: 'none', request: null },
+      0,
+      () => unblockUser(currentUser!.id, activeUserId),
+      () => toast.success('User unblocked.'),
+      'Failed to unblock user.'
+    );
 
   const handleStartChat = async () => {
     if (!onOpenConversation || isSelf || !currentUser?.id || !activeUserId) return;
@@ -565,8 +543,8 @@ export default function Profile({
         avatar_url: updates.avatarUrl || updates.avatar_url || prev?.avatar_url
       }));
 
+      void queryClient.invalidateQueries({ queryKey: ['my-verification'] });
       setIsWizardOpen(false);
-      setShowEditModal(false);
       if (saved?._notice) {
         toast.warning(saved._notice);
       } else {
@@ -579,62 +557,20 @@ export default function Profile({
     }
   };
 
-  // Profile Completion Evaluation (Real sections check)
-  const profileCompletion = useMemo(() => {
-    if (!profileData) return { percentage: 0, completedSections: [], incompleteSections: [] };
-
-    const sections = [
-      {
-        id: 'basic',
-        name: 'Basic Information',
-        step: 1,
-        isComplete: Boolean(profileData.name && profileData.username && (profileData.avatar_url || profileData.avatarUrl))
-      },
-      {
-        id: 'location',
-        name: 'Location',
-        step: 2,
-        isComplete: Boolean(profileData.location_city || profileData.location)
-      },
-      {
-        id: 'profession',
-        name: 'Profession',
-        step: 3,
-        isComplete: Boolean(profileData.role && profileData.role !== 'Member') || Boolean(profileData.profession_type)
-      },
-      {
-        id: 'skills',
-        name: 'Skills & Expertise',
-        step: 4,
-        isComplete: Boolean(
-          (Array.isArray(profileData.skills) && profileData.skills.length > 0) ||
-          (Array.isArray(profileData.skills_technical) && profileData.skills_technical.length > 0)
-        )
-      },
-      {
-        id: 'portfolio',
-        name: 'Portfolio & Links',
-        step: 5,
-        isComplete: Boolean(profileData.portfolio_url || profileData.github_url || profileData.linkedin_url)
-      },
-      {
-        id: 'domains',
-        name: 'Domains',
-        step: 8,
-        isComplete: Boolean(Array.isArray(profileData.domains) && profileData.domains.length > 0)
-      }
-    ];
-
-    const completed = sections.filter((s) => s.isComplete);
-    const incomplete = sections.filter((s) => !s.isComplete);
-    const percentage = Math.round((completed.length / sections.length) * 100);
-
-    return {
-      percentage,
-      completedSections: completed,
-      incompleteSections: incomplete
-    };
-  }, [profileData]);
+  // The edit form closes and the profile changes at once. If it could not be saved, the old profile
+  // comes back with a message, and the form opens again with everything that was typed.
+  const [unsavedEdit, setUnsavedEdit] = useState<any>(null);
+  const handleEditProfile = (updates: any) => {
+    const before = profileData;
+    const edited = { ...before, ...updates, username: updates.username || before?.username };
+    setProfileData({ ...edited, avatar_url: updates.avatar_url || before?.avatar_url });
+    handleSaveProfile(updates).catch((err: any) => {
+      setProfileData(before);
+      setUnsavedEdit(edited);
+      setShowEditModal(true);
+      toast.error(err?.message || 'Failed to save changes.');
+    });
+  };
 
   const handleOpenWizardAtStep = (stepNumber: number) => {
     setWizardInitialStep(stepNumber);
@@ -656,7 +592,6 @@ export default function Profile({
         domain: postDomain
       });
 
-      setIsPublishingPost(false);
       setShowCreatePostModal(false);
       setPostTitle('');
       setPostContent('');
@@ -668,8 +603,9 @@ export default function Profile({
       }
     } catch (err: any) {
       console.error('[Profile] Publish post error:', err);
-      setIsPublishingPost(false);
       toast.error(err.message || 'Failed to publish post.');
+    } finally {
+      setIsPublishingPost(false);
     }
   };
 
@@ -802,49 +738,7 @@ export default function Profile({
           id="profile-scrollable-body"
           ref={scrollBodyRef}
         >
-          {/* PROFILE COMPLETION INDICATOR (OWNER-ONLY) */}
-          {isSelf && profileCompletion.percentage < 100 && (
-          <div className="profile-completion-card">
-            <div className="profile-completion-header">
-              <div className="completion-title-wrap">
-                <span className="completion-icon" aria-hidden="true"><Sparkles size={16} /></span>
-                <div>
-                  <h3 className="completion-title">Complete your profile</h3>
-                  <p className="completion-caption">Members with complete profiles get found and followed more often.</p>
-                </div>
-              </div>
-              <span className="completion-percentage" aria-label={`${profileCompletion.percentage}% complete`}>{profileCompletion.percentage}%</span>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="completion-progress-track">
-              <div
-                className="completion-progress-fill"
-                style={{ width: `${profileCompletion.percentage}%` }}
-              />
-            </div>
-
-            {/* Incomplete Sections Warnings & Quick Action Buttons */}
-            {profileCompletion.incompleteSections.length > 0 && (
-              <div className="completion-incomplete-wrap">
-                <span className="completion-subtext">Still to add</span>
-                <div className="incomplete-sections-list">
-                  {profileCompletion.incompleteSections.map((sec: any) => (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => handleOpenWizardAtStep(sec.step)}
-                      className="incomplete-sec-pill"
-                    >
-                      <Plus size={14} className="sec-alert-icon" aria-hidden="true" />
-                      <span>{sec.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+          {isSelf && activeUserId && <VerificationCard userId={activeUserId} onOpenStep={handleOpenWizardAtStep} />}
 
         {/* 3. PROFILE TABS BAR */}
         <div className="profile-tabs-header-bar" role="tablist">
@@ -1013,9 +907,10 @@ export default function Profile({
                             legacyVideoUrl={post.video_url}
                             postType={post.post_type}
                           />
+                          <PostExtras post={post} />
 
                           {/* Social Interactions */}
-                          <PostCardInteractions post={post} />
+                          <PostCardInteractions post={post} initialSummary={summaries[post.id]} disableIndividualFetch />
                         </div>
                       );
                     })}
@@ -1114,9 +1009,12 @@ export default function Profile({
       {/* EDIT PROFILE MODAL (PHASE 1) */}
       {showEditModal && isSelf && (
         <ProfileEditModal
-          profileUser={profileData}
-          onSave={handleSaveProfile}
-          onClose={() => setShowEditModal(false)}
+          profileUser={unsavedEdit || profileData}
+          onSave={handleEditProfile}
+          onClose={() => {
+            setShowEditModal(false);
+            setUnsavedEdit(null);
+          }}
         />
       )}
 

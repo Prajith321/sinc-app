@@ -17,8 +17,6 @@ export interface ComposerHandle {
   addFiles: (files: File[]) => void;
 }
 
-/** Unsent text, kept while moving between chats. */
-const drafts = new Map<string, string>();
 const ACCEPT = [...new Set(Object.values(CHAT_MIME_TYPES)), ...Object.keys(CHAT_MIME_TYPES).map((e) => `.${e}`)].join(',');
 
 /** Pixel size of an image or video, so its bubble has the right shape before it loads. */
@@ -53,7 +51,7 @@ interface Props {
 export default function Composer({ conversationId, recipient, mode, onModeChange, onTyping, onStopped, authorName, handle }: Props) {
   const { client } = useChatContext();
   const toast = useToast();
-  const [text, setText] = useState(() => drafts.get(conversationId) ?? '');
+  const [text, setText] = useState(() => client.drafts.get(conversationId) ?? '');
   const [files, setFiles] = useState<OutgoingFile<File>[]>([]);
   const [emojiAt, setEmojiAt] = useState<MenuAnchor | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,7 +66,7 @@ export default function Composer({ conversationId, recipient, mode, onModeChange
   const [editFor, setEditFor] = useState<string | null>(null);
   if ((editing?.id ?? null) !== editFor) {
     setEditFor(editing?.id ?? null);
-    setText(editing ? editing.content : drafts.get(conversationId) ?? '');
+    setText(editing ? editing.content : client.drafts.get(conversationId) ?? '');
   }
 
   useEffect(() => {
@@ -89,8 +87,8 @@ export default function Composer({ conversationId, recipient, mode, onModeChange
   const change = (value: string) => {
     setText(value);
     if (editing) return;
-    if (value) drafts.set(conversationId, value);
-    else drafts.delete(conversationId);
+    if (value) client.drafts.set(conversationId, value);
+    else client.drafts.delete(conversationId);
     if (value.trim()) onTyping();
     else onStopped();
   };
@@ -141,7 +139,7 @@ export default function Composer({ conversationId, recipient, mode, onModeChange
       return;
     }
     client.send({ conversationId, text: trimmed, files, replyTo: mode?.message });
-    drafts.delete(conversationId);
+    client.drafts.delete(conversationId);
     count.current = 0;
     setText('');
     setFiles([]);

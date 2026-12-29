@@ -11,17 +11,18 @@ import {
   type ChatAttachment, type ChatConversation, type ChatMessage, type DeliveryStatus, type OutboxItem,
 } from '@sinc/shared';
 import { AppText, Avatar } from '@/components/ui';
-import { fetchPost } from '@/features/api';
+import { fetchSharedPost } from '@/features/api';
 import { useChat } from '@/hooks/useChat';
 import { fonts, useTheme } from '@/theme';
 import { FileRow, MediaThumb, useOpenFile } from './Media';
 import { Highlight, statusLabel, Ticks } from './parts';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 const SWIPE = 56;
 
 function SharedPost({ postId, mine }: { postId: string; mine: boolean }) {
   const { me } = useChat();
-  const post = useQuery({ queryKey: ['posts', 'one', postId], queryFn: () => fetchPost(postId, me) });
+  const post = useQuery({ queryKey: ['posts', 'one', postId], queryFn: () => fetchSharedPost(postId, me) });
   const tone = mine ? 'onBrand' : 'primary';
   if (post.isPending) return <AppText variant="footnote" tone={tone}>Loading post…</AppText>;
   if (!post.data) return <AppText variant="footnote" tone={tone}>This post is no longer available.</AppText>;
@@ -122,7 +123,7 @@ function MessageBubble({ message: m, conversation, first, last, status, pending,
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'flex-end', gap: t.space[2], alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%' }, slide]}>
           {group && !mine ? <View style={{ width: 28 }}>{last ? <Avatar uri={m.sender?.avatar_url} name={m.sender?.name} size={28} /> : null}</View> : null}
           <View style={{ flexShrink: 1, alignItems: mine ? 'flex-end' : 'flex-start' }}>
-            {group && !mine && first ? <AppText variant="caption" tone="secondary" style={{ marginLeft: t.space[3], marginBottom: 2, fontFamily: fonts.semibold }}>{m.sender?.name ?? 'Deleted account'}</AppText> : null}
+            {group && !mine && first ? <AppText variant="caption" tone="secondary" style={{ marginLeft: t.space[3], marginBottom: 2, fontFamily: fonts.semibold }}>{m.sender?.name ?? 'Deleted account'}<VerifiedBadge userId={m.sender_id} size={13} /></AppText> : null}
             <Pressable
               onLongPress={menu}
               delayLongPress={350}

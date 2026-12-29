@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getProfileFollowers } from '../../lib/profileService';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 function getInitials(name?: string): string {
   if (!name) return 'U';
@@ -165,7 +166,7 @@ export default function ProfileFollowersModal({ userId, onClose, onSelectUser }:
                     }}
                   >
                     {avatar ? (
-                      <img src={avatar} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img src={avatar} loading="lazy" decoding="async" alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
                       initials
                     )}
@@ -173,7 +174,7 @@ export default function ProfileFollowersModal({ userId, onClose, onSelectUser }:
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-main, #1e3860)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {user.name}
+                      {user.name} <VerifiedBadge userId={user.id} size={14} />
                     </div>
                     <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
                       @{user.username || 'user'} • {user.role || 'Member'}

@@ -27,7 +27,7 @@ export default function DomainScreen() {
           <AppText tone="primary" style={{ opacity: 0.85 }}>{domain.description}</AppText>
         </View>
       </View>
-      <ListGroup title="Channels" footer="Channel messages are visible to members of this domain. Long-press a message to report it.">
+      <ListGroup title="Channels" footer="Every SINC member can read a channel. Join the domain to write in it. Long-press a message to report it.">
         {DOMAIN_CHANNELS.map((c) => (
           <ListRow
             key={c.id}

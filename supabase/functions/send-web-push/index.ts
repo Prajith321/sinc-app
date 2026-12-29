@@ -1,6 +1,8 @@
 // Supabase Edge Function: send-web-push
-// Production Web Push Notification Dispatcher for SINC Platform
-// Uses web-push protocol (RFC 8030 / RFC 8292) with VAPID authentication
+//
+// Sends browser notifications (RFC 8030 / RFC 8292). The caller only says what happened; the database function
+// push_to_send checks that it really did a moment ago, picks who may be told, writes the text and makes sure
+// each event is sent once. Text and addresses in the request are ignored.
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0';
@@ -12,284 +14,111 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
 
-// In-memory rate limiting cache: key: `${senderId}_${recipientId}_${type}` -> lastTimestamp
-const rateLimitCache = new Map<string, number>();
-const RATE_LIMIT_WINDOW_MS = 2500; // Minimum 2.5s between identical notification triggers
+const MAX_GROUP = 50; // Members in a group chat, as in the database
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The push services of the browser makers. The database has the same list; a request never goes anywhere else.
+const PUSH_HOST = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
+
+interface Subscription {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+const json = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
+const isPushService = (endpoint: string) => {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === 'https:' && PUSH_HOST.test(url.hostname);
+  } catch {
+    return false;
+  }
+};
 
 serve(async (req: Request) => {
-  // 1. Handle CORS preflight
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY') || '';
     const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY') || '';
     // Contact for push services (RFC 8292): a mailto: or https: URL. Set as a function secret; no invented default.
     const vapidSubject = Deno.env.get('VAPID_SUBJECT') || '';
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      return new Response(
-        JSON.stringify({ error: 'Server misconfiguration: Supabase credentials missing' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (!supabaseUrl || !serviceKey || !vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
+      console.error('[send-web-push] A function secret is missing');
+      return json(500, { error: 'Push notifications are not configured' });
     }
 
-    if (!vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
-      return new Response(
-        JSON.stringify({ error: 'Server misconfiguration: VAPID keys or subject missing' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
+    if (!token) return json(401, { error: 'Missing Authorization header' });
+    const admin = createClient(supabaseUrl, serviceKey);
+    const { data: { user }, error: authError } = await admin.auth.getUser(token);
+    if (authError || !user) return json(401, { error: 'Unauthorized: Invalid authentication token' });
+
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') return json(400, { error: 'A JSON body is required' });
+    // A message to a group names everyone at once; every other notification has one recipient.
+    const isGroup = Array.isArray(body.recipientIds);
+    const recipients: unknown[] = isGroup ? [...new Set(body.recipientIds)] : [body.recipientId];
+    if (isGroup && (body.type !== 'message' || body.recipientIds.length > MAX_GROUP)) {
+      return json(400, { error: `recipientIds is for messages, with at most ${MAX_GROUP} members` });
     }
-
-    // 2. Authenticate the caller using user JWT from Authorization header
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ error: 'Missing Authorization header' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (!recipients.length || recipients.some((id) => typeof id !== 'string' || !UUID.test(id))) {
+      return json(400, { error: 'recipientId is required' });
     }
+    if (typeof body.type !== 'string') return json(400, { error: 'type is required' });
 
-    // Supabase Admin client with service_role to query subscriptions and verify permissions
-    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
-
-    // Supabase User client using token to verify user identity
-    const token = authHeader.replace('Bearer ', '');
-    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized: Invalid authentication token' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    const { data: plan, error } = await admin.rpc('push_to_send', {
+      p_actor: user.id,
+      p_type: body.type,
+      p_entity_id: typeof body.entityId === 'string' ? body.entityId : null,
+      p_event_id: typeof body.eventId === 'string' ? body.eventId : null,
+      p_recipients: recipients
+    });
+    if (error) {
+      console.error('[send-web-push] push_to_send failed:', error.message);
+      return json(500, { error: 'The notification could not be sent' });
     }
+    if (plan.refused) return json(403, { error: plan.refused });
 
-    // 3. Parse and validate request body
-    const body = await req.json();
-    const {
-      recipientId,
-      type,
-      title,
-      message,
-      url,
-      entityType,
-      entityId
-    } = body;
+    const subscriptions = (plan.subscriptions as Subscription[]).filter((s) => isPushService(s.endpoint));
+    // Nobody to tell is a normal outcome: switched off, muted, sent already, or no browser signed up.
+    if (!subscriptions.length) return json(200, { success: true, delivered: 0 });
 
-    if (!recipientId || typeof recipientId !== 'string') {
-      return new Response(
-        JSON.stringify({ error: 'recipientId is required' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Security check: users cannot send push notifications to themselves
-    if (recipientId === user.id) {
-      return new Response(
-        JSON.stringify({ error: 'Cannot send push notification to yourself' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // 4. Rate-limiting & duplicate prevention check
-    const rateLimitKey = `${user.id}_${recipientId}_${type}_${entityId || ''}`;
-    const now = Date.now();
-    const lastTriggered = rateLimitCache.get(rateLimitKey);
-    if (lastTriggered && now - lastTriggered < RATE_LIMIT_WINDOW_MS) {
-      return new Response(
-        JSON.stringify({ message: 'Throttled: duplicate notification suppressed', delivered: 0 }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-    rateLimitCache.set(rateLimitKey, now);
-
-    // Clean up old rate limit entries periodically
-    if (rateLimitCache.size > 1000) {
-      for (const [key, timestamp] of rateLimitCache.entries()) {
-        if (now - timestamp > 60000) {
-          rateLimitCache.delete(key);
-        }
-      }
-    }
-
-    // 5. Server-side authorization check based on event type
-    if (type === 'message') {
-      if (!entityId) {
-        return new Response(
-          JSON.stringify({ error: 'Conversation entityId is required for direct messages' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      // Verify caller is a member of the conversation
-      const { data: memberA } = await supabaseAdmin
-        .from('conversation_members')
-        .select('id')
-        .eq('conversation_id', entityId)
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (!memberA) {
-        return new Response(
-          JSON.stringify({ error: 'Forbidden: You are not a member of this conversation' }),
-          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      // Verify recipient is also a member of the conversation
-      const { data: memberB } = await supabaseAdmin
-        .from('conversation_members')
-        .select('id')
-        .eq('conversation_id', entityId)
-        .eq('user_id', recipientId)
-        .maybeSingle();
-
-      if (!memberB) {
-        return new Response(
-          JSON.stringify({ error: 'Forbidden: Recipient is not a member of this conversation' }),
-          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-    }
-
-    // 6. Check recipient notification preferences if configured in user_private_details
-    try {
-      const { data: privateDetails } = await supabaseAdmin
-        .from('user_private_details')
-        .select('notification_preferences')
-        .eq('user_id', recipientId)
-        .maybeSingle();
-
-      const notifPrefs = privateDetails?.notification_preferences;
-      // Keep in step with PREFERENCE_BY_TYPE in src/lib/serverPushDispatcher.cjs
-      const preferenceByType: Record<string, string> = {
-        message: 'direct_messages',
-        follow_request: 'follow_requests',
-        follow_accepted: 'follow_requests',
-        post_like: 'interactions',
-        post_comment: 'interactions',
-        post_share: 'interactions'
-      };
-      const preferenceKey = preferenceByType[type];
-      if (notifPrefs && (notifPrefs.web_push_enabled === false || (preferenceKey && notifPrefs[preferenceKey] === false))) {
-        return new Response(
-          // success: true, or the client would retry through /api/send-web-push
-          JSON.stringify({ success: true, message: 'Push notifications disabled by recipient preferences', delivered: 0 }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-    } catch (prefErr) {
-      // If table doesn't have notification_preferences column yet, proceed
-    }
-
-    // A muted conversation stays quiet. Keep in step with src/lib/serverPushDispatcher.cjs
-    if (type === 'message') {
-      const { data: muted, error: muteError } = await supabaseAdmin
-        .from('conversation_settings')
-        .select('conversation_id')
-        .eq('conversation_id', entityId)
-        .eq('user_id', recipientId)
-        .gt('muted_until', new Date().toISOString())
-        .maybeSingle();
-      if (muteError) console.warn('[send-web-push] Mute lookup failed:', muteError.message);
-      if (muted) {
-        return new Response(
-          JSON.stringify({ success: true, message: 'Conversation muted by recipient', delivered: 0 }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-    }
-
-    // 7. Fetch active push subscriptions for the recipient
-    const { data: subscriptions, error: subsError } = await supabaseAdmin
-      .from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth, user_agent')
-      .eq('user_id', recipientId)
-      .eq('is_active', true);
-
-    if (subsError) {
-      console.error('[send-web-push] Error fetching subscriptions:', subsError);
-      return new Response(
-        JSON.stringify({ error: 'Database error reading subscriptions', details: subsError.message }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    if (!subscriptions || subscriptions.length === 0) {
-      return new Response(
-        JSON.stringify({ message: 'No active push subscriptions found for recipient', delivered: 0 }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // 8. Configure web-push with VAPID details
     webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-
-    // Prepare push payload
-    const pushPayload = JSON.stringify({
-      title: title || 'SINC Notification',
-      body: message || 'You have a new update on SINC.',
-      icon: '/images/sinc-corporate-logo.png',
-      badge: '/images/sinc-corporate-logo.png',
-      data: {
-        url: url || '/notifications',
-        entityType: entityType || null,
-        entityId: entityId || null
-      }
+    const payload = JSON.stringify({
+      title: plan.title,
+      body: plan.body,
+      icon: '/brand/icon-192.png',
+      badge: '/brand/favicon-48.png',
+      data: { url: plan.url }
     });
 
-    let deliveredCount = 0;
-    const expiredSubIds: string[] = [];
-
-    // 9. Dispatch push notification to all recipient's active subscriptions
-    const deliveryPromises = subscriptions.map(async (sub) => {
-      const pushSubscription = {
-        endpoint: sub.endpoint,
-        keys: {
-          p256dh: sub.p256dh,
-          auth: sub.auth
-        }
-      };
-
+    const gone: string[] = [];
+    const results = await Promise.all(subscriptions.map(async (s) => {
       try {
-        await webpush.sendNotification(pushSubscription, pushPayload);
-        deliveredCount++;
-      } catch (err: any) {
-        console.warn('[send-web-push] Delivery failed for endpoint:', sub.id, err?.statusCode, err?.message);
-        // If push service reports 410 Gone or 404 Not Found, subscription is expired/unregistered
-        if (err?.statusCode === 410 || err?.statusCode === 404) {
-          expiredSubIds.push(sub.id);
-        }
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { timeout: 10_000 });
+        return true;
+      } catch (err) {
+        const status = (err as { statusCode?: number })?.statusCode;
+        // The browser removed this subscription.
+        if (status === 404 || status === 410) gone.push(s.id);
+        else console.warn('[send-web-push] Delivery failed:', s.id, status);
+        return false;
       }
-    });
-
-    await Promise.allSettled(deliveryPromises);
-
-    // 10. Deactivate expired subscriptions
-    if (expiredSubIds.length > 0) {
-      await supabaseAdmin
-        .from('push_subscriptions')
-        .update({ is_active: false })
-        .in('id', expiredSubIds);
+    }));
+    if (gone.length) {
+      const { error: cleanupError } = await admin.from('push_subscriptions').update({ is_active: false }).in('id', gone);
+      if (cleanupError) console.warn('[send-web-push] Old subscriptions were not switched off:', cleanupError.message);
     }
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        delivered: deliveredCount,
-        totalSubscriptions: subscriptions.length,
-        deactivatedExpired: expiredSubIds.length
-      }),
-      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  } catch (error: any) {
+    return json(200, { success: true, delivered: results.filter(Boolean).length });
+  } catch (error) {
     console.error('[send-web-push] Unhandled exception:', error);
-    return new Response(
-      JSON.stringify({ error: error?.message || 'Internal server error' }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+    return json(500, { error: 'The notification could not be sent' });
   }
 });

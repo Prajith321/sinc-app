@@ -163,3 +163,10 @@ export const loadProfileFields = (
   }
   return fields;
 };
+
+/** Accounts older than this never saw profile setup, and are not interrupted with it now. */
+const PROFILE_SETUP_SINCE = Date.parse('2026-12-27T16:00:00Z');
+
+/** A new account, however it was created, whose owner has neither finished nor left profile setup. */
+export const needsProfileSetup = (accountCreatedAt: string | undefined, onboardingCompleted: boolean): boolean =>
+  !onboardingCompleted && Date.parse(accountCreatedAt || '') >= PROFILE_SETUP_SINCE;

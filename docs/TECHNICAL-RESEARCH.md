@@ -9,7 +9,7 @@ _Researched 11 December 2026. Each claim is marked **Verified** (checked against
 | Area | Found | Verdict |
 | --- | --- | --- |
 | Web | Next.js 14.2.35 App Router, React 18.3, TypeScript strict, Tailwind 3 + a 10k-line global stylesheet, TanStack Query 5, Zustand 5 | Keep the stack and upgrade the versions (below) |
-| Backend | Supabase (Postgres + RLS, Auth, Storage, Realtime, one Edge Function); Next.js API routes for Web Push; a Socket.IO gateway for presence/typing; a NestJS + Prisma scaffold that the app does not call | Keep Supabase as the system of record. The NestJS scaffold stays as-is (documented, unused by clients) |
+| Backend | Supabase (Postgres + RLS, Auth, Storage, Realtime, one Edge Function); a NestJS + Prisma scaffold that the app does not call | Keep Supabase as the system of record. The NestJS scaffold stays as-is (documented, unused by clients) |
 | Mobile | None | Add a native Expo app |
 | Tooling | No git repo, no lint config (`ignoreDuringBuilds`), ad-hoc `.cjs` test scripts | Add git, ESLint 9, CI, unit tests |
 
@@ -62,12 +62,11 @@ Plus Jakarta Sans (the existing brand face) is self-hosted by `next/font` on the
 
 ## 5. Hosting & CI
 - **Web:** Vercel (`vercel.json` exists, with security headers). Next 16 on Vercel needs no adapter.
-- **Socket.IO gateway:** needs a long-running container (Render, Fly.io, Railway, ECS). Vercel functions cannot hold WebSockets. Supabase Realtime already covers messages; the gateway only adds typing and presence.
 - **Mobile:** EAS Build profiles `development`, `preview` and `production`; store identifiers come from environment variables (`SINC_IOS_BUNDLE_ID`, `SINC_ANDROID_PACKAGE`), never hard-coded.
 - **CI:** GitHub Actions runs the token check, type check, lint, unit tests and production build for the web, plus a type check and export bundle for mobile.
 
 ## 6. Open questions for the owner
 1. Final bundle identifier / application ID and the legal entity for store listings.
-2. Production domain (needed for `NEXT_PUBLIC_SITE_URL`, auth redirect URLs, CSP `connect-src` for the socket gateway).
+2. Production domain (needed for `NEXT_PUBLIC_SITE_URL`, auth redirect URLs).
 3. Whether to keep the NestJS API scaffold (currently unused by both clients) or remove it.
 4. Privacy policy and terms text. The repo has placeholders only; both stores require a public URL.

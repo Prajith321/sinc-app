@@ -46,6 +46,5 @@ export async function deleteMyAccount(confirmWord: string): Promise<Result> {
     }
     return { ok: false, error: message };
   }
-  await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
   return { ok: true };
 }

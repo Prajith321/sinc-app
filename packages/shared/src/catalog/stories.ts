@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 /**
  * Stories ("Updates" in the product): 24-hour posts in public.updates, with views in
  * public.update_views and media in the private updates-media bucket. Shared by web and mobile.
@@ -11,7 +13,8 @@ export const STORY_MAX_BYTES = 50 * 1024 * 1024;
 export const STORY_MAX_VIDEO_SECONDS = 60;
 /** How long an image (or text-only) story stays on screen before advancing. */
 export const STORY_IMAGE_DURATION_MS = 6000;
-export const STORY_SIGNED_URL_TTL_SECONDS = 60 * 60;
+/** A link to a story's media works for an hour at most, and never longer than the story itself. */
+const STORY_SIGNED_URL_TTL_SECONDS = 60 * 60;
 
 export const STORY_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'] as const;
 export const STORY_VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'] as const;
@@ -58,6 +61,26 @@ export function storyMediaPathFromUrl(mediaUrl: string | null | undefined): stri
   if (i === -1) return null;
   const path = decodeURIComponent(v.slice(i + marker.length).split('?')[0]);
   return path.startsWith('updates/') ? path : null;
+}
+
+/** Links to the media of the given stories, by media_url. The database only gives them for live stories the viewer may see. */
+export async function signStoryMedia(supabase: SupabaseClient<any, any, any>, stories: { media_url: string | null; expires_at: string }[]): Promise<Record<string, string>> {
+  const now = Date.now();
+  const bySeconds = new Map<number, Map<string, string>>();
+  for (const { media_url, expires_at } of stories) {
+    const path = storyMediaPathFromUrl(media_url);
+    const seconds = Math.min(STORY_SIGNED_URL_TTL_SECONDS, Math.floor((new Date(expires_at).getTime() - now) / 1000));
+    if (!path || seconds < 1) continue;
+    if (!bySeconds.has(seconds)) bySeconds.set(seconds, new Map());
+    bySeconds.get(seconds)!.set(path, media_url!);
+  }
+  const out: Record<string, string> = {};
+  await Promise.all([...bySeconds].map(async ([seconds, paths]) => {
+    const { data, error } = await supabase.storage.from(STORY_BUCKET).createSignedUrls([...paths.keys()], seconds);
+    if (error) return console.warn('Story media could not be signed:', error.message);
+    data.forEach((d) => d.path && d.signedUrl && (out[paths.get(d.path)!] = d.signedUrl));
+  }));
+  return out;
 }
 
 /** Validates a picked file before upload. Returns an error message, or null when it is fine. */

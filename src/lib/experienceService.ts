@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { cachedRead, forget } from './cachedRead';
 
 
 // ---------------------------------------------------------------------------
@@ -105,22 +106,18 @@ export async function getExperiencesByUserId(userId: string): Promise<Experience
   const localData = getLocalExperiences(userId);
 
   try {
-    const { data, error } = await supabase
-      .from('profile_experience')
-      .select('*')
-      .eq('user_id', userId)
-      .order('is_current', { ascending: false })
-      .order('start_date', { ascending: false });
-
-    if (!error && Array.isArray(data)) {
+    return await cachedRead('experience', userId, async () => {
+      const { data, error } = await supabase
+        .from('profile_experience')
+        .select('*')
+        .eq('user_id', userId)
+        .order('is_current', { ascending: false })
+        .order('start_date', { ascending: false });
+      if (error) throw error;
       const sorted = sortExperiences(data.map(fromDb));
       saveLocalExperiences(userId, sorted);
       return sorted;
-    }
-
-    if (error) {
-      console.warn('Supabase experience fetch notice (using cache/local):', error.message || error);
-    }
+    });
   } catch (err) {
     console.warn('Failed to query experience from Supabase, using local fallback:', err);
   }
@@ -170,6 +167,7 @@ export async function createExperience(userId: string, experienceData: Experienc
     throw new Error(error?.message || 'Failed to create experience in database.');
   }
 
+  forget('experience');
   // Update local read cache only on successful database write
   const currentList = getLocalExperiences(userId);
   const updatedList = sortExperiences([data, ...currentList.filter(e => e.id !== data.id)]);
@@ -234,6 +232,7 @@ export async function updateExperience(userId: string, experienceId: string, upd
     throw new Error(error?.message || 'Failed to update experience in database.');
   }
 
+  forget('experience');
   // Update local read cache only on successful database write
   const newList = sortExperiences(currentList.map(e => (e.id === experienceId ? data : e)));
   saveLocalExperiences(userId, newList);
@@ -266,6 +265,7 @@ export async function deleteExperience(userId: string, experienceId: string): Pr
     throw new Error(error.message || 'Failed to delete experience from database.');
   }
 
+  forget('experience');
   // Update local read cache only on successful database deletion
   const currentList = getLocalExperiences(userId);
   const updatedList = currentList.filter(e => e.id !== experienceId);

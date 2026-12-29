@@ -1,3 +1,4 @@
+import { searchTerm } from '@sinc/shared';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { createNotification } from '../notifications/services/notificationService';
 import { getOrCreateDirectConversation } from '../messaging/services/conversationService';
@@ -12,248 +13,103 @@ export interface PostInteractionSummary {
   savedByMe: boolean;
 }
 
-// ============================================================
-// 1. GET SUMMARY OF ALL POST INTERACTIONS
-// ============================================================
-export const getPostInteractionSummary = async (
-  postId: string | null | undefined,
-  currentUserId: string | null = null
-): Promise<PostInteractionSummary> => {
-  if (!postId) {
-    return {
-      likeCount: 0,
-      commentCount: 0,
-      shareCount: 0,
-      saveCount: 0,
-      likedByMe: false,
-      savedByMe: false
-    };
-  }
-
-  let likeCount = 0;
-  let commentCount = 0;
-  let shareCount = 0;
-  let saveCount = 0;
-  let likedByMe = false;
-  let savedByMe = false;
-
-  if (isSupabaseConfigured && !postId.startsWith('post-')) {
-    try {
-      // Likes
-      const { count: lCount, error: lErr } = await supabase
-        .from('post_likes')
-        .select('*', { count: 'exact', head: true })
-        .eq('post_id', postId);
-      if (!lErr && typeof lCount === 'number') likeCount = lCount;
-
-      if (currentUserId) {
-        const { data: uLike } = await supabase
-          .from('post_likes')
-          .select('id')
-          .eq('post_id', postId)
-          .eq('user_id', currentUserId)
-          .maybeSingle();
-        likedByMe = !!uLike;
-      }
-
-      // Comments
-      const { count: cCount, error: cErr } = await supabase
-        .from('post_comments')
-        .select('*', { count: 'exact', head: true })
-        .eq('post_id', postId);
-      if (!cErr && typeof cCount === 'number') commentCount = cCount;
-
-      // Shares
-      const { count: shCount, error: shErr } = await supabase
-        .from('post_shares')
-        .select('*', { count: 'exact', head: true })
-        .eq('post_id', postId);
-      if (!shErr && typeof shCount === 'number') shareCount = shCount;
-
-      // Saves
-      const { count: svCount, error: svErr } = await supabase
-        .from('post_saves')
-        .select('*', { count: 'exact', head: true })
-        .eq('post_id', postId);
-      if (!svErr && typeof svCount === 'number') saveCount = svCount;
-
-      if (currentUserId) {
-        const { data: uSave } = await supabase
-          .from('post_saves')
-          .select('id')
-          .eq('post_id', postId)
-          .eq('user_id', currentUserId)
-          .maybeSingle();
-        savedByMe = !!uSave;
-      }
-    } catch (e) {
-      console.warn('[PostInteractionService] getPostInteractionSummary exception:', e);
-    }
-  }
-
-  return {
-    likeCount,
-    commentCount,
-    shareCount,
-    saveCount,
-    likedByMe,
-    savedByMe
-  };
+const EMPTY_SUMMARY: PostInteractionSummary = {
+  likeCount: 0,
+  commentCount: 0,
+  shareCount: 0,
+  saveCount: 0,
+  likedByMe: false,
+  savedByMe: false
 };
 
+// Keeps the list of ids inside the length a request address may have.
+const SUMMARY_BATCH = 100;
+
 // ============================================================
-// 1B. GET BATCH SUMMARY OF INTERACTIONS FOR MULTIPLE POSTS
-// Consolidates hundreds of individual queries into 4 parallel queries
+// 1. COUNTS AND THE VIEWER'S OWN LIKE / SAVE, FOR ANY NUMBER OF POSTS
+// Three requests for a whole list. The database counts, so a post with thousands of likes is right too.
 // ============================================================
 export const getBatchPostInteractionSummaries = async (
   postIds: string[] = [],
   currentUserId: string | null = null
 ): Promise<Record<string, PostInteractionSummary>> => {
   const summaryMap: Record<string, PostInteractionSummary> = {};
-  if (!Array.isArray(postIds) || postIds.length === 0) return summaryMap;
+  postIds.filter(Boolean).forEach((id) => (summaryMap[id] = { ...EMPTY_SUMMARY }));
 
-  // Initialize clean defaults for every requested post ID
-  postIds.forEach((id) => {
-    if (id) {
-      summaryMap[id] = {
-        likeCount: 0,
-        commentCount: 0,
-        shareCount: 0,
-        saveCount: 0,
-        likedByMe: false,
-        savedByMe: false
-      };
-    }
-  });
+  const ids = Object.keys(summaryMap).filter((id) => !id.startsWith('post-'));
+  if (!isSupabaseConfigured || ids.length === 0) return summaryMap;
 
-  const validUuids = postIds.filter((id) => id && !id.startsWith('post-'));
-  if (!isSupabaseConfigured || validUuids.length === 0) {
-    return summaryMap;
-  }
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += SUMMARY_BATCH) batches.push(ids.slice(i, i + SUMMARY_BATCH));
 
-  try {
-    const [likesRes, commentsRes, savesRes, sharesRes] = await Promise.all([
-      supabase.from('post_likes').select('post_id, user_id').in('post_id', validUuids),
-      supabase.from('post_comments').select('post_id').in('post_id', validUuids),
-      supabase.from('post_saves').select('post_id, user_id').in('post_id', validUuids),
-      supabase.from('post_shares').select('post_id').in('post_id', validUuids)
-    ]);
+  await Promise.all(
+    batches.map(async (batch) => {
+      const [counts, likes, saves] = await Promise.all([
+        supabase
+          .from('posts')
+          .select('id, post_likes(count), post_comments(count), post_shares(count), post_saves(count)')
+          .in('id', batch),
+        currentUserId ? supabase.from('post_likes').select('post_id').eq('user_id', currentUserId).in('post_id', batch) : null,
+        currentUserId ? supabase.from('post_saves').select('post_id').eq('user_id', currentUserId).in('post_id', batch) : null
+      ]);
+      const error = counts.error || likes?.error || saves?.error;
+      if (error) throw error;
 
-    (likesRes.data || []).forEach((r: any) => {
-      if (summaryMap[r.post_id]) {
-        summaryMap[r.post_id].likeCount++;
-        if (currentUserId && r.user_id === currentUserId) {
-          summaryMap[r.post_id].likedByMe = true;
-        }
-      }
-    });
-
-    (commentsRes.data || []).forEach((r: any) => {
-      if (summaryMap[r.post_id]) {
-        summaryMap[r.post_id].commentCount++;
-      }
-    });
-
-    (savesRes.data || []).forEach((r: any) => {
-      if (summaryMap[r.post_id]) {
-        summaryMap[r.post_id].saveCount++;
-        if (currentUserId && r.user_id === currentUserId) {
-          summaryMap[r.post_id].savedByMe = true;
-        }
-      }
-    });
-
-    (sharesRes.data || []).forEach((r: any) => {
-      if (summaryMap[r.post_id]) {
-        summaryMap[r.post_id].shareCount++;
-      }
-    });
-  } catch (err) {
-    console.warn('[PostInteractionService] getBatchPostInteractionSummaries exception:', err);
-  }
+      (counts.data || []).forEach((row: any) => {
+        const summary = summaryMap[row.id];
+        summary.likeCount = row.post_likes[0]?.count ?? 0;
+        summary.commentCount = row.post_comments[0]?.count ?? 0;
+        summary.shareCount = row.post_shares[0]?.count ?? 0;
+        summary.saveCount = row.post_saves[0]?.count ?? 0;
+      });
+      likes?.data?.forEach((row: any) => (summaryMap[row.post_id].likedByMe = true));
+      saves?.data?.forEach((row: any) => (summaryMap[row.post_id].savedByMe = true));
+    })
+  );
 
   return summaryMap;
 };
 
+export const getPostInteractionSummary = async (
+  postId: string | null | undefined,
+  currentUserId: string | null = null
+): Promise<PostInteractionSummary> =>
+  postId ? (await getBatchPostInteractionSummaries([postId], currentUserId))[postId] : { ...EMPTY_SUMMARY };
+
 // ============================================================
 // 2. LIKE / UNLIKE POST
 // ============================================================
-export const likePost = async (
+/** Saves the like the member chose. The screen already shows it, so nothing is read back. */
+export const setPostLiked = async (
   postId: string,
   userId: string,
+  liked: boolean,
   authorId: string | null = null
-): Promise<{ liked: boolean; count: number }> => {
+): Promise<void> => {
   if (!postId || !userId) throw new Error('Authenticated user ID required to like posts.');
+  if (!isSupabaseConfigured || postId.startsWith('post-')) return;
 
-  let likedState = false;
-
-  if (isSupabaseConfigured && !postId.startsWith('post-')) {
-    try {
-      const { data: existingLike } = await supabase
-        .from('post_likes')
-        .select('id')
-        .eq('post_id', postId)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (existingLike) {
-        const { error: delErr } = await supabase.from('post_likes').delete().eq('id', existingLike.id);
-        if (delErr) throw delErr;
-        likedState = false;
-      } else {
-        const { error: insErr } = await supabase.from('post_likes').insert([{ post_id: postId, user_id: userId }]);
-        if (insErr) throw insErr;
-        likedState = true;
-
-        if (authorId && authorId !== userId) {
-          createNotification({
-            recipientId: authorId,
-            actorId: userId,
-            type: 'post_like',
-            title: 'Post Liked',
-            message: 'liked your post',
-            entityType: 'post',
-            entityId: postId
-          });
-        }
-      }
-    } catch (e) {
-      console.error('[PostInteractionService] likePost error:', e);
-      throw e;
-    }
+  if (!liked) {
+    const { error } = await supabase.from('post_likes').delete().eq('post_id', postId).eq('user_id', userId);
+    if (error) throw error;
+    return;
   }
 
-  const summary = await getPostInteractionSummary(postId, userId);
-  return {
-    liked: likedState,
-    count: summary.likeCount
-  };
-};
+  const { error } = await supabase.from('post_likes').insert([{ post_id: postId, user_id: userId }]);
+  if (error?.code === '23505') return; // already liked, e.g. in another tab
+  if (error) throw error;
 
-export const getLikeCount = async (postId: string): Promise<number> => {
-  if (!postId || !isSupabaseConfigured) return 0;
-  try {
-    const { count, error } = await supabase
-      .from('post_likes')
-      .select('*', { count: 'exact', head: true })
-      .eq('post_id', postId);
-    if (!error && typeof count === 'number') return count;
-  } catch (e) {}
-  return 0;
-};
-
-export const hasUserLiked = async (postId: string, userId: string): Promise<boolean> => {
-  if (!postId || !userId || !isSupabaseConfigured) return false;
-  try {
-    const { data } = await supabase
-      .from('post_likes')
-      .select('id')
-      .eq('post_id', postId)
-      .eq('user_id', userId)
-      .maybeSingle();
-    return !!data;
-  } catch (e) {}
-  return false;
+  if (authorId && authorId !== userId) {
+    createNotification({
+      recipientId: authorId,
+      actorId: userId,
+      type: 'post_like',
+      title: 'Post Liked',
+      message: 'liked your post',
+      entityType: 'post',
+      entityId: postId
+    });
+  }
 };
 
 export const getPostLikers = async (postId: string): Promise<any[]> => {
@@ -390,18 +246,6 @@ export const getComments = async (postId: string): Promise<any[]> => {
   return [];
 };
 
-export const getCommentCount = async (postId: string): Promise<number> => {
-  if (!postId || !isSupabaseConfigured) return 0;
-  try {
-    const { count, error } = await supabase
-      .from('post_comments')
-      .select('*', { count: 'exact', head: true })
-      .eq('post_id', postId);
-    if (!error && typeof count === 'number') return count;
-  } catch (e) {}
-  return 0;
-};
-
 export const deleteComment = async (commentId: string, userId: string): Promise<boolean> => {
   if (!commentId || !userId) return false;
 
@@ -427,59 +271,17 @@ export const deleteComment = async (commentId: string, userId: string): Promise<
 };
 
 // ============================================================
-// 4. TOGGLE SAVE POST
+// 4. SAVE / UNSAVE POST
 // ============================================================
-export const toggleSavePost = async (
-  postId: string,
-  userId: string
-): Promise<{ saved: boolean; count: number }> => {
+/** Saves or unsaves a post. The screen already shows the choice, so nothing is read back. */
+export const setPostSaved = async (postId: string, userId: string, saved: boolean): Promise<void> => {
   if (!postId || !userId) throw new Error('Authenticated user ID required to save posts.');
+  if (!isSupabaseConfigured || postId.startsWith('post-')) return;
 
-  let savedState = false;
-
-  if (isSupabaseConfigured && !postId.startsWith('post-')) {
-    try {
-      const { data: existingSave } = await supabase
-        .from('post_saves')
-        .select('id')
-        .eq('post_id', postId)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (existingSave) {
-        const { error: delErr } = await supabase.from('post_saves').delete().eq('id', existingSave.id);
-        if (delErr) throw delErr;
-        savedState = false;
-      } else {
-        const { error: insErr } = await supabase.from('post_saves').insert([{ post_id: postId, user_id: userId }]);
-        if (insErr) throw insErr;
-        savedState = true;
-      }
-    } catch (e) {
-      console.error('[PostInteractionService] toggleSavePost error:', e);
-      throw e;
-    }
-  }
-
-  const summary = await getPostInteractionSummary(postId, userId);
-  return {
-    saved: savedState,
-    count: summary.saveCount
-  };
-};
-
-export const hasUserSaved = async (postId: string, userId: string): Promise<boolean> => {
-  if (!postId || !userId || !isSupabaseConfigured) return false;
-  try {
-    const { data } = await supabase
-      .from('post_saves')
-      .select('id')
-      .eq('post_id', postId)
-      .eq('user_id', userId)
-      .maybeSingle();
-    return !!data;
-  } catch (e) {}
-  return false;
+  const { error } = saved
+    ? await supabase.from('post_saves').insert([{ post_id: postId, user_id: userId }])
+    : await supabase.from('post_saves').delete().eq('post_id', postId).eq('user_id', userId);
+  if (error && error.code !== '23505') throw error;
 };
 
 // ============================================================
@@ -495,12 +297,12 @@ export const getAppProfiles = async (currentUserId: string, searchQuery: string 
         .select('id, name, username, role, avatar_url')
         .neq('id', currentUserId);
 
-      if (searchQuery.trim()) {
-        const q = `%${searchQuery.trim()}%`;
+      if (searchTerm(searchQuery)) {
+        const q = `%${searchTerm(searchQuery)}%`;
         query = query.or(`name.ilike.${q},username.ilike.${q}`);
       }
 
-      const { data, error } = await query.order('name', { ascending: true });
+      const { data, error } = await query.order('name', { ascending: true }).limit(50);
 
       if (!error && data) {
         list = data.map((p: any) => ({
@@ -533,10 +335,6 @@ export const sharePost = async (
   if (senderId === recipientId) {
     throw new Error('You cannot share a post with yourself.');
   }
-
-  console.log('[SHARE DEBUG] sender:', senderId);
-  console.log('[SHARE DEBUG] recipient:', recipientId);
-  console.log('[SHARE DEBUG] post:', postId);
 
   // 1. Insert into public.post_shares
   if (isSupabaseConfigured && !postId.startsWith('post-')) {
@@ -593,10 +391,7 @@ export const sharePost = async (
     console.error('[SHARE DEBUG] notification exception:', notifErr);
   }
 
-  const summary = await getPostInteractionSummary(postId, senderId);
-  return {
-    shareCount: summary.shareCount
-  };
+  return { shareCount: await getShareCount(postId) };
 };
 
 export const getShareCount = async (postId: string): Promise<number> => {
@@ -655,70 +450,22 @@ export const subscribeToPostInteractions = (postId: string, onUpdate: () => void
 };
 
 // ============================================================
-// 6B. CENTRALIZED FEED REALTIME SUBSCRIPTION FOR INTERACTIONS
-// Single WebSocket channel for entire feed, filtering events by post_id
+// 6B. ONE LIVE CHANNEL FOR A WHOLE LIST OF POSTS
+// Reports the id of any post that got a like, comment, share or save.
 // ============================================================
-export const subscribeToFeedInteractions = (
-  postIds: string[] = [],
-  onUpdate: (eventData: { table: string; postId: string; payload: any }) => void
-): () => void => {
+let listChannels = 0;
+export const subscribeToFeedInteractions = (onChange: (postId: string) => void): () => void => {
   if (!isSupabaseConfigured) return () => {};
 
-  try {
-    const channel = supabase
-      .channel('central_feed_interactions_channel')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'post_likes' },
-        (payload) => {
-          const targetPostId = (payload.new as any)?.post_id || (payload.old as any)?.post_id;
-          if (targetPostId && (!postIds || postIds.length === 0 || postIds.includes(targetPostId))) {
-            onUpdate({ table: 'post_likes', postId: targetPostId, payload });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'post_comments' },
-        (payload) => {
-          const targetPostId = (payload.new as any)?.post_id || (payload.old as any)?.post_id;
-          if (targetPostId && (!postIds || postIds.length === 0 || postIds.includes(targetPostId))) {
-            onUpdate({ table: 'post_comments', postId: targetPostId, payload });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'post_shares' },
-        (payload) => {
-          const targetPostId = (payload.new as any)?.post_id || (payload.old as any)?.post_id;
-          if (targetPostId && (!postIds || postIds.length === 0 || postIds.includes(targetPostId))) {
-            onUpdate({ table: 'post_shares', postId: targetPostId, payload });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'post_saves' },
-        (payload) => {
-          const targetPostId = (payload.new as any)?.post_id || (payload.old as any)?.post_id;
-          if (targetPostId && (!postIds || postIds.length === 0 || postIds.includes(targetPostId))) {
-            onUpdate({ table: 'post_saves', postId: targetPostId, payload });
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      try {
-        supabase.removeChannel(channel);
-      } catch (e) {}
-    };
-  } catch (e) {
-    console.warn('[PostInteractionService] subscribeToFeedInteractions error:', e);
+  const channel = supabase.channel(`post_list_interactions_${++listChannels}`);
+  for (const table of ['post_likes', 'post_comments', 'post_shares', 'post_saves']) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload: any) => {
+      const postId = payload.new?.post_id || payload.old?.post_id;
+      if (postId) onChange(postId);
+    });
   }
-
-  return () => {};
+  channel.subscribe();
+  return () => void supabase.removeChannel(channel);
 };
 
 // ============================================================

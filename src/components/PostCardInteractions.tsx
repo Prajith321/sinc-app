@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Heart, MessageSquare, Share2, Bookmark } from 'lucide-react';
 import {
   getPostInteractionSummary,
-  likePost,
+  setPostLiked,
   addComment,
   getComments,
   deleteComment,
-  toggleSavePost,
+  setPostSaved,
   subscribeToPostInteractions,
   PostInteractionSummary
 } from '../lib/postInteractionService';
@@ -16,6 +16,7 @@ import Dialog from './moderation/Dialog';
 import ReportDialog from './moderation/ReportDialog';
 import PostLikersModal from './PostLikersModal';
 import { useToast } from '../context/ToastContext';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 function formatTimeAgo(isoString?: string | null): string {
   if (!isoString) return 'Just now';
@@ -57,39 +58,42 @@ export default function PostCardInteractions({
   const [comments, setComments] = useState<any[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
 
   const [showShareModal, setShowShareModal] = useState(false);
   const [showLikersModal, setShowLikersModal] = useState(false);
-  const [isLiking, setIsLiking] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  // While a choice is being saved, counts read a moment earlier must not undo it on screen.
+  const isLiking = useRef(false);
+  const isSaving = useRef(false);
   const [toastMessage] = useState('');
   const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
-  const [isDeletingComment, setIsDeletingComment] = useState(false);
   const closeDeleteComment = useCallback(() => setCommentToDelete(null), []);
+
+  const showSummary = useCallback((summary: PostInteractionSummary) => {
+    if (!isLiking.current) {
+      setLikeCount(summary.likeCount);
+      setIsLiked(summary.likedByMe);
+    }
+    if (!isSaving.current) {
+      setSaveCount(summary.saveCount);
+      setIsSaved(summary.savedByMe);
+    }
+    setCommentCount(summary.commentCount);
+    setShareCount(summary.shareCount);
+  }, []);
 
   // Sync state whenever parent passes an updated batch summary
   useEffect(() => {
-    if (initialSummary) {
-      setLikeCount(initialSummary.likeCount);
-      setCommentCount(initialSummary.commentCount);
-      setShareCount(initialSummary.shareCount);
-      setSaveCount(initialSummary.saveCount);
-      setIsLiked(initialSummary.likedByMe);
-      setIsSaved(initialSummary.savedByMe);
-    }
-  }, [initialSummary]);
+    if (initialSummary) showSummary(initialSummary);
+  }, [initialSummary, showSummary]);
 
   const fetchInteractions = useCallback(async () => {
     if (!post?.id) return;
-    const summary = await getPostInteractionSummary(post.id, currentUser?.id);
-    setLikeCount(summary.likeCount);
-    setCommentCount(summary.commentCount);
-    setShareCount(summary.shareCount);
-    setSaveCount(summary.saveCount);
-    setIsLiked(summary.likedByMe);
-    setIsSaved(summary.savedByMe);
-  }, [post?.id, currentUser?.id]);
+    try {
+      showSummary(await getPostInteractionSummary(post.id, currentUser?.id));
+    } catch (err) {
+      console.warn('[PostCardInteractions] Could not load the counts:', err);
+    }
+  }, [post?.id, currentUser?.id, showSummary]);
 
   // Only run individual REST query and per-post WebSocket channel if NOT batched by parent
   useEffect(() => {
@@ -106,27 +110,23 @@ export default function PostCardInteractions({
       toast.warning('Please sign in to like posts.');
       return;
     }
-    if (isLiking) return;
+    if (isLiking.current) return;
 
-    setIsLiking(true);
-    const prevLiked = isLiked;
-    const prevCount = likeCount;
-
-    // Optimistic UI update
-    setIsLiked(!prevLiked);
-    setLikeCount(prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1);
-
+    isLiking.current = true;
+    const liked = !isLiked;
+    const show = (value: boolean) => {
+      setIsLiked(value);
+      setLikeCount((count) => Math.max(0, count + (value ? 1 : -1)));
+    };
+    show(liked);
     try {
-      const res = await likePost(post.id, currentUser.id, post.author_id);
-      setIsLiked(res.liked);
-      setLikeCount(res.count);
+      await setPostLiked(post.id, currentUser.id, liked, post.author_id);
     } catch (err) {
       console.error('[PostCardInteractions] Like error:', err);
-      setIsLiked(prevLiked);
-      setLikeCount(prevCount);
+      show(!liked);
       toast.error('Unable to update like. Please try again.');
     } finally {
-      setIsLiking(false);
+      isLiking.current = false;
     }
   };
 
@@ -158,48 +158,51 @@ export default function PostCardInteractions({
       toast.warning('Please sign in to comment.');
       return;
     }
-    if (!commentText.trim() || isSubmittingComment) return;
+    if (!commentText.trim()) return;
 
     const textToSubmit = commentText.trim();
-    setIsSubmittingComment(true);
+    const shown = {
+      id: `sending-${crypto.randomUUID()}`,
+      post_id: post.id,
+      user_id: currentUser.id,
+      content: textToSubmit,
+      created_at: new Date().toISOString(),
+      profile: { ...currentUser, avatar_url: currentUser.avatar_url || currentUser.avatarUrl || null },
+      sending: true
+    };
     setCommentText('');
+    setComments((prev) => [...prev, shown]);
+    setCommentCount((prev) => prev + 1);
 
     try {
-      const newComment = await addComment(post.id, currentUser.id, textToSubmit, post.author_id);
-      if (newComment) {
-        setComments((prev) => [...prev, newComment]);
-        setCommentCount((prev) => prev + 1);
-      }
+      const saved = await addComment(post.id, currentUser.id, textToSubmit, post.author_id);
+      setComments((prev) => prev.map((c) => (c.id === shown.id ? saved || { ...shown, sending: false } : c)));
     } catch (err) {
       console.error('[PostCardInteractions] Comment error:', err);
-      setCommentText(textToSubmit);
+      setComments((prev) => prev.filter((c) => c.id !== shown.id));
+      setCommentCount((prev) => Math.max(0, prev - 1));
+      // Give the words back, unless the member has already started writing something else.
+      setCommentText((current) => current || textToSubmit);
       toast.error('Unable to post comment. Please try again.');
-    } finally {
-      setIsSubmittingComment(false);
     }
   };
 
   // 4. DELETE COMMENT
   const handleDeleteComment = async () => {
-    const commentId = commentToDelete;
-    if (!currentUser?.id || !commentId || isDeletingComment) return;
+    const index = comments.findIndex((c) => c.id === commentToDelete);
+    if (!currentUser?.id || index < 0) return;
 
-    setIsDeletingComment(true);
-    try {
-      const ok = await deleteComment(commentId, currentUser.id);
-      if (ok) {
-        setComments((prev) => prev.filter((c) => c.id !== commentId));
-        setCommentCount((prev) => Math.max(0, prev - 1));
-        toast.success('Comment deleted');
-      } else {
-        toast.error('Unable to delete comment.');
-      }
-    } catch (err) {
-      console.error('[PostCardInteractions] Delete comment error:', err);
+    const removed = comments[index];
+    setCommentToDelete(null);
+    setComments((prev) => prev.filter((c) => c.id !== removed.id));
+    setCommentCount((prev) => Math.max(0, prev - 1));
+
+    if (await deleteComment(removed.id, currentUser.id)) {
+      toast.success('Comment deleted');
+    } else {
+      setComments((prev) => [...prev.slice(0, index), removed, ...prev.slice(index)]);
+      setCommentCount((prev) => prev + 1);
       toast.error('Unable to delete comment. Please try again.');
-    } finally {
-      setIsDeletingComment(false);
-      setCommentToDelete(null);
     }
   };
 
@@ -218,30 +221,24 @@ export default function PostCardInteractions({
       toast.warning('Please sign in to save posts.');
       return;
     }
-    if (isSaving) return;
+    if (isSaving.current) return;
 
-    setIsSaving(true);
-    const prevSaved = isSaved;
-    const prevCount = saveCount;
-
-    // Optimistic UI update
-    setIsSaved(!prevSaved);
-    setSaveCount(prevSaved ? Math.max(0, prevCount - 1) : prevCount + 1);
-
+    isSaving.current = true;
+    const saved = !isSaved;
+    const show = (value: boolean) => {
+      setIsSaved(value);
+      setSaveCount((count) => Math.max(0, count + (value ? 1 : -1)));
+      onSaveToggle?.(value, post.id);
+    };
+    show(saved);
     try {
-      const res = await toggleSavePost(post.id, currentUser.id);
-      setIsSaved(res.saved);
-      setSaveCount(res.count);
-      if (onSaveToggle) {
-        onSaveToggle(res.saved, post.id);
-      }
+      await setPostSaved(post.id, currentUser.id, saved);
     } catch (err) {
       console.error('[PostCardInteractions] Save error:', err);
-      setIsSaved(prevSaved);
-      setSaveCount(prevCount);
+      show(!saved);
       toast.error('Unable to update save. Please try again.');
     } finally {
-      setIsSaving(false);
+      isSaving.current = false;
     }
   };
 
@@ -283,7 +280,6 @@ export default function PostCardInteractions({
           <button
             type="button"
             onClick={handleLike}
-            disabled={isLiking}
             title={isLiked ? 'Unlike' : 'Like'}
             style={{
               background: 'none',
@@ -377,7 +373,6 @@ export default function PostCardInteractions({
           className="post-action-btn"
           aria-pressed={isSaved}
           onClick={handleSave}
-          disabled={isSaving}
           style={{
             background: isSaved ? 'var(--sinc-brand-surface)' : 'none',
             border: isSaved ? '1px solid rgba(40, 120, 255, 0.3)' : '1px solid transparent',
@@ -441,7 +436,7 @@ export default function PostCardInteractions({
                   >
                     <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--sinc-brand-surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700', fontSize: '11px', color: 'var(--text-link)', overflow: 'hidden', flexShrink: 0 }}>
                       {c.profile?.avatar_url ? (
-                        <img src={c.profile.avatar_url} alt={c.profile.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <img src={c.profile.avatar_url} loading="lazy" decoding="async" alt={c.profile.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
                         initials
                       )}
@@ -449,10 +444,10 @@ export default function PostCardInteractions({
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-primary, #f3f6fc)' }}>
-                          {c.profile?.name}
+                          {c.profile?.name} <VerifiedBadge userId={c.user_id} size={14} />
                         </span>
                         <span style={{ fontSize: '10px', color: 'var(--text-muted, #7e8ea7)' }}>
-                          {formatTimeAgo(c.created_at)}
+                          {c.sending ? 'Sending...' : formatTimeAgo(c.created_at)}
                         </span>
                       </div>
                       <p style={{ margin: '3px 0 0 0', fontSize: '12px', color: 'var(--text-secondary, #a7b5ca)', lineHeight: '1.4' }}>
@@ -460,7 +455,7 @@ export default function PostCardInteractions({
                       </p>
                     </div>
 
-                    {isAuthor && (
+                    {isAuthor && !c.sending && (
                       <button
                         type="button"
                         className="sinc-inline-action"
@@ -493,7 +488,6 @@ export default function PostCardInteractions({
               placeholder="Write a comment..."
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
-              disabled={isSubmittingComment}
               style={{
                 flex: 1,
                 padding: '8px 14px',
@@ -507,7 +501,7 @@ export default function PostCardInteractions({
             />
             <button
               type="submit"
-              disabled={!commentText.trim() || isSubmittingComment}
+              disabled={!commentText.trim()}
               style={{
                 padding: '8px 16px',
                 borderRadius: '16px',
@@ -520,7 +514,7 @@ export default function PostCardInteractions({
                 transition: 'background 0.15s ease'
               }}
             >
-              {isSubmittingComment ? 'Sending...' : 'Send'}
+              Send
             </button>
           </form>
         </div>
@@ -553,11 +547,11 @@ export default function PostCardInteractions({
         description="It will be removed for everyone. You cannot undo this."
         footer={
           <>
-            <button type="button" className="sinc-btn sinc-btn-secondary" onClick={closeDeleteComment} disabled={isDeletingComment}>
+            <button type="button" className="sinc-btn sinc-btn-secondary" onClick={closeDeleteComment}>
               Cancel
             </button>
-            <button type="button" className="sinc-btn sinc-btn-danger" onClick={handleDeleteComment} disabled={isDeletingComment}>
-              {isDeletingComment ? 'Deleting...' : 'Delete comment'}
+            <button type="button" className="sinc-btn sinc-btn-danger" onClick={handleDeleteComment}>
+              Delete comment
             </button>
           </>
         }

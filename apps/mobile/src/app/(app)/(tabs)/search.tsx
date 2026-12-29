@@ -11,6 +11,7 @@ import { fetchNewMembers, searchProfiles, type Author } from '@/features/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { friendlyError } from '@/lib/errors';
 import { contentFrame, useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -37,7 +38,7 @@ function PersonRow({ item, index }: { item: Author; index: number }) {
         <Avatar uri={item.avatar_url} name={item.name} size={46} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <AppText variant="bodyStrong" numberOfLines={1}>
-            {item.name}
+            {item.name}<VerifiedBadge userId={item.id} />
           </AppText>
           <AppText variant="footnote" tone="muted" numberOfLines={1}>
             @{item.username}

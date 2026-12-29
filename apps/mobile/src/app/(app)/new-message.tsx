@@ -68,6 +68,7 @@ export default function NewMessage() {
           <PickRow
             avatar={<Avatar uri={p.avatar_url} name={p.name} size={44} />}
             title={p.name || p.username || 'Member'}
+            userId={p.id}
             subtitle={p.username ? `@${p.username}` : undefined}
             selected={many ? chosen.some((x) => x.id === p.id) : undefined}
             icon={many ? 'ellipse-outline' : undefined}

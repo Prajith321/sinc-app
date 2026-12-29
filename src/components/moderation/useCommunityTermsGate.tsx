@@ -8,7 +8,7 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
  * One-time, explicit acceptance of the Terms and Community Guidelines before a member's first
  * post (Google Play user-generated content policy; Apple guideline 1.2). Recorded on the member's
  * profile (profiles.community_terms_accepted_at), the same flag the story composers and the
- * database use.
+ * database use. The database refuses posts and stories without it.
  *
  *   const terms = useCommunityTermsGate();
  *   if (!(await terms.ensureAccepted(user.id))) return;   // before creating content
@@ -25,8 +25,8 @@ export function useCommunityTermsGate() {
   const ensureAccepted = useCallback(async (userId: string): Promise<boolean> => {
     if (!isSupabaseConfigured || !userId || accepted.current.has(userId)) return true;
     const { data, error: readError } = await supabase.from('profiles').select('community_terms_accepted_at').eq('id', userId).maybeSingle();
-    if (readError) return true; // the database is the final check for stories; posts fall back to the sign-up notice
-    if ((data as { community_terms_accepted_at?: string | null } | null)?.community_terms_accepted_at) {
+    // When it cannot be read, ask: someone who agreed before keeps their first date.
+    if (!readError && data?.community_terms_accepted_at) {
       accepted.current.add(userId);
       return true;
     }
@@ -50,7 +50,8 @@ export function useCommunityTermsGate() {
     const { error: writeError } = await supabase
       .from('profiles')
       .update({ community_terms_accepted_at: new Date().toISOString() })
-      .eq('id', pending.current.userId);
+      .eq('id', pending.current.userId)
+      .is('community_terms_accepted_at', null);
     setSaving(false);
     if (writeError) return setError('Could not save your agreement. Check your connection and try again.');
     accepted.current.add(pending.current.userId);

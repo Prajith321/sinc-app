@@ -25,6 +25,8 @@ npx supabase db push --dry-run             # review what would run
 npx supabase db push                       # [owner approval] for production
 ```
 
+**The admin area** has its own list of steps in [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md#going-live).
+
 Before pushing to production:
 
 1. Take a backup or confirm point-in-time recovery is on (Dashboard → Database → Backups).
@@ -89,8 +91,8 @@ npx supabase db push --db-url "$DIRECT_URL"
 1. Import the GitHub repo in Vercel. Framework: Next.js. Root directory: repo root.
 2. Node.js version: 24.x. Install: `npm ci`. Build: `npm run build`.
 3. Set environment variables (Production and Preview separately) using the names in `.env.example`:
-   - Public: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`), `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `NEXT_PUBLIC_SOCKET_URL` (optional).
-   - Server only: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_IDEMPOTENCY_STORE=postgres`.
+   - Public: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`), `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
+   - Server only: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`. The VAPID private key belongs to the Edge Function's secrets only.
 4. Deploy a preview, check `/`, `/login`, `/privacy`, `/terms`, `/robots.txt`, `/sitemap.xml`, then promote. **[owner approval]**
 5. Add the custom domain and update the Supabase Site URL to match.
 
@@ -111,14 +113,7 @@ password-reset emails link to the project's default Site URL.
 
 **Security headers:** `poweredByHeader` is off. A Content-Security-Policy is not configured yet (see `SECURITY-AUDIT.md`). Add one after listing the image and connect origins in use.
 
-## 4. Socket gateway (optional)
-
-The web app works without it; typing and presence indicators are simply absent. To run it:
-- Host `backend/socket-gateway/server.js` on any Node host that supports WebSockets (Render, Fly.io, Railway). Vercel functions cannot hold sockets.
-- Env: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`), `SOCKET_CORS_ORIGIN=<web origin>` (never `*` in production), `SOCKET_PORT`.
-- Set `NEXT_PUBLIC_SOCKET_URL` on Vercel to the gateway URL.
-
-## 5. Mobile (EAS)
+## 4. Mobile (EAS)
 
 ```bash
 cd apps/mobile
@@ -141,14 +136,55 @@ eas submit --profile production --platform android # Play internal track, draft 
 eas submit --profile production --platform ios     # TestFlight [owner approval]
 ```
 
+### Preview APK on a Windows computer, without an Expo account
+
+`npx expo prebuild --platform android` creates the git-ignored `android/` folder. It also changes the
+scripts in `package.json`; undo that part. Then:
+
+1. In `android/app/build.gradle`, inside `defaultConfig`, add
+   `externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=250" } }`. Without it the build
+   stops with "Filename longer than 260 characters".
+2. With 16 GB of memory or less, add `org.gradle.workers.max=2` on its own line in `android/gradle.properties`.
+3. Run `node scripts/android-test-build.mjs` in your own terminal. It takes the public live values from `.env`, builds,
+   and checks the version, the addresses and that no secret is in the file. Run it yourself: the App Store Compliance
+   Guard ignores `compliance-waivers.txt` when an AI tool starts a build.
+
+The result is signed with the public Android debug key. It is for testers only and cannot go to Google Play.
+
 See `MOBILE-RELEASE-CHECKLIST.md` before the first submission.
 
-## 6. Rollback
+## 5. Rollback
 
 - **Web:** in Vercel, promote the previous deployment.
 - **Database:** write a forward migration that reverts the change. Do not delete migration files
-  that have been applied. For data loss, restore with PITR.
+  that have been applied. For data loss, see section 6.
+- **Hub rule** (`20261229000006`): a forward migration with
+  `ALTER POLICY domain_messages_insert ON public.domain_messages WITH CHECK ((SELECT auth.uid()) = user_id);`
+  brings back the old behaviour. No data is touched either way.
+- **Push function:** deploy `supabase/functions/send-web-push` again from the last good commit.
 - **Mobile:** ship a fixed build. With EAS Update configured, publish a JS-only fix to the affected channel.
+
+## 6. Backup and recovery
+
+Make a backup before every production migration, into a folder **outside** the repository. It holds personal data.
+
+1. **Database.** Use a separate container of the same Postgres image, not the running local database, with
+   `DIRECT_URL` in the environment. It only reads.
+   ```bash
+   docker run --rm -e DIRECT_URL --entrypoint sh <local supabase/postgres image> -c 'pg_dump "$DIRECT_URL" -Fc --no-owner \
+     --schema=public --schema=auth --schema=storage --schema=app_private --schema=admin_private --schema=supabase_migrations' > database.dump
+   ```
+   Repeat with `-s --schema=realtime` into `realtime-schema.sql` for the realtime rules. Check that both exit with 0.
+2. **Stored files.** A database backup has only their names. `node scripts/backup-files.mjs .env <folder>` copies the
+   files, the settings of the buckets and a SHA-256 checksum for each file (`files.json`).
+3. **Rehearse.** Restore into a new, empty database on the local stack: create `pgcrypto`, `uuid-ossp` and `pg_trgm` in
+   the schema `extensions`, load `realtime-schema.sql`, then `pg_restore --no-owner`. Expected messages: `schema "public"
+   already exists` and three realtime rules that name functions restored later. Compare the row counts with production,
+   run the new migration on the copy, compare again, and drop the copy.
+4. **Recover.** For a few lost rows, take them out of the rehearsal copy and write them back with a reviewed script. For a
+   lost project, create a new one, push the migrations, load the data (`auth` first, then `public`), upload the files to
+   the same paths, compare the checksums, deploy the functions, set the secrets, then change the addresses and keys in
+   Vercel and in the app. **[owner approval]**
 
 ## Brand assets
 

@@ -15,7 +15,7 @@ import {
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { QueryProvider } from '@/providers/QueryProvider';
 import { ModerationProvider } from '@/providers/ModerationProvider';
-import { ToastProvider } from '@/providers/ToastProvider';
+import { ToastProvider, useToast } from '@/providers/ToastProvider';
 import { AppearanceProvider, AppearanceSync } from '@/providers/AppearanceProvider';
 import { useTheme } from '@/theme';
 import { ConfigMissing } from '@/components/ConfigMissing';
@@ -24,13 +24,20 @@ import { env } from '@/lib/env';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { session, isLoading } = useAuth();
+  const { session, isLoading, isSignedIn, onboarding, sessionExpired, clearSessionExpired } = useAuth();
   const accountId = session?.user?.id ?? null;
   const t = useTheme();
+  const toast = useToast();
 
   React.useEffect(() => {
     if (!isLoading) SplashScreen.hideAsync().catch(() => {});
   }, [isLoading]);
+
+  React.useEffect(() => {
+    if (!sessionExpired) return;
+    toast('Your session expired. Log in again', 'error');
+    clearSessionExpired();
+  }, [sessionExpired, clearSessionExpired, toast]);
 
   if (isLoading) return null;
 
@@ -45,10 +52,13 @@ function RootNavigator() {
           animation: 'default',
         }}
       >
-        <Stack.Protected guard={!!session}>
+        <Stack.Protected guard={isSignedIn && !onboarding}>
           <Stack.Screen name="(app)" />
         </Stack.Protected>
-        <Stack.Protected guard={!session}>
+        <Stack.Protected guard={isSignedIn && !!onboarding}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={!isSignedIn}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
       </Stack>

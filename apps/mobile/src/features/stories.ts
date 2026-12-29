@@ -3,7 +3,7 @@
  * (src/lib/updatesService.ts): public.updates (24 h, enforced by the database),
  * public.update_views (seen state, shared across devices) and the private updates-media bucket.
  */
-import { STORY_BUCKET, STORY_SIGNED_URL_TTL_SECONDS, storyMediaPath, storyMediaPathFromUrl, type StoryMediaType } from '@sinc/shared';
+import { STORY_BUCKET, storyMediaPath, storyMediaPathFromUrl, type StoryMediaType } from '@sinc/shared';
 import { supabase } from '@/lib/supabase';
 import { uploadFile } from '@/lib/upload';
 import type { Author } from './api';
@@ -57,21 +57,6 @@ export async function fetchStoryGroups(userId: string): Promise<StoryGroup[]> {
     if (b.userId === userId) return 1;
     return Number(b.unseen) - Number(a.unseen);
   });
-}
-
-/** Signed URLs for story media (the bucket is private). Missing entries mean "not available". */
-export async function signStoryMedia(mediaUrls: (string | null)[]): Promise<Record<string, string>> {
-  const pairs = mediaUrls.map((u) => [u, storyMediaPathFromUrl(u)] as const).filter((p): p is readonly [string, string] => !!p[0] && !!p[1]);
-  if (!pairs.length) return {};
-  const { data, error } = await supabase.storage.from(STORY_BUCKET).createSignedUrls([...new Set(pairs.map((p) => p[1]))], STORY_SIGNED_URL_TTL_SECONDS);
-  if (error) return {};
-  const byPath = new Map((data ?? []).filter((d) => d.signedUrl).map((d) => [d.path as string, d.signedUrl as string]));
-  const out: Record<string, string> = {};
-  pairs.forEach(([original, path]) => {
-    const url = byPath.get(path);
-    if (url) out[original] = url;
-  });
-  return out;
 }
 
 /** Marks a story as seen. One row per viewer per story; repeats are ignored. */

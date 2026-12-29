@@ -36,7 +36,6 @@ export default defineConfig([
     'tests/**',
     'scripts/**',
     'public/sw.js',
-    'src/lib/serverPushDispatcher.cjs',
     'supabase/functions/**',
   ]),
 ]);

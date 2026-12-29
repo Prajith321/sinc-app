@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import { usePostMediaUrls } from '../lib/usePostMediaUrls';
+
+// The box has its full height before the picture or video arrives, so the posts below do not move.
+const FIXED_BOX: React.CSSProperties = { width: '100%', aspectRatio: '4 / 3', maxHeight: 'clamp(280px, 55vh, 600px)', boxSizing: 'border-box' };
 
 export interface MediaItem {
   id?: string;
@@ -17,28 +21,6 @@ export interface PostMediaProps {
   legacyVideoUrl?: string | null;
   postType?: string;
   postId?: string | null;
-}
-
-// Resolves a media_url that might be a complete URL, a Supabase Storage path, or DataURL
-export function resolveMediaUrl(url?: string | null): string {
-  if (!url || typeof url !== 'string' || url === '[object Object]') return '';
-  const trimmed = url.trim();
-  if (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('data:') ||
-    trimmed.startsWith('blob:')
-  ) {
-    return trimmed;
-  }
-  // Supabase storage object path (e.g. "posts/userId/postId/photo.jpg" or "post-media/posts/...")
-  const cleanPath = trimmed.replace(/^\/?(post-media\/)?/, '');
-  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!baseUrl) {
-    console.error('[PostMedia] Configuration Error: NEXT_PUBLIC_SUPABASE_URL is not defined.');
-    return '';
-  }
-  return `${baseUrl}/storage/v1/object/public/post-media/${cleanPath}`;
 }
 
 export default function PostMedia({
@@ -80,6 +62,8 @@ export default function PostMedia({
   // Sort strictly by display_order
   items.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
 
+  const { resolve, renew } = usePostMediaUrls(items.map((m) => m.media_url || m.url || m.previewUrl));
+
   if (items.length === 0) return null;
 
   // 2. Determine robust layout type
@@ -92,12 +76,16 @@ export default function PostMedia({
     setBrokenMediaMap((prev) => ({ ...prev, [key]: true }));
   };
 
+  const failed = (key: string, url?: string | null) => {
+    if (!renew(url)) markBroken(key);
+  };
+
   // Helper to render individual image with clean fallback if broken
   const renderItemImage = (item: MediaItem, idx: number, extraStyle: React.CSSProperties = {}, altText = '') => {
     const rawUrl = item.media_url || item.url || item.previewUrl;
-    const resolvedUrl = resolveMediaUrl(rawUrl);
+    const resolvedUrl = resolve(rawUrl);
     const itemKey = item.id || `${idx}_${rawUrl}`;
-    const isBroken = brokenMediaMap[itemKey] || !resolvedUrl;
+    const isBroken = brokenMediaMap[itemKey] || resolvedUrl === '';
 
     if (isBroken) {
       return (
@@ -129,7 +117,7 @@ export default function PostMedia({
         alt={altText || `Attachment ${idx + 1}`}
         loading="lazy"
         decoding="async"
-        onError={() => markBroken(itemKey)}
+        onError={() => failed(itemKey, rawUrl)}
         style={{
           width: '100%',
           height: '100%',
@@ -145,18 +133,17 @@ export default function PostMedia({
   // CASE A: SINGLE VIDEO
   // ==========================================
   if (items.length === 1 && items[0].media_type === 'video') {
-    const resolvedVideoUrl = resolveMediaUrl(items[0].media_url || items[0].url);
+    const resolvedVideoUrl = resolve(items[0].media_url || items[0].url);
     return (
-      <div style={{ marginTop: '12px', borderRadius: '14px', overflow: 'hidden', border: '1px solid var(--border-color, #263750)', backgroundColor: '#000000', minHeight: '200px' }}>
+      <div style={{ marginTop: '12px', borderRadius: '14px', overflow: 'hidden', border: '1px solid var(--border-color, #263750)', backgroundColor: '#000000', ...FIXED_BOX, aspectRatio: '16 / 9' }}>
         <video
           src={resolvedVideoUrl}
           controls
+          onError={() => renew(items[0].media_url || items[0].url)}
           preload="metadata"
           style={{
             width: '100%',
-            maxWidth: '100%',
-            maxHeight: 'clamp(260px, 50vh, 520px)',
-            height: 'auto',
+            height: '100%',
             display: 'block'
           }}
         />
@@ -169,8 +156,9 @@ export default function PostMedia({
   // ==========================================
   if (items.length === 1 || effectiveLayout === 'single') {
     const single = items[0];
-    const resolvedUrl = resolveMediaUrl(single.media_url || single.url);
-    const isBroken = brokenMediaMap[single.id || 'single'] || !resolvedUrl;
+    const singleUrl = single.media_url || single.url;
+    const resolvedUrl = resolve(singleUrl);
+    const isBroken = brokenMediaMap[single.id || 'single'] || resolvedUrl === '';
 
     return (
       <div
@@ -180,7 +168,7 @@ export default function PostMedia({
           overflow: 'hidden',
           border: '1px solid var(--border-color, #263750)',
           backgroundColor: 'var(--bg-elevated, #101c2d)',
-          minHeight: '220px',
+          ...FIXED_BOX,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center'
@@ -190,8 +178,9 @@ export default function PostMedia({
           <video
             src={resolvedUrl}
             controls
+            onError={() => renew(singleUrl)}
             preload="metadata"
-            style={{ width: '100%', maxWidth: '100%', maxHeight: 'clamp(260px, 50vh, 520px)', height: 'auto', display: 'block' }}
+            style={{ width: '100%', height: '100%', display: 'block' }}
           />
         ) : isBroken ? (
           <div
@@ -215,12 +204,10 @@ export default function PostMedia({
             alt="Post attachment"
             loading="lazy"
             decoding="async"
-            onError={() => markBroken(single.id || 'single')}
+            onError={() => failed(single.id || 'single', singleUrl)}
             style={{
               width: '100%',
-              maxWidth: '100%',
-              height: 'auto',
-              maxHeight: 'clamp(280px, 55vh, 600px)',
+              height: '100%',
               objectFit: 'contain',
               display: 'block'
             }}
@@ -300,8 +287,9 @@ export default function PostMedia({
         >
           {current.media_type === 'video' ? (
             <video
-              src={resolveMediaUrl(current.media_url || current.url)}
+              src={resolve(current.media_url || current.url)}
               controls
+              onError={() => renew(current.media_url || current.url)}
               style={{ width: '100%', height: '100%', objectFit: 'contain' }}
             />
           ) : (

@@ -10,7 +10,6 @@ export interface HealthCheckResult {
     database: 'up' | 'down';
     redis: 'up' | 'down';
   };
-  errors?: Record<string, string>;
 }
 
 @Injectable()
@@ -32,7 +31,6 @@ export class HealthService {
       database: 'down',
       redis: 'down'
     };
-    const errors: Record<string, string> = {};
 
     // 1. Check PostgreSQL Database via Prisma
     try {
@@ -40,7 +38,6 @@ export class HealthService {
       checks.database = 'up';
     } catch (err: any) {
       checks.database = 'down';
-      errors.database = err.message || 'Database ping failed';
       this.logger.error(`Database health check failed: ${err.message}`);
     }
 
@@ -54,11 +51,10 @@ export class HealthService {
         checks.redis = 'up';
       } else {
         checks.redis = 'down';
-        errors.redis = `Unexpected ping response: ${pong}`;
+        this.logger.warn(`Unexpected Redis ping response: ${pong}`);
       }
     } catch (err: any) {
       checks.redis = 'down';
-      errors.redis = err.message || 'Redis ping failed';
       this.logger.warn(`Redis health check failed: ${err.message}`);
     }
 
@@ -68,8 +64,7 @@ export class HealthService {
       status: isHealthy ? 'ok' : 'error',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
-      checks,
-      ...(Object.keys(errors).length > 0 ? { errors } : {})
+      checks
     };
   }
 }

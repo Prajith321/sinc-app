@@ -4,9 +4,11 @@ import { useAuth } from '../context/AuthContext';
 import PostCardInteractions from '../components/PostCardInteractions';
 import PostInsightsModal from '../components/PostInsightsModal';
 import PostMedia from '../components/PostMedia';
+import PostExtras from '../components/PostExtras';
 import ProfileItemPostEmbed from '../components/profile/ProfileItemPostEmbed';
 import { categoryLabel } from '@sinc/shared';
 import { parseProfileItemRef } from '../lib/profileItemPostService';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 function formatTimeAgo(isoString?: string | null): string {
   if (!isoString) return 'Just now';
@@ -242,7 +244,7 @@ export default function PostView({ postId, initialPost = null, onBack, onNavigat
               <div className="feed-user-lines" style={{ marginLeft: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main, #1e3860)' }}>
-                    {post.author}
+                    {post.author} <VerifiedBadge userId={post.user_id || post.author_id} />
                   </span>
                   {post.username && (
                     <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -281,21 +283,7 @@ export default function PostView({ postId, initialPost = null, onBack, onNavigat
                 postType={post.post_type}
               />
 
-              {/* Attached Link */}
-              {(post.mediaUrl || post.media_url) && (post.mediaType === 'link' || post.media_type === 'link') && (
-                <div style={{ marginTop: '12px', padding: '12px 16px', background: 'var(--sinc-brand-surface)', borderRadius: '12px', border: '1px solid var(--brand-border)', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                  <a href={(post.mediaUrl || post.media_url) ?? undefined} target="_blank" rel="noopener noreferrer" style={{ fontSize: '13px', color: 'var(--text-link)', fontWeight: 600, textDecoration: 'none', wordBreak: 'break-all' }}>
-                    🔗 {post.mediaUrl || post.media_url}
-                  </a>
-                </div>
-              )}
-
-              {/* Attached Code Snippet */}
-              {(post.codeSnippet || (post as any).code_snippet) && (
-                <pre style={{ marginTop: '12px', padding: '14px 16px', background: '#0f172a', color: '#38bdf8', borderRadius: '12px', fontSize: '12.5px', fontFamily: 'monospace', overflowX: 'auto' }}>
-                  <code>{post.codeSnippet || (post as any).code_snippet}</code>
-                </pre>
-              )}
+              <PostExtras post={post} />
             </div>
 
             {/* Social Interaction Buttons (Like, Comment, Share, Save) */}

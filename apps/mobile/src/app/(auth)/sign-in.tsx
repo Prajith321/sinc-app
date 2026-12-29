@@ -1,22 +1,34 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, View, type TextInputInstance } from 'react-native';
+import { View, type TextInputInstance } from 'react-native';
 import { router } from 'expo-router';
 import { fieldErrors, signInSchema } from '@sinc/shared';
-import { AuthScaffold } from '@/components/AuthScaffold';
-import { AppText, Button, FormError, TextField } from '@/components/ui';
+import { AppText, Divider, FormError } from '@/components/ui';
+import { AuthScreen, AuthenticationFooter, PrimaryButton, backOr } from '@/components/auth/AuthScreen';
+import { AuthTextInput, PasswordInput } from '@/components/auth/AuthTextInput';
+import { SocialAuthenticationButton } from '@/components/auth/SocialAuthenticationButton';
+import { useCountdown } from '@/hooks/useCountdown';
+import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
+import { env } from '@/lib/env';
+import { errorCode, friendlyError, isRateLimited } from '@/lib/errors';
 import { useAuth } from '@/providers/AuthProvider';
-import { friendlyError } from '@/lib/errors';
+import { useTheme } from '@/theme';
+
+const LOCKOUT_SECONDS = 60;
 
 export default function SignIn() {
-  const { signIn } = useAuth();
+  const t = useTheme();
+  const { signIn, setPending } = useAuth();
+  const google = useGoogleSignIn();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const passwordRef = useRef<TextInputInstance>(null);
+  const [locked, lock] = useCountdown();
+  const passwordField = useRef<TextInputInstance>(null);
 
   async function submit() {
+    if (loading || locked) return;
     setFormError(null);
     const parsed = signInSchema.safeParse({ email, password });
     if (!parsed.success) return setErrors(fieldErrors(parsed.error));
@@ -24,59 +36,75 @@ export default function SignIn() {
     setLoading(true);
     try {
       await signIn(parsed.data.email, parsed.data.password);
-      // Navigation happens automatically: the protected (app) group becomes available.
+      // Navigation happens by itself: the root layout shows the app once there is a session.
     } catch (e) {
-      setFormError(friendlyError(e));
+      if (errorCode(e) === 'email_not_confirmed') {
+        setPending({ email: parsed.data.email.toLowerCase(), password: parsed.data.password });
+        router.push('/verify');
+      } else {
+        if (isRateLimited(e)) lock(LOCKOUT_SECONDS);
+        setFormError(friendlyError(e));
+      }
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <AuthScaffold
-      title="Welcome back"
-      subtitle="Sign in to your SINC account"
-      footer={
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <AppText tone="secondary">New to SINC?</AppText>
-          <Pressable onPress={() => router.push('/sign-up')} accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
-            <AppText tone="brand" variant="bodyStrong">Create an account</AppText>
-          </Pressable>
-        </View>
-      }
-    >
-      <FormError message={formError} />
-      <TextField
+    <AuthScreen title="Log in to SINC" onBack={backOr('/welcome')} footer={{ label: 'Create new account', onPress: () => router.push(env.googleSignIn ? '/sign-up' : '/sign-up/email') }}>
+      <FormError message={formError ?? google.error} />
+      <AuthTextInput
         label="Email"
         value={email}
-        onChangeText={setEmail}
+        onChangeText={(v) => {
+          setEmail(v);
+          setErrors(({ email: _cleared, ...rest }) => rest);
+        }}
         error={errors.email}
-        placeholder="you@example.com"
+        clearable
         autoCapitalize="none"
+        autoCorrect={false}
         autoComplete="email"
         keyboardType="email-address"
-        textContentType="emailAddress"
+        textContentType="username"
         returnKeyType="next"
-        onSubmitEditing={() => passwordRef.current?.focus()}
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordField.current?.focus()}
       />
-      <TextField
-        ref={passwordRef}
+      <PasswordInput
+        ref={passwordField}
         label="Password"
         value={password}
-        onChangeText={setPassword}
+        onChangeText={(v) => {
+          setPassword(v);
+          setErrors(({ password: _cleared, ...rest }) => rest);
+        }}
         error={errors.password}
-        placeholder="Your password"
-        secureTextEntry
-        secureToggle
         autoComplete="current-password"
         textContentType="password"
         returnKeyType="go"
         onSubmitEditing={submit}
       />
-      <Pressable onPress={() => router.push('/forgot-password')} accessibilityRole="link" style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingLeft: 12, marginVertical: -8 }}>
-        <AppText tone="brand" variant="footnote">Forgot password?</AppText>
-      </Pressable>
-      <Button title="Sign in" onPress={submit} loading={loading} />
-    </AuthScaffold>
+      <PrimaryButton title={locked ? `Try again in ${locked}s` : 'Log in'} onPress={submit} loading={loading} disabled={locked > 0 || google.busy} />
+      <AuthenticationFooter
+        label="Forgot password?"
+        onPress={() => {
+          // They come back with a new password, so the old one and its error must be gone.
+          setPassword('');
+          setFormError(null);
+          router.push('/forgot-password');
+        }}
+      />
+      {env.googleSignIn ? (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space[3] }}>
+            <View style={{ flex: 1 }}><Divider /></View>
+            <AppText variant="footnote" tone="secondary">or</AppText>
+            <View style={{ flex: 1 }}><Divider /></View>
+          </View>
+          <SocialAuthenticationButton icon="logo-google" title="Continue with Google" onPress={google.start} loading={google.busy} disabled={loading} />
+        </>
+      ) : null}
+    </AuthScreen>
   );
 }

@@ -43,7 +43,7 @@ If the supplied file has a white background (like `brand/source/sinc-emblem-offi
 | Mobile logo component | `apps/mobile/src/components/BrandLogo.tsx`; asset map `apps/mobile/src/brand.ts` |
 | Site metadata (title, icons, social image) | `src/app/layout.tsx` (reads `BRAND`) |
 | PWA manifest | `public/manifest.webmanifest` (static; points at `/brand/…`) |
-| Service worker notification icons | `public/sw.js`, `src/lib/serverPushDispatcher.cjs` (static; point at `/brand/…`) |
+| Service worker notification icons | `public/sw.js` (static; point at `/brand/…`) |
 | App icon, splash, adaptive icon | `apps/mobile/app.config.ts` |
 | Colours | `packages/shared/src/tokens/tokens.ts` (`brand`, `brandBright`, …) |
 

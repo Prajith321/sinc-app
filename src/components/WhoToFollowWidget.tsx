@@ -1,9 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { getBatchFollowStatuses, sendFollowRequest, searchProfiles } from '../lib/socialService';
-import { isBlockedSync } from '../lib/blockService';
+import { useToast } from '../context/ToastContext';
+import { WHO_TO_FOLLOW } from '../lib/cachedRead';
+import { getBatchFollowStatuses, sendFollowRequest, searchProfiles, type FollowInfo } from '../lib/socialService';
 import { Users, UserPlus, Check, Clock } from 'lucide-react';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface WhoToFollowUser {
   id: string;
@@ -19,76 +22,52 @@ export interface WhoToFollowWidgetProps {
   onNavigateToProfile?: (user: WhoToFollowUser) => void;
 }
 
+interface Suggestions {
+  users: WhoToFollowUser[];
+  statuses: Record<string, Pick<FollowInfo, 'status'>>;
+}
+
+/** A few members, without anyone blocked in either direction, and how this member follows them. */
+async function loadSuggestions(currentUserId: string): Promise<Suggestions> {
+  const members = (await searchProfiles('', currentUserId, 12)).filter((p: any) => p.id !== currentUserId);
+  const statuses = await getBatchFollowStatuses(currentUserId, members.map((p: any) => p.id));
+  return { users: members.filter((p: any) => !statuses[p.id]?.isBlocked).slice(0, 4), statuses };
+}
+
 export default function WhoToFollowWidget({ onNavigateToProfile }: WhoToFollowWidgetProps) {
   const { user: currentUser } = useAuth();
   const currentUserId = currentUser?.id;
-  const [recommendedUsers, setRecommendedUsers] = useState<WhoToFollowUser[]>([]);
-  const [followStatuses, setFollowStatuses] = useState<Record<string, any>>({});
-  const [loadingAction, setLoadingAction] = useState<Record<string, boolean>>({});
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const queryKey = [...WHO_TO_FOLLOW, currentUserId];
+  const { data } = useQuery({
+    queryKey,
+    queryFn: () => loadSuggestions(currentUserId!),
+    enabled: Boolean(currentUserId) && isSupabaseConfigured,
+    staleTime: 10 * 60_000
+  });
+  const recommendedUsers = data?.users || [];
+  const followStatuses = data?.statuses || {};
+  const sending = useRef(new Set<string>());
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadCandidates() {
-      let candidates: WhoToFollowUser[] = [];
-
-      if (isSupabaseConfigured) {
-        // Production: fetch authoritative profiles from database with no mock fallback
-        try {
-          const liveProfiles = await searchProfiles('', currentUserId);
-          if (Array.isArray(liveProfiles) && liveProfiles.length > 0) {
-            candidates = liveProfiles.filter((p: any) => {
-              if (currentUserId && p.id === currentUserId) return false;
-              if (currentUserId && isBlockedSync(currentUserId, p.id)) return false;
-              return true;
-            });
-          }
-        } catch (e) {
-          console.warn('[WhoToFollowWidget] Error fetching live profiles:', e);
-        }
-      }
-
-      const topCandidates = candidates.slice(0, 4);
-      if (!isMounted) return;
-      setRecommendedUsers(topCandidates);
-
-      // Fetch follow status for candidates in a single batched query (Phase 7: PERF-007)
-      if (currentUserId && topCandidates.length > 0) {
-        try {
-          const candidateIds = topCandidates.map((u) => u.id);
-          const statuses = await getBatchFollowStatuses(currentUserId, candidateIds);
-          if (isMounted) setFollowStatuses(statuses);
-        } catch (e) {
-          console.warn('[WhoToFollowWidget] Batch follow status error:', e);
-        }
-      }
-    }
-
-    loadCandidates();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [currentUserId]);
-
+  // Shown at once. If the request could not be sent, the button goes back with a message.
   const handleFollowClick = async (e: React.MouseEvent, targetUser: WhoToFollowUser) => {
     e.stopPropagation();
-    if (!currentUserId || loadingAction[targetUser.id]) return;
+    if (!currentUserId || sending.current.has(targetUser.id)) return;
+    const show = (status: FollowInfo['status']) =>
+      queryClient.setQueryData<Suggestions>(queryKey, (old) => old && { ...old, statuses: { ...old.statuses, [targetUser.id]: { status } } });
 
-    setLoadingAction((prev) => ({ ...prev, [targetUser.id]: true }));
-    try {
-      const res = await sendFollowRequest(currentUserId, targetUser.id);
-      if (res && res.success) {
-        setFollowStatuses((prev) => ({
-          ...prev,
-          [targetUser.id]: res.status === 'accepted' ? 'accepted' : 'pending'
-        }));
-      }
-    } catch (err) {
-      console.warn('Failed to send follow request:', err);
-    } finally {
-      setLoadingAction((prev) => ({ ...prev, [targetUser.id]: false }));
+    const previous = followStatuses[targetUser.id]?.status || 'none';
+    sending.current.add(targetUser.id);
+    show('pending_sent');
+    const res = await sendFollowRequest(currentUserId, targetUser.id);
+    if (!res?.success) {
+      show(previous);
+      toast.error(res?.error || 'Could not send the follow request. Please try again.');
+    } else if (res.status === 'accepted') {
+      show('accepted');
     }
+    sending.current.delete(targetUser.id);
   };
 
   const getInitials = (name?: string) => {
@@ -115,10 +94,9 @@ export default function WhoToFollowWidget({ onNavigateToProfile }: WhoToFollowWi
 
       <div className="recommended-users-list">
         {recommendedUsers.map((recUser) => {
-          const status = followStatuses[recUser.id] || 'none';
-          const isPending = status === 'pending' || status === 'pending_sent';
+          const status = followStatuses[recUser.id]?.status || 'none';
+          const isPending = status === 'pending_sent';
           const isFollowing = status === 'accepted';
-          const isLoading = loadingAction[recUser.id];
           const initials = getInitials(recUser.name);
 
           return (
@@ -134,14 +112,14 @@ export default function WhoToFollowWidget({ onNavigateToProfile }: WhoToFollowWi
             >
               <div className="rec-user-avatar">
                 {recUser.avatar_url || recUser.avatarUrl ? (
-                  <img src={(recUser.avatar_url || recUser.avatarUrl) ?? undefined} alt={recUser.name || 'User'} className="avatar-img" />
+                  <img src={(recUser.avatar_url || recUser.avatarUrl) ?? undefined} loading="lazy" decoding="async" alt={recUser.name || 'User'} className="avatar-img" />
                 ) : (
                   <span className="avatar-initials">{initials}</span>
                 )}
               </div>
 
               <div className="rec-user-meta">
-                <span className="rec-user-name">{recUser.name}</span>
+                <span className="rec-user-name">{recUser.name} <VerifiedBadge userId={recUser.id} size={14} /></span>
                 <span className="rec-user-role">{recUser.role || recUser.bio || 'Member'}</span>
               </div>
 
@@ -149,12 +127,10 @@ export default function WhoToFollowWidget({ onNavigateToProfile }: WhoToFollowWi
                 type="button"
                 className={`rec-follow-btn ${isFollowing ? 'following' : ''} ${isPending ? 'pending' : ''}`}
                 onClick={(e) => handleFollowClick(e, recUser)}
-                disabled={isLoading || isFollowing}
+                disabled={isPending || isFollowing}
                 title={isFollowing ? 'Following' : isPending ? 'Request Pending' : 'Follow'}
               >
-                {isLoading ? (
-                  <span className="btn-spinner" />
-                ) : isFollowing ? (
+                {isFollowing ? (
                   <>
                     <Check size={13} />
                     <span>Following</span>

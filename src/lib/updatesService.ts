@@ -1,4 +1,4 @@
-import { STORY_BUCKET, STORY_SIGNED_URL_TTL_SECONDS, storyMediaPath, storyMediaPathFromUrl } from '@sinc/shared';
+import { STORY_BUCKET, storyMediaPath, storyMediaPathFromUrl } from '@sinc/shared';
 import { supabase, isSupabaseConfigured, supabaseProjectUrl, supabasePublishableKey } from './supabase';
 
 /** Stories are called Updates in the product. Media lives in a private bucket (migration 20261211000008). */
@@ -186,24 +186,6 @@ export async function uploadUpdateMedia(
   }
   onProgress?.(1);
   return { data: { path }, error: null };
-}
-
-/**
- * Short-lived signed URLs for story media (the bucket is private; the storage policy only signs
- * media of live stories the viewer may see). Accepts stored paths and legacy public URLs.
- */
-export async function signUpdateMedia(mediaUrls: (string | null | undefined)[]): Promise<Map<string, string>> {
-  const pairs = mediaUrls.map((u) => [u, storyMediaPathFromUrl(u)] as const).filter((p): p is readonly [string, string] => !!p[0] && !!p[1]);
-  const out = new Map<string, string>();
-  if (!pairs.length) return out;
-  const { data, error } = await supabase.storage.from(UPDATE_MEDIA_BUCKET).createSignedUrls([...new Set(pairs.map((p) => p[1]))], STORY_SIGNED_URL_TTL_SECONDS);
-  if (error) {
-    logSupabaseError('sign update media', error);
-    return out;
-  }
-  const byPath = new Map((data || []).filter((d) => d.signedUrl).map((d) => [d.path as string, d.signedUrl as string]));
-  pairs.forEach(([original, path]) => byPath.has(path) && out.set(original, byPath.get(path)!));
-  return out;
 }
 
 export interface UpdateViewer {

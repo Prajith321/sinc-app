@@ -22,6 +22,7 @@ import { useAttempt, useChat, useConversation, useDebounced, useHistory, useOutb
 import { useModeration } from '@/providers/ModerationProvider';
 import { useToast } from '@/providers/ToastProvider';
 import { contentFrame, fonts, useTheme } from '@/theme';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 interface JumpTarget {
   id: string;
@@ -202,7 +203,7 @@ function Room({ conversation: c, jump }: { conversation: ChatConversation; jump:
           <PressableScale onPress={openInfo} accessibilityRole="button" accessibilityLabel={`${title}${subtitle ? `, ${subtitle}` : ''}. Details`} scaleTo={1} style={{ flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: t.space[3] }}>
             <ConversationAvatar conversation={c} me={me} size={40} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <AppText variant="bodyStrong" numberOfLines={1}>{title}</AppText>
+              <AppText variant="bodyStrong" numberOfLines={1}>{title}<VerifiedBadge userId={other?.id} /></AppText>
               {subtitle ? <AppText variant="caption" tone={typingLabel ? 'brand' : other?.online ? 'success' : 'muted'} numberOfLines={1} accessibilityLiveRegion="polite">{subtitle}</AppText> : null}
             </View>
           </PressableScale>

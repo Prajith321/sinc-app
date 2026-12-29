@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { deletePost, updatePost } from '../lib/postService';
 import { useToast } from '../context/ToastContext';
 import { FEED_CATEGORIES } from '../data/mockData';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 function formatTimeAgo(isoString?: string | null): string {
   if (!isoString) return 'Just now';
@@ -212,7 +213,7 @@ export default function PostInsightsModal({
         }}
       >
         {avatarUrl ? (
-          <img src={avatarUrl} alt={user.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          <img src={avatarUrl} loading="lazy" decoding="async" alt={user.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         ) : (
           initials
         )}
@@ -532,7 +533,7 @@ export default function PostInsightsModal({
                           {renderUserAvatar(user)}
                           <div>
                             <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-main, #1e3860)' }}>
-                              {user.name}
+                              {user.name} <VerifiedBadge userId={user.id} size={14} />
                             </div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted, #7b98bd)' }}>
                               @{user.username || 'user'}
@@ -584,7 +585,7 @@ export default function PostInsightsModal({
                             {renderUserAvatar(comment.profile)}
                             <div>
                               <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-main, #1e3860)' }}>
-                                {comment.profile?.name || 'User'}
+                                {comment.profile?.name || 'User'} <VerifiedBadge userId={comment.profile?.id} size={14} />
                               </div>
                               <div style={{ fontSize: '11px', color: 'var(--text-muted, #7b98bd)' }}>
                                 @{comment.profile?.username || 'user'}
@@ -645,7 +646,7 @@ export default function PostInsightsModal({
                           {renderUserAvatar(share.user)}
                           <div>
                             <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-main, #1e3860)' }}>
-                              {share.user?.name || 'User'}
+                              {share.user?.name || 'User'} <VerifiedBadge userId={share.user?.id} size={14} />
                             </div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted, #7b98bd)' }}>
                               @{share.user?.username || 'user'}
@@ -691,7 +692,7 @@ export default function PostInsightsModal({
                           {renderUserAvatar(save.user)}
                           <div>
                             <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-main, #1e3860)' }}>
-                              {save.user?.name || 'User'}
+                              {save.user?.name || 'User'} <VerifiedBadge userId={save.user?.id} size={14} />
                             </div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted, #7b98bd)' }}>
                               @{save.user?.username || 'user'}

@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { setLike, setSaved, type FeedPost } from '@/features/api';
+import { friendlyError } from '@/lib/errors';
 import { useAuth } from '@/providers/AuthProvider';
+import { useToast } from '@/providers/ToastProvider';
 
 type FeedCache = InfiniteData<FeedPost[]> | FeedPost[] | FeedPost | null | undefined;
 
@@ -11,10 +13,11 @@ function patch(cache: FeedCache, id: string, fn: (p: FeedPost) => FeedPost): Fee
   return cache.id === id ? fn(cache) : cache;
 }
 
-/** Optimistic like / save shared by the feed, post detail and profile lists. Rolls back on failure. */
+/** Optimistic like / save shared by the feed, post detail and profile lists. Rolls back with a message on failure. */
 export function usePostMutations() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const toast = useToast();
 
   const optimistic = async (id: string, fn: (p: FeedPost) => FeedPost) => {
     await qc.cancelQueries({ queryKey: ['posts'] });
@@ -22,8 +25,9 @@ export function usePostMutations() {
     qc.setQueriesData<FeedCache>({ queryKey: ['posts'] }, (c) => patch(c, id, fn));
     return { snapshot };
   };
-  const rollback = (_e: unknown, _v: unknown, ctx?: { snapshot: [readonly unknown[], FeedCache][] }) => {
+  const rollback = (error: unknown, _v: unknown, ctx?: { snapshot: [readonly unknown[], FeedCache][] }) => {
     ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data));
+    toast(friendlyError(error), 'error');
   };
 
   const like = useMutation({

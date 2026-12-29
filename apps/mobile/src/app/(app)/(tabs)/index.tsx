@@ -126,7 +126,7 @@ export default function HomeFeed() {
               <LoadingState label="Loading more" />
             ) : posts.length > 4 && !feed.hasNextPage ? (
               <AppText variant="footnote" tone="muted" style={{ textAlign: 'center', paddingVertical: t.space[6] }}>
-                You're all caught up
+                You’re all caught up
               </AppText>
             ) : undefined
           }

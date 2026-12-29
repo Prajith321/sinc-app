@@ -18,8 +18,6 @@ import { ActionList, Sheet, useSheet } from './Sheet';
 
 export type ComposerMode = { type: 'reply' | 'edit'; message: ChatMessage } | null;
 
-/** Unsent text, kept while moving between chats. */
-const drafts = new Map<string, string>();
 const DOCUMENT_TYPES = [...new Set(Object.values(CHAT_MIME_TYPES))];
 
 interface Picked {
@@ -57,7 +55,7 @@ export function ChatComposer({ conversationId, recipient, mode, onModeChange, on
   const { client } = useChat();
   const attach = useSheet<true>();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const [text, setText] = useState(() => drafts.get(conversationId) ?? '');
+  const [text, setText] = useState(() => client.drafts.get(conversationId) ?? '');
   const [files, setFiles] = useState<OutgoingFile<string>[]>([]);
   const [focused, setFocused] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -67,7 +65,7 @@ export function ChatComposer({ conversationId, recipient, mode, onModeChange, on
   const [editFor, setEditFor] = useState<string | null>(null);
   if ((editing?.id ?? null) !== editFor) {
     setEditFor(editing?.id ?? null);
-    setText(editing ? editing.content : drafts.get(conversationId) ?? '');
+    setText(editing ? editing.content : client.drafts.get(conversationId) ?? '');
   }
   useEffect(() => {
     if (mode) input.current?.focus();
@@ -77,8 +75,8 @@ export function ChatComposer({ conversationId, recipient, mode, onModeChange, on
   const change = (value: string) => {
     setText(value);
     if (editing) return;
-    if (value) drafts.set(conversationId, value);
-    else drafts.delete(conversationId);
+    if (value) client.drafts.set(conversationId, value);
+    else client.drafts.delete(conversationId);
     if (value.trim()) onTyping();
     else onStopped();
   };
@@ -125,7 +123,7 @@ export function ChatComposer({ conversationId, recipient, mode, onModeChange, on
       return;
     }
     client.send({ conversationId, text: trimmed, files, replyTo: mode?.message });
-    drafts.delete(conversationId);
+    client.drafts.delete(conversationId);
     setText('');
     setFiles([]);
     onModeChange(null);

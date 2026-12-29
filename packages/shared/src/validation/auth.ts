@@ -63,3 +63,23 @@ export function validatePassword(password: string): string | null {
   const result = passwordSchema.safeParse(password);
   return result.success ? null : (result.error.issues[0]?.message ?? 'Invalid password');
 }
+
+export interface PasswordCheck {
+  label: string;
+  met: boolean;
+}
+
+/** The password rules one by one, for a checklist that fills in while the member types. */
+export const passwordChecks = (password: string): PasswordCheck[] => [
+  { label: `At least ${PASSWORD_MIN_LENGTH} characters`, met: password.length >= PASSWORD_MIN_LENGTH },
+  { label: 'An uppercase and a lowercase letter', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
+  { label: 'A number', met: /[0-9]/.test(password) },
+];
+
+export type PasswordStrength = 'weak' | 'good' | 'strong';
+
+/** 'weak' until it follows the rules; 'strong' when it is also long or uses a symbol as well. */
+export const passwordStrength = (password: string): PasswordStrength => {
+  if (validatePassword(password)) return 'weak';
+  return password.length >= 14 || (password.length >= 10 && /[^A-Za-z0-9]/.test(password)) ? 'strong' : 'good';
+};

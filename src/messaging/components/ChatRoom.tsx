@@ -18,6 +18,7 @@ import { ConfirmDialog, ForwardDialog } from './Dialogs';
 import EmojiPicker from './EmojiPicker';
 import { Lightbox } from './Attachments';
 import MessageRow, { describeChat } from './MessageRow';
+import VerifiedBadge from '@/components/common/VerifiedBadge';
 
 export interface JumpTarget {
   id: string;
@@ -241,7 +242,7 @@ export default function ChatRoom({ conversation: c, conversations, jump, onJumpe
         <button type="button" className="chat-room-who" onClick={() => (other ? openProfile({ id: other.id }) : onToggleInfo())} aria-label={other ? `View ${title}'s profile` : `${title}, details`}>
           <ConversationAvatar conversation={c} me={me} size={40} />
           <span>
-            <strong>{title}</strong>
+            <strong>{title} <VerifiedBadge userId={other?.id} /></strong>
             {subtitle && <span className={typingLabel ? 'is-typing' : other?.online ? 'is-online' : undefined}>{subtitle}</span>}
           </span>
         </button>
@@ -274,7 +275,7 @@ export default function ChatRoom({ conversation: c, conversations, jump, onJumpe
                 {!messages.length && (
                   <div className="chat-empty">
                     <ConversationAvatar conversation={c} me={me} size={72} />
-                    <h2>{title}</h2>
+                    <h2>{title} <VerifiedBadge userId={other?.id} /></h2>
                     <p>{canWrite ? `Say hello to ${describeChat(c, me)}.` : 'No messages.'}</p>
                   </div>
                 )}
