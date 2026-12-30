@@ -1,4 +1,5 @@
 import React from 'react';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -19,9 +20,11 @@ import { ToastProvider, useToast } from '@/providers/ToastProvider';
 import { AppearanceProvider, AppearanceSync } from '@/providers/AppearanceProvider';
 import { useTheme } from '@/theme';
 import { ConfigMissing } from '@/components/ConfigMissing';
+import { Opening, type OpeningKind } from '@/components/Opening';
 import { env } from '@/lib/env';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: true, duration: 250 });
 
 function RootNavigator() {
   const { session, isLoading, isSignedIn, onboarding, sessionExpired, clearSessionExpired } = useAuth();
@@ -29,9 +32,9 @@ function RootNavigator() {
   const t = useTheme();
   const toast = useToast();
 
-  React.useEffect(() => {
-    if (!isLoading) SplashScreen.hideAsync().catch(() => {});
-  }, [isLoading]);
+  // The opening hides the system splash as soon as it has something to show.
+  const [opening, setOpening] = React.useState<OpeningKind>('reading');
+  const covered = opening !== 'gone';
 
   React.useEffect(() => {
     if (!sessionExpired) return;
@@ -39,29 +42,32 @@ function RootNavigator() {
     clearSessionExpired();
   }, [sessionExpired, clearSessionExpired, toast]);
 
-  if (isLoading) return null;
-
   return (
     <>
       <AppearanceSync userId={accountId} />
-      <StatusBar style={t.name === 'dark' ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: t.c.bgApp },
-          animation: 'default',
-        }}
-      >
-        <Stack.Protected guard={isSignedIn && !onboarding}>
-          <Stack.Screen name="(app)" />
-        </Stack.Protected>
-        <Stack.Protected guard={isSignedIn && !!onboarding}>
-          <Stack.Screen name="onboarding" />
-        </Stack.Protected>
-        <Stack.Protected guard={!isSignedIn}>
-          <Stack.Screen name="(auth)" />
-        </Stack.Protected>
-      </Stack>
+      <StatusBar style={t.name === 'dark' && opening !== 'film' ? 'light' : 'dark'} />
+      {!isLoading && (
+        <View style={{ flex: 1 }} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={covered}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: t.c.bgApp },
+              animation: 'default',
+            }}
+          >
+            <Stack.Protected guard={isSignedIn && !onboarding}>
+              <Stack.Screen name="(app)" />
+            </Stack.Protected>
+            <Stack.Protected guard={isSignedIn && !!onboarding}>
+              <Stack.Screen name="onboarding" />
+            </Stack.Protected>
+            <Stack.Protected guard={!isSignedIn}>
+              <Stack.Screen name="(auth)" />
+            </Stack.Protected>
+          </Stack>
+        </View>
+      )}
+      {covered && <Opening kind={opening} onKind={setOpening} ready={!isLoading} />}
     </>
   );
 }
